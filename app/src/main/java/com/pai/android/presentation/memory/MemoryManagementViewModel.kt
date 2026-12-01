@@ -2,6 +2,8 @@ package com.pai.android.presentation.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pai.android.data.graph.GraphEntityCard
+import com.pai.android.data.graph.MemoryGraphRepository
 import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.data.repository.ImportMergeStrategy
 import com.pai.android.data.model.PermanentMemory
@@ -30,6 +32,9 @@ data class MemoryManagementState(
     val facts: List<PermanentMemory> = emptyList(),
     val dailyEntries: List<DailyMemory> = emptyList(),
     val candidates: List<PermanentMemory> = emptyList(),
+    val graphEntities: List<GraphEntityCard> = emptyList(),
+    val graphMergeSourceId: String? = null,
+    val graphMergeTargetId: String? = null,
     val selectedDate: String = SimpleDateFormat("yyyy-MM-dd").format(Date()),
     val searchQuery: String = "",
     val showDeleteDialog: Boolean = false,
@@ -60,7 +65,8 @@ data class MemoryManagementState(
  */
 @HiltViewModel
 class MemoryManagementViewModel @Inject constructor(
-    private val memoryRepository: MemoryRepository
+    private val memoryRepository: MemoryRepository,
+    private val memoryGraphRepository: MemoryGraphRepository
 ) : ViewModel() {
     
     private val _state = MutableStateFlow(MemoryManagementState())
@@ -83,6 +89,7 @@ class MemoryManagementViewModel @Inject constructor(
                     0 -> loadFacts()
                     1 -> loadDailyEntries()
                     2 -> loadCandidates()
+                    3 -> loadGraphEntities()
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(errorMessage = "Ошибка загрузки: ${e.message}") }
@@ -138,6 +145,81 @@ class MemoryManagementViewModel @Inject constructor(
     
     private suspend fun loadCandidates() {
         _state.update { it.copy(candidates = memoryRepository.getFactCandidates()) }
+    }
+
+    private suspend fun loadGraphEntities() {
+        memoryGraphRepository.ensureBackfilled()
+        _state.update { it.copy(graphEntities = memoryGraphRepository.getEntityCards()) }
+    }
+
+    fun confirmGraphEntity(entityId: String) {
+        viewModelScope.launch {
+            memoryGraphRepository.confirmEntity(entityId)
+            loadGraphEntities()
+        }
+    }
+
+    fun rejectGraphEntity(entityId: String) {
+        viewModelScope.launch {
+            memoryGraphRepository.rejectEntity(entityId)
+            loadGraphEntities()
+        }
+    }
+
+    fun confirmGraphAttribute(attributeId: String) {
+        viewModelScope.launch {
+            memoryGraphRepository.confirmAttribute(attributeId)
+            loadGraphEntities()
+        }
+    }
+
+    fun rejectGraphAttribute(attributeId: String) {
+        viewModelScope.launch {
+            memoryGraphRepository.rejectAttribute(attributeId)
+            loadGraphEntities()
+        }
+    }
+
+    fun confirmGraphRelation(relationId: String) {
+        viewModelScope.launch {
+            memoryGraphRepository.confirmRelation(relationId)
+            loadGraphEntities()
+        }
+    }
+
+    fun rejectGraphRelation(relationId: String) {
+        viewModelScope.launch {
+            memoryGraphRepository.rejectRelation(relationId)
+            loadGraphEntities()
+        }
+    }
+
+    fun startGraphMerge(entityId: String) {
+        _state.update {
+            it.copy(graphMergeSourceId = entityId, graphMergeTargetId = null)
+        }
+    }
+
+    fun selectGraphMergeTarget(entityId: String) {
+        _state.update { it.copy(graphMergeTargetId = entityId) }
+    }
+
+    fun cancelGraphMerge() {
+        _state.update { it.copy(graphMergeSourceId = null, graphMergeTargetId = null) }
+    }
+
+    fun confirmGraphMerge() {
+        val source = state.value.graphMergeSourceId ?: return
+        val target = state.value.graphMergeTargetId ?: return
+        viewModelScope.launch {
+            try {
+                memoryGraphRepository.mergeEntities(source, target)
+                cancelGraphMerge()
+                loadGraphEntities()
+            } catch (e: Exception) {
+                _state.update { it.copy(errorMessage = "Ошибка объединения: ${e.message}") }
+            }
+        }
     }
 
     fun confirmCandidate(fact: PermanentMemory, correctedValue: String? = null) {

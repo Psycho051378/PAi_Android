@@ -98,7 +98,7 @@
     <string name="settings_proactive">Проактивный режим</string>
     <string name="settings_proactive_desc">Автоматические подсказки: батарея, календарь, уведомления</string>
     <string name="settings_memory_management">Управление памятью</string>
-    <string name="settings_memory_management_desc">Факты и дневные записи</string>
+    <string name="settings_memory_management_desc">Факты, связи и дневные записи</string>
     <string name="settings_scheduler_tasks">Запланированные задачи</string>
     <string name="settings_scheduler_tasks_desc">Просмотр и управление задачами</string>
     <string name="settings_skill_store">Магазин навыков</string>
@@ -394,6 +394,12 @@
     <string name="memory_tab_facts">Факты</string>
     <string name="memory_tab_daily">Дневные записи</string>
     <string name="memory_tab_candidates">Кандидаты</string>
+    <string name="memory_tab_graph">Связи</string>
+    <string name="memory_graph_empty">Связей пока нет</string>
+    <string name="memory_merge_title">Объединить сущности</string>
+    <string name="memory_merge_target">Перенести связи и атрибуты в:</string>
+    <string name="memory_merge_confirm">Объединить</string>
+    <string name="memory_merge_entity">Объединить с…</string>
     <string name="memory_facts_empty">Фактов не найдено</string>
     <string name="memory_candidates_empty">Нет фактов на подтверждение</string>
     <string name="memory_confirm_candidate">Подтвердить</string>

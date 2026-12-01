@@ -1,6 +1,7 @@
 package com.pai.android.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +26,9 @@ import com.pai.android.presentation.memory.MemoryManagementViewModel
 import com.pai.android.data.model.PermanentMemory
 import com.pai.android.data.model.DailyMemory
 import com.pai.android.data.export.MemoryImporter
+import com.pai.android.data.graph.GraphEntityCard
+import com.pai.android.data.graph.MemoryAttributeKeys
+import com.pai.android.data.graph.MemoryRelationTypes
 import com.pai.android.R
 import com.pai.android.ui.components.ConfirmDialog
 import com.pai.android.ui.components.FactEditDialog
@@ -223,7 +227,10 @@ fun MemoryManagementScreen(
                     )
                     
                     // Вкладки: факты / дневные записи
-                    TabRow(selectedTabIndex = state.selectedTab) {
+                    ScrollableTabRow(
+                        selectedTabIndex = state.selectedTab,
+                        edgePadding = 0.dp
+                    ) {
                         Tab(
                             selected = state.selectedTab == 0,
                             onClick = { viewModel.selectTab(0) },
@@ -242,12 +249,19 @@ fun MemoryManagementScreen(
                             text = { Text(stringResource(R.string.memory_tab_candidates)) },
                             icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) }
                         )
+                        Tab(
+                            selected = state.selectedTab == 3,
+                            onClick = { viewModel.selectTab(3) },
+                            text = { Text(stringResource(R.string.memory_tab_graph)) },
+                            icon = { Icon(Icons.Default.People, contentDescription = null) }
+                        )
                     }
 
                     when (state.selectedTab) {
                         0 -> FactListScreen(state, viewModel)
                         1 -> DailyMemoryScreen(state, viewModel)
                         2 -> CandidateListScreen(state, viewModel)
+                        3 -> GraphEntitiesScreen(state, viewModel)
                     }
                 }
             }
@@ -471,6 +485,227 @@ private fun CandidateListScreen(
             }
         )
     }
+}
+
+/**
+ * Граф памяти: люди/питомцы, их атрибуты и родственные связи.
+ */
+@Composable
+private fun GraphEntitiesScreen(
+    state: com.pai.android.presentation.memory.MemoryManagementState,
+    viewModel: MemoryManagementViewModel
+) {
+    if (state.graphEntities.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.memory_graph_empty),
+                fontSize = 18.sp,
+                color = Color.Gray,
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        items(state.graphEntities, key = { it.entity.id }) { card ->
+            GraphEntityItem(card, viewModel)
+        }
+    }
+
+    val sourceId = state.graphMergeSourceId
+    if (sourceId != null) {
+        val source = state.graphEntities.firstOrNull { it.entity.id == sourceId }
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelGraphMerge() },
+            title = { Text(stringResource(R.string.memory_merge_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${stringResource(R.string.memory_merge_target)} " +
+                            "«${source?.entity?.canonicalName ?: sourceId}»"
+                    )
+                    LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+                        items(
+                            state.graphEntities.filter { it.entity.id != sourceId },
+                            key = { it.entity.id }
+                        ) { target ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.selectGraphMergeTarget(target.entity.id) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = state.graphMergeTargetId == target.entity.id,
+                                    onClick = { viewModel.selectGraphMergeTarget(target.entity.id) }
+                                )
+                                Column {
+                                    Text(target.entity.canonicalName, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        text = graphTypeLabel(target.entity.type) + " · " +
+                                            graphStatusLabel(target.entity.status),
+                                        fontSize = 11.sp,
+                                        color = Color.Gray
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.confirmGraphMerge() },
+                    enabled = state.graphMergeTargetId != null
+                ) {
+                    Text(stringResource(R.string.memory_merge_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelGraphMerge() }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun GraphEntityItem(
+    card: GraphEntityCard,
+    viewModel: MemoryManagementViewModel
+) {
+    val entity = card.entity
+    val isCandidate = entity.status == PermanentMemory.STATUS_CANDIDATE
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entity.canonicalName,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "${graphTypeLabel(entity.type)} · ${graphStatusLabel(entity.status)} · " +
+                            "${(entity.confidence * 100).toInt()}%",
+                        fontSize = 11.sp,
+                        color = Color.Gray
+                    )
+                }
+                if (isCandidate) {
+                    GraphReviewButtons(
+                        onConfirm = { viewModel.confirmGraphEntity(entity.id) },
+                        onReject = { viewModel.rejectGraphEntity(entity.id) }
+                    )
+                }
+            }
+
+            if (card.aliases.isNotEmpty()) {
+                Text(
+                    text = "Алиасы: ${card.aliases.take(8).joinToString(", ")}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (card.attributes.isNotEmpty()) {
+                Text("Атрибуты:", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                card.attributes.forEach { attribute ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${MemoryAttributeKeys.label(attribute.key)}: ${attribute.value}" +
+                                " (${graphStatusLabel(attribute.status)})",
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (attribute.status == PermanentMemory.STATUS_CANDIDATE) {
+                            GraphReviewButtons(
+                                onConfirm = { viewModel.confirmGraphAttribute(attribute.id) },
+                                onReject = { viewModel.rejectGraphAttribute(attribute.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (card.relations.isNotEmpty()) {
+                Text("Связи:", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                card.relations.take(10).forEach { relation ->
+                    val other = relation.otherEntity?.canonicalName ?: "?"
+                    val arrow = if (relation.incoming) "←" else "→"
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${MemoryRelationTypes.label(relation.relation.relationType)} " +
+                                "$arrow $other (${graphStatusLabel(relation.relation.status)})",
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (relation.relation.status == PermanentMemory.STATUS_CANDIDATE) {
+                            GraphReviewButtons(
+                                onConfirm = { viewModel.confirmGraphRelation(relation.relation.id) },
+                                onReject = { viewModel.rejectGraphRelation(relation.relation.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (entity.type != com.pai.android.data.model.GraphEntity.TYPE_SELF) {
+                TextButton(onClick = { viewModel.startGraphMerge(entity.id) }) {
+                    Text(stringResource(R.string.memory_merge_entity))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraphReviewButtons(
+    onConfirm: () -> Unit,
+    onReject: () -> Unit
+) {
+    TextButton(onClick = onConfirm, contentPadding = PaddingValues(horizontal = 6.dp)) {
+        Text(stringResource(R.string.memory_confirm_candidate), fontSize = 11.sp)
+    }
+    TextButton(onClick = onReject, contentPadding = PaddingValues(horizontal = 6.dp)) {
+        Text(
+            text = stringResource(R.string.memory_reject_candidate),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+private fun graphTypeLabel(type: String): String = when (type) {
+    com.pai.android.data.model.GraphEntity.TYPE_SELF -> "я"
+    com.pai.android.data.model.GraphEntity.TYPE_PERSON -> "человек"
+    com.pai.android.data.model.GraphEntity.TYPE_PLACE -> "место"
+    com.pai.android.data.model.GraphEntity.TYPE_ORGANIZATION -> "организация"
+    com.pai.android.data.model.GraphEntity.TYPE_PET -> "питомец"
+    else -> type
+}
+
+private fun graphStatusLabel(status: String): String = when (status) {
+    PermanentMemory.STATUS_CONFIRMED -> "подтверждено"
+    PermanentMemory.STATUS_CANDIDATE -> "кандидат"
+    PermanentMemory.STATUS_REJECTED -> "отклонено"
+    PermanentMemory.STATUS_SUPERSEDED -> "заменено"
+    PermanentMemory.STATUS_EXPIRED -> "истекло"
+    com.pai.android.data.model.GraphEntity.STATUS_MERGED -> "объединено"
+    else -> status
 }
 
 /**

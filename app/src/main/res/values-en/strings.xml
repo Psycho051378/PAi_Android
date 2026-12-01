@@ -98,7 +98,7 @@
     <string name="settings_proactive">Proactive Mode</string>
     <string name="settings_proactive_desc">Auto-suggestions: battery, calendar, notifications</string>
     <string name="settings_memory_management">Memory Management</string>
-    <string name="settings_memory_management_desc">Facts and daily entries</string>
+    <string name="settings_memory_management_desc">Facts, relations and daily entries</string>
     <string name="settings_scheduler_tasks">Scheduled Tasks</string>
     <string name="settings_scheduler_tasks_desc">View and manage tasks</string>
     <string name="settings_skill_store">Skill Store</string>
@@ -378,6 +378,12 @@
     <string name="memory_tab_facts">Facts</string>
     <string name="memory_tab_daily">Daily Entries</string>
     <string name="memory_tab_candidates">Candidates</string>
+    <string name="memory_tab_graph">Relations</string>
+    <string name="memory_graph_empty">No relations yet</string>
+    <string name="memory_merge_title">Merge entities</string>
+    <string name="memory_merge_target">Move relations and attributes to:</string>
+    <string name="memory_merge_confirm">Merge</string>
+    <string name="memory_merge_entity">Merge with…</string>
     <string name="memory_facts_empty">No facts found</string>
     <string name="memory_candidates_empty">No facts to review</string>
     <string name="memory_confirm_candidate">Confirm</string>
