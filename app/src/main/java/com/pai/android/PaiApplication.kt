@@ -36,6 +36,9 @@ class PaiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var memoryRepository: dagger.Lazy<com.pai.android.data.repository.MemoryRepository>
 
+    @Inject
+    lateinit var memoryGraphRepository: dagger.Lazy<com.pai.android.data.graph.MemoryGraphRepository>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -114,6 +117,12 @@ class PaiApplication : Application(), Configuration.Provider {
                 memoryRepository.get().ensureSearchIndex()
             } catch (e: Throwable) {
                 android.util.Log.e("PaiApp", "Memory index error", e)
+            }
+            try {
+                // wife_name/wife_address и старые факты → сущности и связи графа.
+                memoryGraphRepository.get().backfillFromFacts()
+            } catch (e: Throwable) {
+                android.util.Log.e("PaiApp", "Memory graph backfill error", e)
             }
             try {
                 factExtractionService.get().processPending()

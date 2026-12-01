@@ -11,6 +11,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.pai.android.data.graph.MemoryGraphRepository
 import com.pai.android.data.local.MemorySupportDao
 import com.pai.android.data.memory.FactExtractionService
 import com.pai.android.data.model.Summary
@@ -42,7 +43,8 @@ class MemoryConsolidationWorker @AssistedInject constructor(
     private val memoryRepository: MemoryRepository,
     private val dailyMemoryService: DailyMemoryService,
     private val smartSummarizer: SmartSummarizer,
-    private val memorySupportDao: MemorySupportDao
+    private val memorySupportDao: MemorySupportDao,
+    private val memoryGraphRepository: MemoryGraphRepository
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -85,6 +87,7 @@ class MemoryConsolidationWorker @AssistedInject constructor(
             }
 
             val (expired, rejected) = memoryRepository.consolidateStaleFacts(now)
+            val (graphExpired, graphRejected) = memoryGraphRepository.consolidate(now)
             dailyMemoryService.cleanupOldEntries()
             val deletedJobs = memorySupportDao.deleteFinishedJobsBefore(
                 now - 7L * 24 * 60 * 60 * 1000
@@ -93,7 +96,9 @@ class MemoryConsolidationWorker @AssistedInject constructor(
             Log.i(
                 TAG,
                 "Consolidated: pending=$processed dailyFacts=$dailyFacts " +
-                    "expired=$expired rejected=$rejected jobsDeleted=$deletedJobs"
+                    "expired=$expired rejected=$rejected " +
+                    "graphExpired=$graphExpired graphRejected=$graphRejected " +
+                    "jobsDeleted=$deletedJobs"
             )
             Result.success()
         } catch (e: Exception) {

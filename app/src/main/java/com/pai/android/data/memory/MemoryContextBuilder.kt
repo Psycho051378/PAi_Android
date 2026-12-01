@@ -3,6 +3,8 @@ package com.pai.android.data.memory
 import com.pai.android.data.local.MemoryDao
 import com.pai.android.data.model.Message
 import com.pai.android.data.model.MessageRole
+import com.pai.android.data.graph.MemoryGraphQueryPlanner
+import com.pai.android.data.graph.MemoryGraphRepository
 import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.data.repository.SummaryRepository
 import com.pai.android.data.service.TemporalQueryParser
@@ -22,7 +24,9 @@ class MemoryContextBuilder @Inject constructor(
     private val memoryRepository: MemoryRepository,
     private val summaryRepository: SummaryRepository,
     private val memoryDao: MemoryDao,
-    private val temporalQueryParser: TemporalQueryParser
+    private val temporalQueryParser: TemporalQueryParser,
+    private val graphRepository: MemoryGraphRepository,
+    private val graphQueryPlanner: MemoryGraphQueryPlanner
 ) {
 
     companion object {
@@ -47,11 +51,25 @@ class MemoryContextBuilder @Inject constructor(
         val maxChars = (maxTokens * CHARS_PER_TOKEN).coerceAtLeast(800)
         val sections = mutableListOf<String>()
 
-        val facts = memoryRepository.formatActiveFactsForPrompt(query, limit = 8)
+        val graphPlan = if (query.isNotBlank()) {
+            graphRepository.ensureBackfilled()
+            graphQueryPlanner.plan(query)
+        } else null
+        val graphText = graphPlan?.let { plan ->
+            graphRepository.resolve(plan)?.let { graphRepository.formatForPrompt(it) }
+        }.orEmpty()
+        if (graphText.isNotBlank()) sections += graphText
+
+        val facts = memoryRepository.formatActiveFactsForPrompt(
+            query,
+            limit = if (graphText.isBlank()) 8 else 5
+        )
         if (facts.isNotBlank()) sections += facts
 
-        val candidates = memoryRepository.formatCandidateFactsForPrompt(query, limit = 3)
-        if (candidates.isNotBlank()) sections += candidates
+        if (graphText.isBlank()) {
+            val candidates = memoryRepository.formatCandidateFactsForPrompt(query, limit = 3)
+            if (candidates.isNotBlank()) sections += candidates
+        }
 
         if (MemoryTokenizer.isTemporalQuery(query)) {
             temporalSection(query)?.let { sections += it }

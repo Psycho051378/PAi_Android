@@ -9,6 +9,7 @@ import com.pai.android.data.memory.MemoryContextCache
 import com.pai.android.data.memory.MemoryFactPolicy
 import com.pai.android.data.memory.MemoryIndexer
 import com.pai.android.data.memory.MemorySafety
+import com.pai.android.data.graph.MemoryGraphRepository
 import com.pai.android.data.model.DailyMemory
 import com.pai.android.data.model.PermanentMemory
 import com.pai.android.data.model.PermanentMemory.Companion.STATUS_CANDIDATE
@@ -36,6 +37,7 @@ class MemoryRepository(
     private val memoryDao: MemoryDao,
     private val memorySupportDao: MemorySupportDao,
     private val memoryIndexer: MemoryIndexer,
+    private val memoryGraphRepository: MemoryGraphRepository,
     private val queryAnalyzer: QueryAnalyzer,
     private val dailyMemorySearchService: DailyMemorySearchService
 ) {
@@ -195,6 +197,7 @@ class MemoryRepository(
                 permanentMemory
             }
             memoryIndexer.indexFact(result)
+            memoryGraphRepository.indexFlatFact(result)
             MemoryContextCache.invalidate()
           }
         }
@@ -274,6 +277,7 @@ class MemoryRepository(
             }
             is FactMerge.SupersedeAndInsert -> {
                 memoryDao.setFactStatus(decision.oldId, STATUS_SUPERSEDED)
+                memoryGraphRepository.syncFactStatus(decision.oldId, STATUS_SUPERSEDED)
                 newFact(decision.status, decision.oldId).also { memoryDao.insertPermanent(it) }
             }
             is FactMerge.InsertCandidate -> {
@@ -284,6 +288,7 @@ class MemoryRepository(
         }
         result?.let {
             memoryIndexer.indexFact(it)
+            memoryGraphRepository.indexFlatFact(it)
             MemoryContextCache.invalidate()
         }
         result
@@ -320,6 +325,10 @@ class MemoryRepository(
             )
             memoryDao.updatePermanent(updated)
             memoryIndexer.indexFact(updated)
+            // Пользователь подтвердил/исправил значение — перестраиваем
+            // графовые атрибуты из этого факта, а не создаём кандидата.
+            memoryGraphRepository.removeFactLinks(id)
+            memoryGraphRepository.indexFlatFact(updated)
             MemoryContextCache.invalidate()
             updated
         }
@@ -327,6 +336,7 @@ class MemoryRepository(
     suspend fun rejectFactCandidate(id: String) {
         memoryDao.setFactStatus(id, STATUS_REJECTED)
         memoryIndexer.removeFactIndex(id)
+        memoryGraphRepository.syncFactStatus(id, STATUS_REJECTED)
         MemoryContextCache.invalidate()
     }
     
@@ -424,6 +434,7 @@ class MemoryRepository(
     suspend fun deletePermanentFact(id: String) {
         memoryDao.deletePermanent(id)
         memoryIndexer.removeFactIndex(id)
+        memoryGraphRepository.removeFactLinks(id)
         MemoryContextCache.invalidate()
     }
     
@@ -449,6 +460,8 @@ class MemoryRepository(
         )
         memoryDao.updatePermanent(updated)
         memoryIndexer.indexFact(updated)
+        memoryGraphRepository.removeFactLinks(id)
+        memoryGraphRepository.indexFlatFact(updated)
         MemoryContextCache.invalidate()
     }
 
@@ -1588,6 +1601,7 @@ class MemoryRepository(
     suspend fun insertPermanentFact(fact: PermanentMemory) {
         memoryDao.insertPermanent(fact)
         memoryIndexer.indexFact(fact)
+        memoryGraphRepository.indexFlatFact(fact)
         MemoryContextCache.invalidate()
     }
 

@@ -12,6 +12,11 @@ import com.pai.android.data.model.Chat
 import com.pai.android.data.model.DailyMemory
 import com.pai.android.data.model.DailyMemoryTermEntity
 import com.pai.android.data.model.FactExtractionJobEntity
+import com.pai.android.data.model.GraphAlias
+import com.pai.android.data.model.GraphAttribute
+import com.pai.android.data.model.GraphEntity
+import com.pai.android.data.model.GraphQueryPlanCache
+import com.pai.android.data.model.GraphRelation
 import com.pai.android.data.model.MemoryTermEntity
 import com.pai.android.data.model.Message
 import com.pai.android.data.model.PermanentMemory
@@ -48,9 +53,14 @@ import com.pai.android.data.model.SmartHomeNetwork
         AgentStepEntity::class,
         MemoryTermEntity::class,
         DailyMemoryTermEntity::class,
-        FactExtractionJobEntity::class
+        FactExtractionJobEntity::class,
+        GraphEntity::class,
+        GraphAlias::class,
+        GraphRelation::class,
+        GraphAttribute::class,
+        GraphQueryPlanCache::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -81,6 +91,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun agentTaskDao(): AgentTaskDao
 
     abstract fun memorySupportDao(): MemorySupportDao
+
+    abstract fun memoryGraphDao(): MemoryGraphDao
 
     companion object {
         const val DATABASE_NAME = "pai_database"
@@ -567,6 +579,106 @@ internal val MIGRATION_26_27 = object : Migration(26, 27) {
         database.execSQL("CREATE INDEX IF NOT EXISTS `index_fact_extraction_jobs_createdAt` ON `fact_extraction_jobs` (`createdAt`)")
 
         println("✅ MIGRATION_26_27: Память обновлена")
+    }
+}
+
+// Миграция 27 → 28: граф сущностей, связей и атрибутов памяти
+internal val MIGRATION_27_28 = object : Migration(27, 28) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        println("🔄 MIGRATION_27_28: Создаём граф памяти")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `memory_entities` (
+                `id` TEXT NOT NULL,
+                `type` TEXT NOT NULL,
+                `canonicalName` TEXT NOT NULL,
+                `normalizedName` TEXT NOT NULL,
+                `gender` TEXT,
+                `status` TEXT NOT NULL,
+                `confidence` REAL NOT NULL,
+                `sourceChatId` TEXT,
+                `sourceMessageId` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_entities_type` ON `memory_entities` (`type`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_entities_normalizedName` ON `memory_entities` (`normalizedName`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_entities_status` ON `memory_entities` (`status`)")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `memory_aliases` (
+                `entityId` TEXT NOT NULL,
+                `alias` TEXT NOT NULL,
+                `normalizedAlias` TEXT NOT NULL,
+                `language` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                PRIMARY KEY(`entityId`, `normalizedAlias`)
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_aliases_normalizedAlias` ON `memory_aliases` (`normalizedAlias`)")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `memory_relations` (
+                `id` TEXT NOT NULL,
+                `fromEntityId` TEXT NOT NULL,
+                `relationType` TEXT NOT NULL,
+                `toEntityId` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `confidence` REAL NOT NULL,
+                `qualifiers` TEXT,
+                `sourceFactId` TEXT,
+                `sourceChatId` TEXT,
+                `sourceMessageId` TEXT,
+                `supersedesId` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_relations_fromEntityId` ON `memory_relations` (`fromEntityId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_relations_toEntityId` ON `memory_relations` (`toEntityId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_relations_relationType` ON `memory_relations` (`relationType`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_relations_status` ON `memory_relations` (`status`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_relations_sourceFactId` ON `memory_relations` (`sourceFactId`)")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `memory_attributes` (
+                `id` TEXT NOT NULL,
+                `entityId` TEXT NOT NULL,
+                `key` TEXT NOT NULL,
+                `value` TEXT NOT NULL,
+                `confidence` REAL NOT NULL,
+                `status` TEXT NOT NULL,
+                `sourceFactId` TEXT,
+                `sourceChatId` TEXT,
+                `sourceMessageId` TEXT,
+                `extractorVersion` TEXT,
+                `supersedesId` TEXT,
+                `validUntil` INTEGER,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_attributes_entityId` ON `memory_attributes` (`entityId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_attributes_key` ON `memory_attributes` (`key`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_attributes_status` ON `memory_attributes` (`status`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_attributes_sourceFactId` ON `memory_attributes` (`sourceFactId`)")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `memory_query_plans` (
+                `query` TEXT NOT NULL,
+                `planJson` TEXT NOT NULL,
+                `confidence` REAL NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `lastUsedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`query`)
+            )
+        """)
+
+        println("✅ MIGRATION_27_28: Граф памяти создан")
     }
 }
 

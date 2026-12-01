@@ -1,6 +1,10 @@
 package com.pai.android.data.memory
 
 import com.pai.android.data.detector.SignificanceDetector
+import com.pai.android.data.graph.GraphAttributeInput
+import com.pai.android.data.graph.GraphEntityInput
+import com.pai.android.data.graph.GraphRelationInput
+import com.pai.android.data.graph.MemoryGraphRepository
 import com.pai.android.data.local.MemorySupportDao
 import com.pai.android.data.model.FactExtractionJobEntity
 import com.pai.android.data.model.Message
@@ -31,6 +35,7 @@ class FactExtractionService @Inject constructor(
     private val supportDao: MemorySupportDao,
     private val aiRepository: AiRepository,
     private val memoryRepository: MemoryRepository,
+    private val memoryGraphRepository: MemoryGraphRepository,
     private val significanceDetector: SignificanceDetector,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
@@ -83,6 +88,15 @@ class FactExtractionService @Inject constructor(
                 )
                 val text = response.getOrThrow().text
                 val json = extractJson(text)
+                if (json != null) {
+                    memoryGraphRepository.applyExtraction(
+                        entities = parseGraphEntities(json),
+                        relations = parseGraphRelations(json),
+                        attributes = parseGraphAttributes(json),
+                        sourceChatId = jobs.firstOrNull()?.chatId,
+                        sourceMessageId = jobs.firstOrNull()?.userMessageId
+                    )
+                }
                 val factsArray = json?.optJSONArray("facts")
                 if (factsArray != null) {
                     for (i in 0 until factsArray.length()) {
@@ -178,11 +192,103 @@ class FactExtractionService @Inject constructor(
             (names, addresses, contacts), use confidence 0.95-1.0.
             Confidence: 1.0 explicit, 0.9 clear, 0.7 assumed, below 0.9 goes to user review.
 
+            Also build a small knowledge graph for people and relationships.
+            Use "self" for the user. Relation types: spouse, partner, mother, father,
+            parent, son, daughter, child, stepchild, stepmother, stepfather, brother,
+            sister, sibling, grandmother, grandfather, grandchild, mother_in_law,
+            father_in_law, son_in_law, daughter_in_law, friend, colleague, pet, other.
+            Attributes: name, address, phone, email, birth_date, age, profession.
+            If the user says "жена", "свекровь", "падчерица" etc., create the entity,
+            the relation from self and name/address attributes. Do not invent relations.
+            For "свекровь"/"тёща" use mother_in_law from self (or spouse → mother).
+            For "падчерица"/"пасынок" use stepchild from self (or spouse → daughter/son).
+            For "мама жены" use spouse → mother.
+
             Return ONLY JSON:
-            {"facts":[{"source":1,"category":"personal_info|preferences|contacts|ai_info|global","key":"...","value":"...","confidence":0.9,"tags":"..."}]}
+            {
+              "facts":[{"source":1,"category":"personal_info|preferences|contacts|ai_info|global","key":"...","value":"...","confidence":0.9,"tags":"..."}],
+              "entities":[{"ref":"e1","type":"person","name":"Анна","aliases":["жена"],"confidence":0.95,"gender":"female"}],
+              "relations":[{"from":"self","type":"spouse","to":"e1","confidence":0.95}],
+              "attributes":[{"entity":"e1","key":"name","value":"Анна","confidence":0.95}]
+            }
 
             $dialogues
         """.trimIndent()
+    }
+
+    private fun parseGraphEntities(json: JSONObject): List<GraphEntityInput> {
+        val array = json.optJSONArray("entities") ?: return emptyList()
+        val result = mutableListOf<GraphEntityInput>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val name = obj.optString("name", "").trim()
+            if (name.isBlank()) continue
+            val aliases = mutableListOf<String>()
+            val aliasesArray = obj.optJSONArray("aliases")
+            if (aliasesArray != null) {
+                for (j in 0 until aliasesArray.length()) {
+                    aliasesArray.optString(j).takeIf { it.isNotBlank() }?.let { aliases.add(it) }
+                }
+            } else {
+                obj.optString("aliases", "").split(',')
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .forEach { aliases.add(it) }
+            }
+            result.add(
+                GraphEntityInput(
+                    ref = obj.optString("ref", name).ifBlank { name },
+                    type = obj.optString("type", "person"),
+                    name = name,
+                    aliases = aliases,
+                    confidence = obj.optDouble("confidence", 0.8).toFloat(),
+                    gender = obj.optString("gender", "").takeIf { it.isNotBlank() }
+                )
+            )
+        }
+        return result
+    }
+
+    private fun parseGraphRelations(json: JSONObject): List<GraphRelationInput> {
+        val array = json.optJSONArray("relations") ?: return emptyList()
+        val result = mutableListOf<GraphRelationInput>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val from = obj.optString("from", "self")
+            val to = obj.optString("to", "")
+            val type = obj.optString("type", "")
+            if (to.isBlank() || type.isBlank()) continue
+            result.add(
+                GraphRelationInput(
+                    fromRef = from,
+                    type = type,
+                    toRef = to,
+                    confidence = obj.optDouble("confidence", 0.8).toFloat()
+                )
+            )
+        }
+        return result
+    }
+
+    private fun parseGraphAttributes(json: JSONObject): List<GraphAttributeInput> {
+        val array = json.optJSONArray("attributes") ?: return emptyList()
+        val result = mutableListOf<GraphAttributeInput>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val entity = obj.optString("entity", "")
+            val key = obj.optString("key", "")
+            val value = obj.optString("value", "")
+            if (entity.isBlank() || key.isBlank() || value.isBlank()) continue
+            result.add(
+                GraphAttributeInput(
+                    entityRef = entity,
+                    key = key,
+                    value = value,
+                    confidence = obj.optDouble("confidence", 0.8).toFloat()
+                )
+            )
+        }
+        return result
     }
 
     private fun extractJson(text: String): JSONObject? {
