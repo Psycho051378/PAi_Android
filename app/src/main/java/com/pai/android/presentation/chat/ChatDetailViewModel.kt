@@ -238,11 +238,13 @@ class ChatDetailViewModel @Inject constructor(
                     val contextInfo = calculateContextUsage(messages, settings)
                     println("📊 Контекст: messages=${messages.size}, chars=${messages.sumOf { it.content.length }}, percent=${contextInfo.first}, label='${contextInfo.second}'")
                     
-                    // Load attachments for all visible messages
+                    // Load attachments for all visible messages without base64
+                    // (contentBase64 is only needed when opening/downloading a file;
+                    // loading it for every message overflows CursorWindow).
                     val msgAttachments = mutableMapOf<String, List<com.pai.android.data.model.Attachment>>()
                     for (msg in messages) {
                         try {
-                            val atts = attachmentRepository.getByMessageId(msg.id)
+                            val atts = attachmentRepository.getByMessageIdWithoutContent(msg.id)
                             if (atts.isNotEmpty()) msgAttachments[msg.id] = atts
                         } catch (_: Exception) {}
                     }
