@@ -89,6 +89,48 @@ class ProjectIntegrityCheckerTest {
     }
 
     @Test
+    fun mismatchedHtmlAndCssClassesAreReported() {
+        val files = mapOf(
+            "index.html" to """
+                <html><body>
+                <div class="app-header"><h1 class="app-title">Game</h1></div>
+                <main class="game-layout">
+                  <section class="board-section"><div class="board-wrap">
+                    <canvas id="board" class="board"></canvas>
+                  </div></section>
+                  <aside class="hud"><div class="panel-grid">
+                    <div class="stat-card"><span class="stat-label">Score</span></div>
+                    <div class="stat-card"><span class="stat-label">Level</span></div>
+                    <div class="stat-card"><span class="stat-label">Lines</span></div>
+                    <div class="stat-card"><span class="stat-label">Best</span></div>
+                  </div></aside>
+                </main>
+                <section class="touch-controls"><div class="touch-row">
+                  <button class="touch-btn">Left</button>
+                </div></section>
+                </body></html>
+            """.trimIndent(),
+            "style.css" to """
+                .game-container { display: flex; }
+                .game { display: flex; }
+                .playfield { position: relative; }
+                .sidebar { width: 160px; }
+                .panel { padding: 8px; }
+                .stat-label { font-size: 10px; }
+                .touch-controls { display: grid; }
+                .touch-btn { padding: 8px; }
+                .overlay { position: absolute; }
+                .hidden { display: none; }
+            """.trimIndent()
+        )
+        val issues = ProjectIntegrityChecker.check(spec("index.html", "style.css"), files)
+        assertTrue(
+            "Ожидалась жалоба на несоответствие классов: $issues",
+            issues.any { it.path == "index.html" && it.message.contains("не согласованы") }
+        )
+    }
+
+    @Test
     fun cssUrlMissingAndTraversalAreReported() {
         val files = mapOf(
             "styles/main.css" to """

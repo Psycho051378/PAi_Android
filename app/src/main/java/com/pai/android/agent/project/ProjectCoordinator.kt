@@ -252,11 +252,22 @@ class ProjectCoordinator @Inject constructor(
         if (spec.files.isEmpty()) return null
 
         val selected = selectFilesToFix(spec, safePath, feedback, context)
+        val currentContents = spec.files.mapNotNull { file ->
+            fileManager.readFile("$safePath/${file.path}")?.let { file.path to it }
+        }.toMap()
+        val integrityPaths = ProjectIntegrityChecker.check(spec, currentContents)
+            .map { it.path }
+            .toSet()
         // Порядок spec — топологический: зависимости создаются раньше файлов,
         // которые на них ссылаются.
         val selectedByPath = selected.toMap()
         val orderedSelection = spec.files.mapNotNull { file ->
-            selectedByPath[file.path]?.let { file.path to it }
+            when {
+                selectedByPath.containsKey(file.path) -> file.path to selectedByPath.getValue(file.path)
+                file.path in integrityPaths ->
+                    file.path to "Исправь несоответствие разметки, CSS и связей файлов."
+                else -> null
+            }
         }
         val repairedFiles = mutableListOf<String>()
         var state = projectState

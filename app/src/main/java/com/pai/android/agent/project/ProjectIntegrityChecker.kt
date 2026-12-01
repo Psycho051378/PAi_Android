@@ -18,6 +18,16 @@ object ProjectIntegrityChecker {
         """(?is)<(script|link|img|audio|video|source|iframe|a)\b[^>]*>"""
     )
     private val srcOrHrefRegex = Regex("""(?i)\b(?:src|href)\s*=\s*["']([^"']+)["']""")
+    private val classAttrRegex = Regex("""(?i)\bclass\s*=\s*["']([^"']*)["']""")
+    private val tagRegex = Regex("""(?is)<([a-zA-Z][\w-]*)\b([^>]*)>""")
+    private val cssClassRegex = Regex("""(?<![\w-])\.([_a-zA-Z][\w-]*)""")
+    private val cssIdRegex = Regex("""(?<![\w-])#([_a-zA-Z][\w-]*)""")
+    private val jsClassListRegex = Regex(
+        """classList\.(?:add|remove|toggle)\(\s*["']([^"']+)["']"""
+    )
+    private val jsClassNameRegex = Regex(
+        """\.className\s*=\s*["']([^"']+)["']"""
+    )
     private val jsIdRegex = Regex(
         """getElementById\s*\(\s*["']([^"']+)["']|querySelector(?:All)?\s*\(\s*["']#([^"'\s>+~:.\[]+)"""
     )
@@ -41,6 +51,8 @@ object ProjectIntegrityChecker {
         val knownPaths = contents.keys
 
         val idsByHtml = mutableMapOf<String, Set<String>>()
+        val htmlClassCounts = mutableMapOf<String, Int>()
+        val htmlElements = mutableListOf<HtmlElement>()
         for ((path, content) in htmlFiles) {
             val ids = idAttrRegex.findAll(content).map { it.groupValues[1] }.toList()
             ids.groupBy { it }.filterValues { it.size > 1 }.keys.forEach { duplicate ->
@@ -48,6 +60,11 @@ object ProjectIntegrityChecker {
             }
             val idSet = ids.toSet()
             idsByHtml[path] = idSet
+            val parsedElements = parseHtmlElements(content)
+            htmlElements += parsedElements
+            parsedElements.flatMap { it.classes }.forEach { className ->
+                htmlClassCounts[className] = (htmlClassCounts[className] ?: 0) + 1
+            }
             checkHtml(path, content, knownPaths, issues)
         }
         val allIds = idsByHtml.values.flatten().toSet() +
@@ -64,7 +81,115 @@ object ProjectIntegrityChecker {
             checkCss(path, content, knownPaths, issues)
         }
 
+        if (htmlFiles.isNotEmpty() && cssFiles.isNotEmpty()) {
+            val cssClasses = cssFiles.values.flatMap { extractCssClasses(it) }.toSet()
+            val cssIds = cssFiles.values.flatMap { extractCssIds(it) }.toSet()
+            val jsClasses = jsFiles.values.flatMap { content ->
+                jsClassListRegex.findAll(content).map { it.groupValues[1] }.toList() +
+                    jsClassNameRegex.findAll(content)
+                        .flatMap { it.groupValues[1].split(Regex("\\s+")) }
+                        .toList()
+            }.filter { it.isNotBlank() }.toSet()
+            for ((path, _) in htmlFiles) {
+                checkHtmlCssConsistency(
+                    path,
+                    htmlElements,
+                    cssClasses,
+                    cssIds,
+                    htmlClassCounts.keys + jsClasses,
+                    issues
+                )
+            }
+        }
+
         return issues.distinctBy { it.path to it.message }
+    }
+
+    private data class HtmlElement(val classes: List<String>, val id: String?)
+
+    private fun parseHtmlElements(html: String): List<HtmlElement> {
+        val markup = html
+            .replace(Regex("(?is)<script\\b.*?</script>"), " ")
+            .replace(Regex("(?is)<style\\b.*?</style>"), " ")
+        val result = mutableListOf<HtmlElement>()
+        for (tag in tagRegex.findAll(markup)) {
+            val attrs = tag.groupValues[2]
+            val classes = classAttrRegex.find(attrs)?.groupValues?.get(1)
+                ?.split(Regex("\\s+"))
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            if (classes.isEmpty()) continue
+            val id = idAttrRegex.find(attrs)?.groupValues?.get(1)
+            result += HtmlElement(classes, id)
+        }
+        return result
+    }
+
+    private fun extractCssClasses(css: String): List<String> =
+        cssClassRegex.findAll(stripCssNoise(css)).map { it.groupValues[1] }.toList()
+
+    private fun extractCssIds(css: String): List<String> =
+        cssIdRegex.findAll(stripCssNoise(css))
+            .map { it.groupValues[1] }
+            .filterNot { it.matches(Regex("[0-9a-fA-F]{3,8}")) }
+            .toList()
+
+    private fun stripCssNoise(css: String): String = css
+        .replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), " ")
+        .replace(Regex("\"[^\"]*\""), " ")
+        .replace(Regex("'[^']*'"), " ")
+
+    private fun checkHtmlCssConsistency(
+        htmlPath: String,
+        elements: List<HtmlElement>,
+        cssClasses: Set<String>,
+        cssIds: Set<String>,
+        usedClasses: Set<String>,
+        issues: MutableList<Issue>
+    ) {
+        val classElements = elements.filter { it.classes.isNotEmpty() }
+        if (classElements.size < 5) return
+
+        val unstyled = mutableListOf<String>()
+        for (element in classElements) {
+            if (element.classes.all { isDynamicClass(it) }) continue
+            val styledByClass = element.classes.any { it in cssClasses }
+            val styledById = element.id != null && element.id in cssIds
+            if (!styledByClass && !styledById) {
+                unstyled += element.classes.filterNot { isDynamicClass(it) }.take(3)
+            }
+        }
+        val unusedCss = cssClasses
+            .filterNot { it in usedClasses || isDynamicClass(it) }
+            .sorted()
+
+        if (unstyled.isEmpty() && unusedCss.size < 6) return
+
+        val message = buildString {
+            append("Разметка и CSS не согласованы.")
+            if (unstyled.isNotEmpty()) {
+                append(" Элементы без CSS-правил: ")
+                append(unstyled.distinct().take(8).joinToString(", "))
+                append('.')
+            }
+            if (unusedCss.isNotEmpty()) {
+                append(" CSS-классы без элементов в разметке: ")
+                append(unusedCss.take(8).joinToString(", "))
+                append('.')
+            }
+        }
+        issues += Issue(htmlPath, message)
+    }
+
+    private fun isDynamicClass(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.startsWith("is-") ||
+            lower.startsWith("has-") ||
+            lower.startsWith("js-") ||
+            lower in setOf(
+                "active", "visible", "show", "open", "hidden", "hide", "inactive",
+                "selected", "disabled", "loading", "error", "success", "fade", "bump"
+            )
     }
 
     private fun checkHtml(
