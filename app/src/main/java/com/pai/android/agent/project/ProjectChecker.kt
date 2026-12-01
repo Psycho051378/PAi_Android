@@ -71,15 +71,32 @@ object ProjectChecker {
         var depth = 0
         var inString: Char? = null
         var escaped = false
-        for (ch in content) {
+        var i = 0
+        while (i < content.length) {
+            val ch = content[i]
             if (inString != null) {
                 if (escaped) escaped = false
                 else if (ch == '\\') escaped = true
                 else if (ch == inString) inString = null
+                i++
                 continue
+            }
+            // Комментарии не должны влиять на баланс скобок.
+            if (ch == '/' && i + 1 < content.length) {
+                val next = content[i + 1]
+                if (next == '/') {
+                    i = content.indexOf('\n', i).let { if (it < 0) content.length else it + 1 }
+                    continue
+                }
+                if (next == '*') {
+                    val end = content.indexOf("*/", i + 2)
+                    i = if (end < 0) content.length else end + 2
+                    continue
+                }
             }
             if (ch == '"' || ch == '\'') {
                 inString = ch
+                i++
                 continue
             }
             when (ch) {
@@ -92,6 +109,7 @@ object ProjectChecker {
                     }
                 }
             }
+            i++
         }
         if (depth != 0) issues += "$label: несбалансированные скобки ($depth)"
     }

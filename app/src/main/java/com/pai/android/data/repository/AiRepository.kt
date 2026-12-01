@@ -64,7 +64,8 @@ class AiRepository @Inject constructor(
         toolChoice: String? = null,
         planExecuted: Boolean = false,
         parentIsHybridSubStep: Boolean = false,
-        maxTokensOverride: Int? = null
+        maxTokensOverride: Int? = null,
+        thinkingEnabledOverride: Boolean? = null
     ): Result<AiResponse> = withContext(defaultDispatcher) {
       
         if (parentIsHybridSubStep) {
@@ -262,7 +263,8 @@ class AiRepository @Inject constructor(
             
             // Создаём запрос
             val maxTokens = maxTokensOverride ?: settings.resolveMaxTokens()
-            val thinkingParam = if (settings.thinkingModeEnabled) {
+            val thinkingEnabled = thinkingEnabledOverride ?: settings.thinkingModeEnabled
+            val thinkingParam = if (thinkingEnabled) {
                 mapOf<String, Any>("type" to "enabled")
             } else {
                 null
@@ -363,7 +365,8 @@ class AiRepository @Inject constructor(
         memoryContext: String? = null,
         tools: List<NativeToolDefinition>? = null,
         toolChoice: String? = null,
-        maxTokensOverride: Int? = null
+        maxTokensOverride: Int? = null,
+        thinkingEnabledOverride: Boolean? = null
     ): Result<AiResponse> = withContext(defaultDispatcher) {
         try {
             // Определяем настройки провайдера
@@ -496,7 +499,8 @@ class AiRepository @Inject constructor(
             
             // Создаём запрос
             val maxTokens = maxTokensOverride ?: settings.resolveMaxTokens()
-            val thinkingParam = if (settings.thinkingModeEnabled) {
+            val thinkingEnabled = thinkingEnabledOverride ?: settings.thinkingModeEnabled
+            val thinkingParam = if (thinkingEnabled) {
                 mapOf<String, Any>("type" to "enabled")
             } else {
                 null

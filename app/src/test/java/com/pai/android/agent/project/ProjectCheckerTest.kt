@@ -37,6 +37,22 @@ class ProjectCheckerTest {
     }
 
     @Test
+    fun bracesInCommentsDoNotBreakBalance() {
+        assertTrue(
+            ProjectChecker.check(
+                "style.css",
+                "/* a comment with { and } */\nbody { color: red; }"
+            ).ok
+        )
+        assertTrue(
+            ProjectChecker.check(
+                "app.js",
+                "// comment with }\nfunction x() { return 1; }"
+            ).ok
+        )
+    }
+
+    @Test
     fun fakeProviderFallbackIsRejected() {
         val result = ProjectChecker.check(
             "style.css",

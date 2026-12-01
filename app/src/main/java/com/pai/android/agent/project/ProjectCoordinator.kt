@@ -27,8 +27,6 @@ class ProjectCoordinator @Inject constructor(
     companion object {
         private const val PROJECTS_DIR = "projects"
         private const val MAX_REPAIR_ATTEMPTS = 2
-        private const val MAX_FILE_TOKENS = 8192
-        private const val RETRY_FILE_TOKENS = 4096
         private const val MAX_FILE_ATTEMPTS = 3
         private const val MAX_DEPENDENCY_CHARS = 6000
         private const val MAX_ACCEPTANCE_REVIEW_CHARS = 8000
@@ -65,6 +63,11 @@ class ProjectCoordinator @Inject constructor(
                 continue
             }
 
+            if (written.isNotEmpty()) {
+                // Не долбим провайдера тремя запросами подряд: у бесплатных
+                // тарифов это часто приводит к пустому ответу/429.
+                delay(1_000L)
+            }
             val generated = generateFile(spec, file, projectDir, context)
             if (generated == null) {
                 currentState = updateFileState(
@@ -134,31 +137,67 @@ class ProjectCoordinator @Inject constructor(
         var checks = collectChecks()
         var integrity = integrityIssues(projectDir, spec)
         var acceptance = reviewAcceptance(spec, projectDir, checks, context)
-        val allFilesWritten = written.size == spec.files.size
-        var accepted = acceptance.first && checks.all { it.ok } && allFilesWritten && integrity.isEmpty()
+        fun allFilesPresent(): Boolean = spec.files.all {
+            fileManager.readFile("$projectDir/${it.path}")?.isNotBlank() == true
+        }
+        var accepted = acceptance.first && checks.all { it.ok } && allFilesPresent() && integrity.isEmpty()
         var acceptanceIssues = (acceptance.second + checkIssues(checks) + integrity).distinct()
+
+        if (!accepted) {
+            // Сначала закрываем самый грубый дефект — отсутствующий файл.
+            val missingFiles = spec.files.filter {
+                fileManager.readFile("$projectDir/${it.path}").isNullOrBlank()
+            }
+            for (file in missingFiles) {
+                delay(2_000L)
+                val generated = generateFile(
+                    spec,
+                    file,
+                    projectDir,
+                    "$context\nСоздай отсутствующий файл, проект уже частично готов."
+                ) ?: continue
+                if (fileManager.writeFile("$projectDir/${file.path}", generated.second) &&
+                    file.path !in written
+                ) {
+                    written += file.path
+                }
+            }
+            if (missingFiles.isNotEmpty()) {
+                checks = collectChecks()
+                integrity = integrityIssues(projectDir, spec)
+                acceptance = reviewAcceptance(spec, projectDir, checks, context)
+                accepted = acceptance.first && checks.all { it.ok } &&
+                    allFilesPresent() && integrity.isEmpty()
+                acceptanceIssues = (acceptance.second + checkIssues(checks) + integrity).distinct()
+            }
+        }
 
         if (!accepted && acceptanceIssues.isNotEmpty()) {
             // Один проход точечного repair по проблемам manager'а, checks и связности.
             for (issue in acceptanceIssues.take(4)) {
                 val file = spec.files.firstOrNull { issue.contains(it.path) } ?: continue
                 val absRelative = "$projectDir/${file.path}"
-                val old = fileManager.readFile(absRelative) ?: continue
-                val repaired = repairFile(
-                    spec,
-                    file,
-                    old,
-                    listOf(issue),
-                    projectDir,
-                    context
-                ) ?: continue
-                fileManager.writeFile(absRelative, repaired)
+                val old = fileManager.readFile(absRelative).orEmpty()
+                val repaired = if (old.isBlank()) {
+                    delay(2_000L)
+                    generateFile(
+                        spec,
+                        file,
+                        projectDir,
+                        "$context\nЗамечание приёмки: $issue"
+                    )?.second
+                } else {
+                    repairFile(spec, file, old, listOf(issue), projectDir, context)
+                } ?: continue
+                if (fileManager.writeFile(absRelative, repaired) && file.path !in written) {
+                    written += file.path
+                }
             }
             checks = collectChecks()
             integrity = integrityIssues(projectDir, spec)
             acceptance = reviewAcceptance(spec, projectDir, checks, context)
             accepted = acceptance.first && checks.all { it.ok } &&
-                written.size == spec.files.size && integrity.isEmpty()
+                allFilesPresent() && integrity.isEmpty()
             acceptanceIssues = (acceptance.second + checkIssues(checks) + integrity).distinct()
         }
 
@@ -455,30 +494,77 @@ class ProjectCoordinator @Inject constructor(
     ): Pair<Int, String>? {
         val dependencies = dependencyContext(file, projectDir)
         val prompt = buildFilePrompt(spec, file, dependencies, context)
+        val compactPrompt = buildCompactFilePrompt(spec, file, dependencies, context)
+        val tokenBudgets = fileTokenBudgets(file)
         for (attempt in 1..MAX_FILE_ATTEMPTS) {
-            val attemptPrompt = if (attempt == 1) {
-                prompt
-            } else {
-                "$prompt\n\nПредыдущая попытка не дала содержимого файла. " +
-                    "Верни полный рабочий файл целиком, без markdown и без пояснений."
+            val attemptPrompt = when (attempt) {
+                1 -> prompt
+                2 -> compactPrompt
+                else -> "$compactPrompt\n\nСделай компактную, но полностью рабочую версию. " +
+                    "Не добавляй длинных комментариев и украшательств."
             }
-            val maxTokens = if (attempt == 2) RETRY_FILE_TOKENS else MAX_FILE_TOKENS
+            val maxTokens = tokenBudgets[attempt - 1]
             val result = gateway.runCloud(
                 prompt = attemptPrompt,
                 systemPrompt = "Return only the complete content of the requested file. No markdown fences.",
-                maxTokens = maxTokens
+                maxTokens = maxTokens,
+                thinkingEnabledOverride = false
             )
             val text = stripFences(result.getOrNull().orEmpty())
             if (text.isNotBlank()) return attempt to text
             println(
-                "[project] file ${file.path}, attempt $attempt: " +
+                "[project] file ${file.path}, attempt $attempt (maxTokens=$maxTokens): " +
                     (result.exceptionOrNull()?.message ?: "пустой ответ модели")
             )
             if (attempt < MAX_FILE_ATTEMPTS) {
-                delay(if (attempt == 1) 1_000L else 3_000L)
+                delay(if (attempt == 1) 2_000L else 5_000L)
             }
         }
         return null
+    }
+
+    /**
+     * Бюджет вывода на один файл. Берём из настроек провайдера
+     * (`modelMaxOutput`), но ограничиваем 128K, чтобы не запрашивать
+     * 384K на CSS. Если настройка не задана — 8K.
+     */
+    private suspend fun fileTokenBudgets(file: ProjectFileSpec): List<Int> {
+        val configured = gateway.cloudSettings()?.modelMaxOutput?.takeIf { it > 0 } ?: 8192
+        val heavy = file.path.substringAfterLast('.', "").lowercase() in setOf(
+            "html", "htm", "js", "mjs", "ts", "tsx", "py", "kt", "java"
+        )
+        val cap = if (heavy) 131_072 else 16_384
+        val primary = configured.coerceIn(4096, cap)
+        return listOf(
+            primary,
+            (primary / 4).coerceAtLeast(4096),
+            minOf(8192, primary)
+        )
+    }
+
+    private fun buildCompactFilePrompt(
+        spec: ProjectSpec,
+        file: ProjectFileSpec,
+        dependencies: String,
+        context: String
+    ): String = buildString {
+        appendLine("Проект: ${spec.displayName()}")
+        appendLine("Стек: ${spec.stack}")
+        appendLine("Файл: ${file.path}")
+        appendLine("Роль: ${file.role}")
+        appendLine("Что должно быть: ${file.description}")
+        if (dependencies.isNotBlank()) {
+            appendLine()
+            appendLine("Уже готовые файлы (фрагменты):")
+            appendLine(dependencies.take(MAX_DEPENDENCY_CHARS))
+        }
+        if (context.isNotBlank()) {
+            appendLine()
+            appendLine("Контекст: ${context.take(1200)}")
+        }
+        appendLine()
+        appendLine("Верни ТОЛЬКО полное содержимое файла ${file.path}.")
+        appendLine("Без markdown, без пояснений, без заглушек. Код должен быть готов к запуску.")
     }
 
     private suspend fun repairFile(
@@ -521,7 +607,8 @@ class ProjectCoordinator @Inject constructor(
         val result = gateway.runCloud(
             prompt = prompt,
             systemPrompt = "Return only the complete corrected file content. No markdown.",
-            maxTokens = MAX_FILE_TOKENS
+            maxTokens = fileTokenBudgets(file).first(),
+            thinkingEnabledOverride = false
         )
         val text = stripFences(result.getOrNull().orEmpty())
         return text.takeIf { it.isNotBlank() }

@@ -64,7 +64,8 @@ class HybridModelGateway @Inject constructor(
     suspend fun runCloud(
         prompt: String,
         systemPrompt: String,
-        maxTokens: Int = 1024
+        maxTokens: Int = 1024,
+        thinkingEnabledOverride: Boolean? = null
     ): Result<String> {
         val settings = cloudSettings()
             ?: return Result.failure(IllegalStateException("Нет доступного сетевого AI-провайдера"))
@@ -74,7 +75,8 @@ class HybridModelGateway @Inject constructor(
             systemPrompt = systemPrompt,
             memoryContext = "",
             planExecuted = true,
-            maxTokensOverride = maxTokens
+            maxTokensOverride = maxTokens,
+            thinkingEnabledOverride = thinkingEnabledOverride
         )
         return result.map { it.text }
     }
