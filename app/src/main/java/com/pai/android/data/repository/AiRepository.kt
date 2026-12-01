@@ -191,13 +191,27 @@ class AiRepository @Inject constructor(
                                 println("?? SmartRouter: podshag girida, no setevoi provider nevaliden")
                             }
                         } else {
-                            println("🔧 SmartRouter: HYBRID - decomposing query")
-                            return@withContext handleHybrid(
-                                messages = messages,
-                                systemPrompt = systemPrompt,
-                                memoryContext = memoryContext,
-                                settings = settings
-                            )
+                            // Гибридный DAG теперь выполняет AgentTaskRunner.
+                            // Прямой sendMessage не должен запускать второй
+                            // планировщик: это ломало контекст и делало
+                            // двойную работу. Идём в сеть обычным запросом.
+                            println("🔧 SmartRouter: HYBRID handled by agent runtime; direct network fallback")
+                            val netSId = routerConfig.networkProviderSettingsId.ifBlank {
+                                settingsRepository.getDefaultSettings()?.id ?: ""
+                            }
+                            val netS = settingsRepository.getSettings(netSId)
+                            if (netS != null && netS.isValid()) {
+                                return@withContext sendMessage(
+                                    messages = messages,
+                                    providerSettings = netS,
+                                    systemPrompt = systemPrompt,
+                                    memoryContext = memoryContext,
+                                    tools = tools,
+                                    toolChoice = toolChoice,
+                                    planExecuted = true
+                                )
+                            }
+                            println("⚠️ SmartRouter: HYBRID network provider unavailable, using current settings")
                         }
                     }
                     else -> {}

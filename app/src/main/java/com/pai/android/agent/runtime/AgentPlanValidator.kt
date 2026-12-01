@@ -18,6 +18,7 @@ class AgentPlanValidator @Inject constructor(
         maxSteps: Int = 12
     ): PlanValidation {
         val errors = mutableListOf<String>()
+        val stepIds = plan.steps.map { it.outputVariable ?: "step${it.index}" }
 
         if (plan.goal.isBlank()) errors += "Пустая цель задачи"
         if (plan.steps.isEmpty()) errors += "План не содержит шагов"
@@ -44,6 +45,13 @@ class AgentPlanValidator @Inject constructor(
             if (step.maxAttempts !in 1..5) {
                 errors += "Шаг ${index + 1}: недопустимое число попыток ${step.maxAttempts}"
             }
+            step.dependsOn.forEach { dependency ->
+                if (dependency == stepIds[index]) {
+                    errors += "Шаг ${index + 1}: зависит от самого себя"
+                } else if (dependency !in stepIds) {
+                    errors += "Шаг ${index + 1}: неизвестная зависимость '$dependency'"
+                }
+            }
 
             val decision = policy.classify(step.skill, step.params)
             if (decision.risk == RiskLevel.CRITICAL && !decision.requiresApproval) {
@@ -51,6 +59,29 @@ class AgentPlanValidator @Inject constructor(
             }
         }
 
+        if (errors.isEmpty() && hasDependencyCycle(plan)) {
+            errors += "Граф шагов содержит цикл зависимостей"
+        }
+
         return PlanValidation(errors.isEmpty(), errors)
+    }
+
+    private fun hasDependencyCycle(plan: TaskPlan): Boolean {
+        val byId = plan.steps.associateBy { it.outputVariable ?: "step${it.index}" }
+        val state = mutableMapOf<String, Int>()
+
+        fun visit(id: String): Boolean {
+            when (state[id]) {
+                1 -> return true
+                2 -> return false
+            }
+            val step = byId[id] ?: return false
+            state[id] = 1
+            if (step.dependsOn.any { visit(it) }) return true
+            state[id] = 2
+            return false
+        }
+
+        return plan.steps.any { visit(it.outputVariable ?: "step${it.index}") }
     }
 }

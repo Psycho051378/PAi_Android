@@ -21,7 +21,8 @@ class AgentStepExecutor @Inject constructor(
     private val skillRegistry: SkillRegistry,
     private val toolRegistry: ToolRegistry,
     private val aiRepository: AiRepository,
-    private val decisionEngine: DecisionEngine
+    private val decisionEngine: DecisionEngine,
+    private val hybridGateway: HybridModelGateway
 ) {
 
     suspend fun execute(
@@ -31,10 +32,15 @@ class AgentStepExecutor @Inject constructor(
     ): StepExecution {
         val params = AgentVariableResolver.resolve(step.params, results)
         return try {
-            when (step.skill) {
-                "ai_chat" -> executeChat(params, request)
-                "agent_query" -> executeLegacy(params, request)
-                else -> executeSkill(step.skill, params)
+            when (step.executor) {
+                StepExecutor.LOCAL -> executeHybridLocal(step, params, request, results)
+                StepExecutor.CLOUD -> executeHybridCloud(step, params, request, results)
+                StepExecutor.SYNTHESIS -> executeHybridSynthesis(step, params, request, results)
+                StepExecutor.AUTO, StepExecutor.TOOL -> when (step.skill) {
+                    "ai_chat" -> executeChat(params, request)
+                    "agent_query" -> executeLegacy(params, request)
+                    else -> executeSkill(step.skill, params)
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -46,6 +52,169 @@ class AgentStepExecutor @Inject constructor(
                 output = "",
                 error = e.message ?: e.javaClass.simpleName
             )
+        }
+    }
+
+    private suspend fun executeHybridLocal(
+        step: TaskStepSpec,
+        params: Map<String, Any>,
+        request: AgentRunRequest,
+        results: Map<String, String>
+    ): StepExecution {
+        val prompt = buildHybridPrompt(step, params, request, results, compact = true)
+        val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(128, 4096) ?: 512
+        val system = "Ты выполняешь подзадачу мобильного агента. Ответь кратко, " +
+            "только по делу и на основе переданных данных."
+        val local = hybridGateway.runLocal(prompt, system, maxTokens)
+        if (local.isSuccess) {
+            val text = local.getOrThrow().trim()
+            if (text.isNotBlank()) {
+                AgentMetrics.localStep()
+                return StepExecution(success = true, output = text)
+            }
+        }
+        if (step.localOnly) {
+            return StepExecution(
+                success = false,
+                output = "",
+                error = "Локальная модель недоступна, а шаг помечен local-only: " +
+                    (local.exceptionOrNull()?.message ?: "нет ответа")
+            )
+        }
+        // Простой шаг можно безопасно повторить в облаке.
+        AgentMetrics.localToCloudFallback()
+        val cloud = hybridGateway.runCloud(prompt, system, maxTokens.coerceAtLeast(512))
+        return if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
+            AgentMetrics.cloudStep()
+            StepExecution(success = true, output = cloud.getOrThrow())
+        } else {
+            StepExecution(
+                success = false,
+                output = "",
+                error = "Ни local, ни cloud не ответили: " +
+                    (cloud.exceptionOrNull()?.message ?: local.exceptionOrNull()?.message ?: "нет ответа")
+            )
+        }
+    }
+
+    private suspend fun executeHybridCloud(
+        step: TaskStepSpec,
+        params: Map<String, Any>,
+        request: AgentRunRequest,
+        results: Map<String, String>
+    ): StepExecution {
+        val prompt = buildHybridPrompt(step, params, request, results)
+        val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(256, 4096) ?: 1024
+        val system = "Ты выполняешь подзадачу мобильного агента. Опирайся на исходный " +
+            "запрос и результаты зависимых шагов. Не выдумывай факты."
+        val cloud = hybridGateway.runCloud(prompt, system, maxTokens)
+        if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
+            AgentMetrics.cloudStep()
+            return StepExecution(success = true, output = cloud.getOrThrow())
+        }
+        // Если облако упало, сложный шаг всё равно пытаемся спасти локально,
+        // кроме случаев, когда шаг приватный.
+        if (!step.localOnly) {
+            AgentMetrics.cloudToLocalFallback()
+            val local = hybridGateway.runLocal(prompt, system, 512)
+            if (local.isSuccess && local.getOrThrow().isNotBlank()) {
+                AgentMetrics.localStep()
+                return StepExecution(success = true, output = local.getOrThrow())
+            }
+        }
+        return StepExecution(
+            success = false,
+            output = "",
+            error = "Облачный шаг не выполнен: " +
+                (cloud.exceptionOrNull()?.message ?: "нет ответа")
+        )
+    }
+
+    private suspend fun executeHybridSynthesis(
+        step: TaskStepSpec,
+        params: Map<String, Any>,
+        request: AgentRunRequest,
+        results: Map<String, String>
+    ): StepExecution {
+        val prompt = buildHybridPrompt(step, params, request, results, isSynthesis = true)
+        val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(256, 4096) ?: 1200
+        val system = "Ты — управляющая модель. Собери один цельный ответ пользователю " +
+            "из результатов шагов. Не перечисляй служебные шаги, не добавляй факты, " +
+            "которых нет в результатах. Если часть данных отсутствует — скажи об этом."
+        if (step.localOnly) {
+            val localOnly = hybridGateway.runLocal(prompt, system, maxTokens)
+            return if (localOnly.isSuccess && localOnly.getOrThrow().isNotBlank()) {
+                AgentMetrics.localStep()
+                AgentMetrics.synthesisStep()
+                StepExecution(success = true, output = localOnly.getOrThrow())
+            } else {
+                StepExecution(
+                    success = false,
+                    output = "",
+                    error = "Не удалось собрать приватный ответ локально: " +
+                        (localOnly.exceptionOrNull()?.message ?: "нет ответа")
+                )
+            }
+        }
+        val cloud = hybridGateway.runCloud(prompt, system, maxTokens)
+        if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
+            AgentMetrics.cloudStep()
+            AgentMetrics.synthesisStep()
+            return StepExecution(success = true, output = cloud.getOrThrow())
+        }
+        AgentMetrics.cloudToLocalFallback()
+        val local = hybridGateway.runLocal(prompt, system, maxTokens)
+        if (local.isSuccess && local.getOrThrow().isNotBlank()) {
+            AgentMetrics.localStep()
+            AgentMetrics.synthesisStep()
+            return StepExecution(success = true, output = local.getOrThrow())
+        }
+        return StepExecution(
+            success = false,
+            output = "",
+            error = "Не удалось собрать финальный ответ: " +
+                (cloud.exceptionOrNull()?.message ?: local.exceptionOrNull()?.message ?: "нет ответа")
+        )
+    }
+
+    private fun buildHybridPrompt(
+        step: TaskStepSpec,
+        params: Map<String, Any>,
+        request: AgentRunRequest,
+        results: Map<String, String>,
+        isSynthesis: Boolean = false,
+        compact: Boolean = false
+    ): String {
+        val goal = params["goal"]?.toString()?.takeIf { it.isNotBlank() } ?: step.title
+        val dependencies = step.dependsOn.mapNotNull { id ->
+            results[id]?.takeIf { it.isNotBlank() }?.let { id to it }
+        }
+        val contextLimit = when {
+            compact -> 2_000
+            isSynthesis -> 7_000
+            else -> 4_000
+        }
+        val dependencyLimit = if (compact) 2_000 else 5_000
+        return buildString {
+            appendLine("ИСХОДНЫЙ ЗАПРОС ПОЛЬЗОВАТЕЛЯ:")
+            appendLine(request.query.take(if (compact) 1_500 else 4_000))
+            if (request.context.isNotBlank()) {
+                appendLine()
+                appendLine("КОНТЕКСТ И ПАМЯТЬ:")
+                appendLine(request.context.take(contextLimit))
+            }
+            if (dependencies.isNotEmpty()) {
+                appendLine()
+                appendLine("РЕЗУЛЬТАТЫ ЗАВИСИМЫХ ШАГОВ:")
+                dependencies.forEach { (id, output) ->
+                    appendLine("[$id]")
+                    appendLine(output.take(dependencyLimit))
+                    appendLine()
+                }
+            }
+            appendLine()
+            appendLine(if (isSynthesis) "ЗАДАЧА СБОРКИ:" else "ЗАДАЧА ШАГА:")
+            append(goal.take(2_000))
         }
     }
 

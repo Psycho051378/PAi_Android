@@ -93,8 +93,16 @@ fun AgentTaskTimeline(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(text = step.title, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        val executorText = if (
+                            step.executor == com.pai.android.agent.runtime.StepExecutor.TOOL &&
+                            step.skill.isNotBlank()
+                        ) {
+                            "tool: ${step.skill}"
+                        } else {
+                            executorLabel(step.executor)
+                        }
                         Text(
-                            text = "${step.skill} · ${stepStatusLabel(step.status)}",
+                            text = "$executorText · ${stepStatusLabel(step.status)}",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -155,6 +163,15 @@ private fun taskStatusLabel(status: AgentTaskStatus): String = when (status) {
     AgentTaskStatus.FAILED -> "Ошибка"
     AgentTaskStatus.CANCELLED -> "Отменена"
 }
+
+private fun executorLabel(executor: com.pai.android.agent.runtime.StepExecutor): String =
+    when (executor) {
+        com.pai.android.agent.runtime.StepExecutor.LOCAL -> "local"
+        com.pai.android.agent.runtime.StepExecutor.CLOUD -> "cloud"
+        com.pai.android.agent.runtime.StepExecutor.SYNTHESIS -> "synthesis"
+        com.pai.android.agent.runtime.StepExecutor.TOOL -> "tool"
+        com.pai.android.agent.runtime.StepExecutor.AUTO -> "auto"
+    }
 
 private fun stepStatusLabel(status: AgentStepStatus): String = when (status) {
     AgentStepStatus.PENDING -> "ожидает"

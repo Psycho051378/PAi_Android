@@ -38,6 +38,7 @@ class AgentTaskRunner @Inject constructor(
     private val approvalBroker: AgentApprovalBroker,
     private val skillRegistry: SkillRegistry,
     private val toolRegistry: ToolRegistry,
+    private val hybridPlanFactory: HybridPlanFactory,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
 
@@ -74,7 +75,20 @@ class AgentTaskRunner @Inject constructor(
             val trivial = request.query.length < 15 ||
                 Regex("^(привет|здравствуй|пока|ок|ok|да|нет|hi|hello|bye|thanks|спасиб)", RegexOption.IGNORE_CASE)
                     .containsMatchIn(request.query.trim())
-            var plan = when {
+            val hybridPlan = if (!forgeIntent && !trivial &&
+                hybridPlanFactory.shouldUseHybrid(request)
+            ) {
+                hybridPlanFactory.createPlan(request).also { plan ->
+                    if (plan == null) {
+                        println("[agent:$taskId] hybrid plan unavailable, using regular planner")
+                    } else {
+                        println("[agent:$taskId] hybrid plan: ${plan.steps.map { it.executor }}")
+                    }
+                }
+            } else {
+                null
+            }
+            var plan = hybridPlan ?: when {
                 forgeIntent -> planFactory.forge(request.query)
                 trivial -> planFactory.chatOnly(request.query, request.query)
                 else -> planFactory.fromPlanner(request.query, planner.plan(request.query, request.context))
@@ -424,8 +438,12 @@ class AgentTaskRunner @Inject constructor(
         paths: Set<String>
     ): String {
         if (outputs.isEmpty()) return ""
-        val chat = outputs.lastOrNull { it.first.skill == "ai_chat" }?.second
+        val synthesis = outputs.lastOrNull { it.first.executor == StepExecutor.SYNTHESIS }?.second
+        val chat = outputs.lastOrNull {
+            it.first.executor == StepExecutor.AUTO && it.first.skill == "ai_chat"
+        }?.second
         val body = when {
+            synthesis != null -> synthesis
             chat != null -> chat
             outputs.size == 1 -> outputs.first().second
             else -> outputs.joinToString("\n") { (spec, output) ->
@@ -457,12 +475,16 @@ class AgentTaskRunner @Inject constructor(
     }
 
     private fun publish(task: AgentTaskEntity, steps: List<AgentStepEntity>) {
+        val planSteps = task.planJson?.let { json ->
+            runCatching { gson.fromJson(json, TaskPlan::class.java)?.steps }
+                .getOrNull()
+        }.orEmpty()
         _activeTask.value = AgentTaskSnapshot(
             taskId = task.id,
             chatId = task.chatId,
             goal = task.goal,
             status = parseTaskStatus(task.status),
-            steps = steps.map { it.toSnapshot() },
+            steps = steps.map { it.toSnapshot(planSteps.getOrNull(it.stepIndex)) },
             answer = task.answer,
             error = task.error
         )
@@ -484,7 +506,7 @@ class AgentTaskRunner @Inject constructor(
             verificationJson = gson.toJson(verification)
         )
 
-    private fun AgentStepEntity.toSnapshot(): AgentStepSnapshot = AgentStepSnapshot(
+    private fun AgentStepEntity.toSnapshot(spec: TaskStepSpec?): AgentStepSnapshot = AgentStepSnapshot(
         id = id,
         stepIndex = stepIndex,
         title = title,
@@ -496,7 +518,9 @@ class AgentTaskRunner @Inject constructor(
         evidence = evidenceJson?.let {
             runCatching { gson.fromJson(it, AgentEvidence::class.java) }.getOrNull()
         },
-        error = error
+        error = error,
+        executor = spec?.executor ?: StepExecutor.AUTO,
+        dependsOn = spec?.dependsOn.orEmpty()
     )
 
     private fun parseTaskStatus(value: String): AgentTaskStatus =

@@ -35,7 +35,10 @@ class AgentPlanSerializationTest {
                     params = mapOf("command" to "write_file", "path" to "out.txt"),
                     effect = StepEffect.LOCAL_WRITE,
                     risk = RiskLevel.MEDIUM,
-                    verification = VerificationSpec.fileExists("out.txt")
+                    verification = VerificationSpec.fileExists("out.txt"),
+                    executor = StepExecutor.CLOUD,
+                    dependsOn = listOf("weather_data"),
+                    localOnly = false
                 )
             ),
             reasoning = "two steps",
@@ -52,5 +55,7 @@ class AgentPlanSerializationTest {
         assertEquals(StepEffect.LOCAL_WRITE, restored.steps[1].effect)
         assertEquals(VerificationSpec.TYPE_FILE_EXISTS, restored.steps[1].verification.type)
         assertEquals("out.txt", restored.steps[1].verification.target)
+        assertEquals(StepExecutor.CLOUD, restored.steps[1].executor)
+        assertEquals(listOf("weather_data"), restored.steps[1].dependsOn)
     }
 }

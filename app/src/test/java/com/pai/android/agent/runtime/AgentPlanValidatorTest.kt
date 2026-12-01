@@ -61,4 +61,32 @@ class AgentPlanValidatorTest {
         }
         assertFalse(validator.validate(TaskPlan("test", steps), available).valid)
     }
+
+    @Test
+    fun `unknown dependency is rejected`() {
+        val plan = TaskPlan(
+            goal = "test",
+            steps = listOf(
+                TaskStepSpec(
+                    0, "chat", "ai_chat", mapOf("query" to "x"),
+                    outputVariable = "s1", dependsOn = listOf("missing")
+                )
+            )
+        )
+        assertFalse(validator.validate(plan, available).valid)
+    }
+
+    @Test
+    fun `dependency cycle is rejected`() {
+        val plan = TaskPlan(
+            goal = "test",
+            steps = listOf(
+                TaskStepSpec(0, "a", "ai_chat", mapOf("query" to "x"),
+                    outputVariable = "a", dependsOn = listOf("b")),
+                TaskStepSpec(1, "b", "ai_chat", mapOf("query" to "y"),
+                    outputVariable = "b", dependsOn = listOf("a"))
+            )
+        )
+        assertFalse(validator.validate(plan, available).valid)
+    }
 }

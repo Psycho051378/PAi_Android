@@ -11,15 +11,28 @@ object AgentMetrics {
     private val tasksFailed = AtomicInteger()
     private val stepsVerified = AtomicInteger()
     private val approvalsRequested = AtomicInteger()
+    private val localSteps = AtomicInteger()
+    private val cloudSteps = AtomicInteger()
+    private val synthesisSteps = AtomicInteger()
+    private val localToCloudFallbacks = AtomicInteger()
+    private val cloudToLocalFallbacks = AtomicInteger()
 
     fun taskStarted() { tasksStarted.incrementAndGet() }
     fun taskCompleted() { tasksCompleted.incrementAndGet() }
     fun taskFailed() { tasksFailed.incrementAndGet() }
     fun stepVerified() { stepsVerified.incrementAndGet() }
     fun approvalRequested() { approvalsRequested.incrementAndGet() }
+    fun localStep() { localSteps.incrementAndGet() }
+    fun cloudStep() { cloudSteps.incrementAndGet() }
+    fun synthesisStep() { synthesisSteps.incrementAndGet() }
+    fun localToCloudFallback() { localToCloudFallbacks.incrementAndGet() }
+    fun cloudToLocalFallback() { cloudToLocalFallbacks.incrementAndGet() }
 
     fun snapshot(): String =
         "started=${tasksStarted.get()}, completed=${tasksCompleted.get()}, " +
             "failed=${tasksFailed.get()}, verifiedSteps=${stepsVerified.get()}, " +
-            "approvals=${approvalsRequested.get()}"
+            "approvals=${approvalsRequested.get()}, localSteps=${localSteps.get()}, " +
+            "cloudSteps=${cloudSteps.get()}, synthesis=${synthesisSteps.get()}, " +
+            "local→cloud=${localToCloudFallbacks.get()}, " +
+            "cloud→local=${cloudToLocalFallbacks.get()}"
 }

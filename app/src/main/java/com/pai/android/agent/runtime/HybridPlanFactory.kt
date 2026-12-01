@@ -1,0 +1,156 @@
+package com.pai.android.agent.runtime
+
+import com.pai.android.agent.SkillRegistry
+import com.pai.android.agent.ToolRegistry
+import com.pai.android.data.repository.SmartRouterRepository
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Планировщик гибридной задачи.
+ *
+ * Управляющая (облачная) модель возвращает типизированный JSON-план;
+ * локальные/облачные шаги и зависимости валидируются до запуска.
+ */
+@Singleton
+class HybridPlanFactory @Inject constructor(
+    private val gateway: HybridModelGateway,
+    private val routerRepository: SmartRouterRepository,
+    private val skillRegistry: SkillRegistry,
+    private val toolRegistry: ToolRegistry,
+    private val policy: AgentActionPolicy
+) {
+
+    suspend fun shouldUseHybrid(request: AgentRunRequest): Boolean {
+        val config = routerRepository.get()
+        if (!config.enabled || !config.enableHybrid) return false
+        if (request.query.isBlank() || request.query.length < 20) return false
+        val lower = request.query.trim().lowercase()
+        if (lower.startsWith("привет") || lower.startsWith("hello") ||
+            lower.startsWith("hi") || lower == "ок" || lower == "ok"
+        ) {
+            return false
+        }
+        return gateway.cloudAvailable() && gateway.localConfigured()
+    }
+
+    suspend fun createPlan(request: AgentRunRequest): TaskPlan? {
+        if (!gateway.cloudAvailable()) return null
+        if (!gateway.ensureLocalLoaded()) return null
+        val profile = gateway.localProfile()
+        if (!profile.available) return null
+
+        val availableTools = buildList {
+            skillRegistry.getAllSkills()
+                .filter { it.name != "ai_chat" && it.name != "external" }
+                .forEach { add("- ${it.name}: ${it.description.take(160)}") }
+            toolRegistry.getAllTools().forEach { tool ->
+                if (tool.name != "ai_chat") add("- ${tool.name}: ${tool.description.take(160)}")
+            }
+        }.joinToString("\n")
+
+        val prompt = buildString {
+            appendLine("Ты — управляющий планировщик мобильного агента.")
+            appendLine("Разбей задачу пользователя на короткий DAG шагов и верни ТОЛЬКО JSON.")
+            appendLine()
+            appendLine("Правила:")
+            appendLine("- 1–8 шагов, у каждого уникальный id (s1, s2, ...).")
+            appendLine("- kind: tool | local | cloud | synthesis.")
+            appendLine("- tool — только навык/инструмент из списка ниже; укажи skill и params.")
+            appendLine("- local — короткая классификация/извлечение/переписывание/суммаризация небольшого текста.")
+            appendLine("- cloud — анализ, код, длинный контекст, творчество, сравнение.")
+            appendLine("- synthesis обязателен, зависит от всех остальных шагов; именно он собирает финальный ответ.")
+            appendLine("- depends_on — массив id шагов, чьи результаты нужны на входе.")
+            appendLine("- local_only=true только для приватных данных, которые нельзя отправлять в облако.")
+            appendLine("- Не выдумывай навыки, результаты и зависимости.")
+            appendLine()
+            appendLine("Доступные навыки и инструменты:")
+            appendLine(availableTools.ifBlank { "- (нет)" })
+            appendLine()
+            appendLine("Профиль локальной модели: доступна=${profile.available}, max_output_tokens=${profile.maxOutputTokens}")
+            appendLine()
+            appendLine("Формат ответа:")
+            appendLine("""
+                {"goal":"...","reasoning":"...","steps":[
+                  {"id":"s1","kind":"tool","skill":"web_search","goal":"найти ...","params":{"query":"..."},"depends_on":[]},
+                  {"id":"s2","kind":"local","goal":"извлечь тезисы из s1","depends_on":["s1"]},
+                  {"id":"s3","kind":"cloud","goal":"сравнить тезисы","depends_on":["s2"]},
+                  {"id":"s4","kind":"synthesis","goal":"собрать ответ","depends_on":["s1","s2","s3"]}
+                ]}
+            """.trimIndent())
+            appendLine()
+            appendLine("КОНТЕКСТ (может быть обрезан):")
+            appendLine(request.context.take(4000))
+            appendLine()
+            append("ЗАДАЧА: ${request.query}")
+        }
+
+        val result = gateway.runCloud(
+            prompt = prompt,
+            systemPrompt = "Return only valid JSON. You are a task graph planner.",
+            maxTokens = 1536
+        )
+        val text = result.getOrNull() ?: return null
+        val knownSkills = (
+            skillRegistry.getAllSkills().map { it.name } +
+                toolRegistry.getAllTools().map { it.name } +
+                "ai_chat"
+            ).toSet()
+        val parsed = HybridPlanParser.parse(
+            jsonText = text,
+            fallbackGoal = request.query,
+            knownSkills = knownSkills,
+            localAvailable = profile.available
+        ) ?: return null
+
+        val steps = parsed.steps.mapIndexed { index, draft ->
+            val localInputTooLarge = draft.goal.length + request.context.length > 6_000
+            val executor = when {
+                draft.kind == "tool" -> StepExecutor.TOOL
+                draft.kind == "synthesis" -> StepExecutor.SYNTHESIS
+                draft.localOnly -> StepExecutor.LOCAL
+                draft.kind == "local" && !localInputTooLarge -> StepExecutor.LOCAL
+                draft.kind == "local" -> StepExecutor.CLOUD
+                else -> StepExecutor.CLOUD
+            }
+            val params = if (executor == StepExecutor.TOOL) {
+                draft.params
+            } else {
+                mapOf(
+                    "goal" to draft.goal,
+                    "max_tokens" to draft.maxTokens,
+                    "local_only" to draft.localOnly
+                )
+            }
+            val decision = if (executor == StepExecutor.TOOL) {
+                policy.classify(draft.skill.orEmpty(), params)
+            } else {
+                ActionDecision(StepEffect.READ, RiskLevel.LOW, false, "модельный шаг")
+            }
+            TaskStepSpec(
+                index = index,
+                title = draft.goal.take(120),
+                skill = if (executor == StepExecutor.TOOL) draft.skill.orEmpty() else "ai_chat",
+                params = params,
+                outputVariable = draft.id,
+                effect = decision.effect,
+                risk = decision.risk,
+                verification = VerificationSpec.nonEmpty(),
+                expectation = draft.goal,
+                timeoutMs = if (executor == StepExecutor.LOCAL) 90_000L else 120_000L,
+                maxAttempts = 1,
+                idempotent = executor != StepExecutor.TOOL || decision.effect == StepEffect.READ,
+                executor = executor,
+                dependsOn = draft.dependsOn,
+                localOnly = draft.localOnly
+            )
+        }
+        val risk = steps.maxOfOrNull { it.risk } ?: RiskLevel.LOW
+        return TaskPlan(
+            goal = parsed.goal,
+            steps = steps,
+            reasoning = parsed.reasoning,
+            riskLevel = risk
+        )
+    }
+}

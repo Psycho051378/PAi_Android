@@ -41,6 +41,19 @@ enum class RiskLevel {
 }
 
 /**
+ * Кто исполняет шаг. AUTO сохраняет прежнее поведение AgentStepExecutor,
+ * TOOL — навык/инструмент, LOCAL — LiteRT, CLOUD — сетевая модель,
+ * SYNTHESIS — финальная сборка результата управляющей моделью.
+ */
+enum class StepExecutor {
+    AUTO,
+    TOOL,
+    LOCAL,
+    CLOUD,
+    SYNTHESIS
+}
+
+/**
  * Проверка результата шага. Детерминированная: не полагается на слова модели.
  */
 data class VerificationSpec(
@@ -81,7 +94,12 @@ data class TaskStepSpec(
     val expectation: String = "",
     val timeoutMs: Long = 120_000L,
     val maxAttempts: Int = 1,
-    val idempotent: Boolean = true
+    val idempotent: Boolean = true,
+    val executor: StepExecutor = StepExecutor.AUTO,
+    /** id шагов, результаты которых обязан получить этот шаг. */
+    val dependsOn: List<String> = emptyList(),
+    /** Приватные данные нельзя отправлять в облако даже как fallback. */
+    val localOnly: Boolean = false
 )
 
 data class TaskPlan(
@@ -144,7 +162,9 @@ data class AgentStepSnapshot(
     val risk: RiskLevel,
     val observation: String?,
     val evidence: AgentEvidence?,
-    val error: String?
+    val error: String?,
+    val executor: StepExecutor = StepExecutor.AUTO,
+    val dependsOn: List<String> = emptyList()
 )
 
 data class AgentTaskSnapshot(
