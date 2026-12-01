@@ -76,8 +76,9 @@ cd 'D:\Claude sandbox\Pai_Android1'
 Ожидание:
 
 - `assembleDebug` — `BUILD SUCCESSFUL`;
-- unit-тестов **53**, падений 0 (старые 34 + новые `AgentActionPolicyTest`,
-  `AgentPlanValidatorTest`, `AgentVerificationTest`, `AgentVariableResolverTest`).
+- unit-тестов **54**, падений 0 (старые 34 + новые `AgentActionPolicyTest`,
+  `AgentPlanValidatorTest`, `AgentVerificationTest`, `AgentVariableResolverTest`,
+  `AgentPlanSerializationTest`).
 
 ### 2.2 Установка на устройство
 
