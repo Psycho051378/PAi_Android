@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -186,6 +187,14 @@ fun SettingsScreen(
             color = Color(0xFFFF9800)
         ),
         SettingsItem(
+            id = "agent_tasks",
+            title = stringResource(R.string.settings_agent_tasks),
+            description = stringResource(R.string.settings_agent_tasks_desc),
+            icon = Icons.Default.List,
+            route = Screen.AgentTasks.route,
+            color = Color(0xFF3F51B5)
+        ),
+        SettingsItem(
             id = "skill_store",
             title = stringResource(R.string.settings_skill_store),
             description = stringResource(R.string.settings_skill_store_desc),
@@ -266,6 +275,7 @@ fun SettingsScreen(
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
                                 Screen.SchedulerTasks.route,
+                                Screen.AgentTasks.route,
                                 Screen.SkillStore.route,
                                 Screen.LogTerminal.route,
                                 Screen.VoiceSettings.route,

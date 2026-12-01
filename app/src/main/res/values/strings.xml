@@ -107,6 +107,8 @@
     <string name="settings_voice_desc">Wake word, голосовой ввод, TTS</string>
     <string name="settings_log_terminal">Log Terminal</string>
     <string name="settings_log_terminal_desc">Просмотр логов агента</string>
+    <string name="settings_agent_tasks">Задачи агента</string>
+    <string name="settings_agent_tasks_desc">План, шаги и проверка результатов</string>
     <string name="settings_about">О приложении</string>
     <string name="settings_about_desc">Разработано PygmalionAi Разумные боты</string>
     <string name="settings_navigate">Перейти</string>

@@ -9,6 +9,7 @@ import com.google.accompanist.navigation.animation.rememberAnimatedNavController
 import com.google.accompanist.navigation.animation.composable
 import com.pai.android.ui.screens.AboutScreen
 import com.pai.android.ui.screens.LogTerminalScreen
+import com.pai.android.ui.screens.AgentTaskHistoryScreen
 import com.pai.android.ui.screens.AppearanceSettingsScreen
 import com.pai.android.ui.screens.CameraScreen
 import com.pai.android.ui.screens.ChatDetailScreen
@@ -87,6 +88,7 @@ sealed class Screen(val route: String) {
     object LogTerminal : Screen("log_terminal")
     object MemoryManagement : Screen("memory_management")
     object SchedulerTasks : Screen("scheduler_tasks")
+    object AgentTasks : Screen("agent_tasks")
     object SkillStore : Screen("skill_store")
     object VoiceSettings : Screen("voice_settings")
     object RouterSettings : Screen("router_settings")
@@ -245,6 +247,18 @@ fun PaiNavigation(
         ) {
             SchedulerTasksScreen(navController = navController)
         }
+
+        // Журнал задач агента: план, шаги, evidence
+        composable(
+            route = Screen.AgentTasks.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            AgentTaskHistoryScreen(navController = navController)
+        }
+
         // Skill store screen
         composable(
             route = Screen.SkillStore.route,

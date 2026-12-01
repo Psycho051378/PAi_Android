@@ -107,6 +107,8 @@
     <string name="settings_voice_desc">Wake word, voice input, TTS</string>
     <string name="settings_log_terminal">Log Terminal</string>
     <string name="settings_log_terminal_desc">View agent logs</string>
+    <string name="settings_agent_tasks">Agent tasks</string>
+    <string name="settings_agent_tasks_desc">Plan, steps and verification evidence</string>
     <string name="settings_about">About</string>
     <string name="settings_about_desc">Developed by PygmalionAi</string>
     <string name="settings_navigate">Navigate</string>
