@@ -34,7 +34,6 @@ import androidx.compose.material3.TopAppBar
 import com.pai.android.ui.utils.gradientBackground
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,10 +71,9 @@ fun RoleListScreen(
     var showEditDialog by remember { mutableStateOf(false) }
     var roleToEdit by remember { mutableStateOf<Role?>(null) }
     
-    LaunchedEffect(Unit) {
-        viewModel.loadRoles()
-    }
-    
+    // Подписка на роли создаётся в init RoleViewModel; повторный вызов
+    // loadRoles() из экрана добавлял второй вечный коллектор.
+
     // Обработчик сохранения роли
     val onSaveRole = { role: Role ->
         if (role.id.isBlank()) {

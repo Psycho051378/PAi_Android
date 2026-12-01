@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.pai.android.data.model.Role
 import com.pai.android.data.repository.RoleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +36,9 @@ class RoleViewModel @Inject constructor(
     private val _state = MutableStateFlow(RoleListState())
     val state: StateFlow<RoleListState> = _state.asStateFlow()
 
+    /** Живая подписка на роли; повторный loadRoles() заменяет её, а не плодит коллекторы. */
+    private var rolesJob: Job? = null
+
     init {
         loadRoles()
         initializeDefaultRoles()
@@ -43,13 +48,16 @@ class RoleViewModel @Inject constructor(
      * Загружает все роли из репозитория.
      */
     fun loadRoles() {
-        viewModelScope.launch {
+        rolesJob?.cancel()
+        rolesJob = viewModelScope.launch {
             _state.update { it.copy(isLoading = true) }
             try {
                 // Используем Flow для наблюдения за изменениями в реальном времени
                 roleRepository.observeAllRoles().collect { roles ->
                     _state.update { it.copy(roles = roles, isLoading = false) }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _state.update { it.copy(
                     isLoading = false,
