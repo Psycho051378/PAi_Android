@@ -139,7 +139,7 @@
     <string name="smart_router_max_tokens_desc">При недоступности сети запросы короче этого лимита отправятся на локалку</string>
     <string name="smart_router_multimodal">Мультимодальные → локалка</string>
     <string name="smart_router_fallback">Фолбэк на локалку при ошибке</string>
-    <string name="smart_router_hybrid">Гибридный режим (экспериментальный)</string>
+    <string name="smart_router_hybrid">Гибридный DAG: local/cloud шаги и сборка manager-моделью</string>
     <string name="smart_router_hybrid_threshold_label">Порог сложности: %d</string>
     <string name="hybrid_threshold_label">Порог сложности: %d (1-%d → локальная, %d-10 → сетевая)</string>
     <string name="smart_router_saved">✅ Настройки сохранены</string>

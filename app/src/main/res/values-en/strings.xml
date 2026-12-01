@@ -125,7 +125,7 @@
     <string name="smart_router_max_tokens_desc">Requests shorter than this go to local model when cloud is unavailable</string>
     <string name="smart_router_multimodal">Multimodal → local</string>
     <string name="smart_router_fallback">Fallback to local on error</string>
-    <string name="smart_router_hybrid">Hybrid mode (experimental)</string>
+    <string name="smart_router_hybrid">Hybrid DAG: local/cloud steps with manager synthesis</string>
     <string name="smart_router_saved">✅ Settings saved</string>
     <string name="smart_router_save">Save</string>
     <string name="smart_router_network_model">Network model</string>
