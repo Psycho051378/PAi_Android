@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.pai.android.data.model.AgentStepEntity
+import com.pai.android.data.model.AgentTaskEntity
 import com.pai.android.data.model.Attachment
 import com.pai.android.data.model.Chat
 import com.pai.android.data.model.DailyMemory
@@ -38,9 +40,11 @@ import com.pai.android.data.model.SmartHomeNetwork
         GeoTask::class,
         SmartHomeNetwork::class,
         SmartHomeDevice::class,
-        ManufacturerAuth::class
+        ManufacturerAuth::class,
+        AgentTaskEntity::class,
+        AgentStepEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -67,6 +71,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun smartHomeDao(): SmartHomeDao
 
     abstract fun manufacturerAuthDao(): ManufacturerAuthDao
+
+    abstract fun agentTaskDao(): AgentTaskDao
 
     companion object {
         const val DATABASE_NAME = "pai_database"
@@ -493,6 +499,57 @@ internal val MIGRATION_21_22 = object : Migration(21, 22) {
 // Миграция 22 → 23 — удалена, т.к. вызывала расхождение identity hash в Room.
 // База пересоздаётся через fallbackToDestructiveMigration при переходе 22→24.
 // Новая база создаётся Room'ом напрямую из @Entity аннотаций.
+
+// Миграция 25 → 26: журнал агентных задач и шагов
+internal val MIGRATION_25_26 = object : Migration(25, 26) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        println("🔄 MIGRATION_25_26: Создаём журнал агентных задач")
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `agent_tasks` (
+                `id` TEXT NOT NULL,
+                `chatId` TEXT NOT NULL,
+                `goal` TEXT NOT NULL,
+                `query` TEXT NOT NULL,
+                `context` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `planJson` TEXT,
+                `answer` TEXT,
+                `error` TEXT,
+                `idempotencyKey` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_tasks_chatId` ON `agent_tasks` (`chatId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_tasks_status` ON `agent_tasks` (`status`)")
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `agent_steps` (
+                `id` TEXT NOT NULL,
+                `taskId` TEXT NOT NULL,
+                `stepIndex` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `skill` TEXT NOT NULL,
+                `paramsJson` TEXT NOT NULL,
+                `effect` TEXT NOT NULL,
+                `risk` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `attempts` INTEGER NOT NULL,
+                `expectation` TEXT NOT NULL,
+                `verificationJson` TEXT,
+                `observation` TEXT,
+                `evidenceJson` TEXT,
+                `error` TEXT,
+                `startedAt` INTEGER,
+                `finishedAt` INTEGER,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`taskId`) REFERENCES `agent_tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_agent_steps_taskId` ON `agent_steps` (`taskId`)")
+        println("✅ MIGRATION_25_26: Журнал создан")
+    }
+}
 
 // Миграция 24 → 25: добавляем таблицу manufacturer_auth + поле deviceConfig в smart_home_devices
 internal val MIGRATION_24_25 = object : Migration(24, 25) {
