@@ -124,6 +124,8 @@
     <string name="projects_continue">Продолжить</string>
     <string name="projects_active">активный</string>
     <string name="projects_no_matches">Ничего не найдено</string>
+    <string name="projects_runtime_verified">runtime проверен</string>
+    <string name="projects_static_only">только статическая проверка</string>
     <string name="settings_scheduler_tasks">Запланированные задачи</string>
     <string name="settings_scheduler_tasks_desc">Просмотр и управление задачами</string>
     <string name="settings_skill_store">Магазин навыков</string>

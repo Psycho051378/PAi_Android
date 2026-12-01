@@ -216,6 +216,7 @@ class ProjectCoordinator @Inject constructor(
             status = if (accepted) "COMPLETED" else "REVIEW",
             accepted = accepted,
             acceptanceIssues = acceptanceIssues,
+            runtimeVerified = false,
             updatedAt = System.currentTimeMillis()
         )
         saveState(projectDir, currentState)
@@ -363,6 +364,7 @@ class ProjectCoordinator @Inject constructor(
             status = if (accepted) "COMPLETED" else "REVIEW",
             accepted = accepted,
             acceptanceIssues = acceptanceIssues,
+            runtimeVerified = false,
             updatedAt = System.currentTimeMillis()
         )
         saveState(safePath, state)

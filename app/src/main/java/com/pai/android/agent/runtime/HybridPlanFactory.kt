@@ -56,6 +56,7 @@ class HybridPlanFactory @Inject constructor(
             }
             add("- project_build: создать многофайловый проект (игра/сайт/приложение/скрипт) со спецификацией, файлами, проверками и repair")
             add("- project_fix: исправить/доработать уже созданный проект по замечанию пользователя; params: feedback")
+            add("- project_test: запустить сгенерированные тесты проекта; для Python — реальный runtime-прогон (требует подтверждения), для остальных языков — честный отказ")
         }.joinToString("\n")
 
         val prompt = buildString {
@@ -73,6 +74,7 @@ class HybridPlanFactory @Inject constructor(
             appendLine("- local_only=true только для приватных данных, которые нельзя отправлять в облако.")
             appendLine("- Для игры, сайта, приложения, скрипта или проекта из нескольких файлов используй tool project_build с goal, а не один cloud-шаг.")
             appendLine("- Если в контексте есть АКТИВНЫЙ ПРОЕКТ и пользователь просит исправить/доработать его — используй tool project_fix с feedback, не project_build.")
+            appendLine("- Для Python-проекта после project_build добавь project_test; это запуск сгенерированного кода и требует подтверждения. Для web/JVM runtime-проверки на устройстве нет.")
             appendLine("- Не выдумывай навыки, результаты и зависимости.")
             appendLine()
             appendLine("Доступные навыки и инструменты:")
@@ -105,7 +107,7 @@ class HybridPlanFactory @Inject constructor(
         val knownSkills = (
             skillRegistry.getAllSkills().map { it.name } +
                 toolRegistry.getAllTools().map { it.name } +
-                setOf("ai_chat", "project_build", "project_fix")
+                setOf("ai_chat", "project_build", "project_fix", "project_test")
             ).toSet()
         val parsed = HybridPlanParser.parse(
             jsonText = text,
@@ -149,7 +151,7 @@ class HybridPlanFactory @Inject constructor(
                 verification = VerificationSpec.nonEmpty(),
                 expectation = draft.goal,
                 timeoutMs = when {
-                    draft.skill == "project_build" || draft.skill == "project_fix" -> 600_000L
+                    draft.skill in setOf("project_build", "project_fix", "project_test") -> 600_000L
                     executor == StepExecutor.LOCAL -> 90_000L
                     else -> 120_000L
                 },

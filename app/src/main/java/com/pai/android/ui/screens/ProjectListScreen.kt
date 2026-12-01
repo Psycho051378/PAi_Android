@@ -316,12 +316,24 @@ private fun ProjectCard(
                     )
                 }
             }
+            val verificationSuffix = if (project.accepted) {
+                " · " + stringResource(
+                    if (project.runtimeVerified) {
+                        R.string.projects_runtime_verified
+                    } else {
+                        R.string.projects_static_only
+                    }
+                )
+            } else {
+                ""
+            }
             Text(
                 text = buildString {
                     append(project.stack.ifBlank { "stack: auto" })
                     append(" · ")
                     append(project.status)
                     append(if (project.accepted) " · accepted" else " · review")
+                    append(verificationSuffix)
                 },
                 fontSize = 12.sp,
                 color = if (project.accepted) Color(0xFF43A047) else Color(0xFFFB8C00)

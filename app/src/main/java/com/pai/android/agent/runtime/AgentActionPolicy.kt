@@ -38,6 +38,14 @@ class AgentActionPolicy @Inject constructor() {
                 decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "создание файлов проекта")
             "project_fix" ->
                 decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "исправление файлов проекта")
+            // Тест запускает сгенерированный Python-код в процессе приложения.
+            "project_test" ->
+                decision(
+                    StepEffect.IRREVERSIBLE,
+                    RiskLevel.CRITICAL,
+                    true,
+                    "запуск сгенерированного кода проекта"
+                )
 
             // Legacy-движок сам выполняет навыки и свои проверки. Не блокируем
             // обычный чат подтверждением на каждый запрос.

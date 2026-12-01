@@ -430,7 +430,9 @@ class AgentTaskRunner @Inject constructor(
     private fun availableSkills(): Set<String> {
         val skills = skillRegistry.getAllSkills().map { it.name }
         val tools = toolRegistry.getAllTools().map { it.name }
-        return (skills + tools + setOf("ai_chat", "agent_query", "project_build", "project_fix")).toSet()
+        return (skills + tools + setOf(
+            "ai_chat", "agent_query", "project_build", "project_fix", "project_test"
+        )).toSet()
     }
 
     private fun buildAnswer(

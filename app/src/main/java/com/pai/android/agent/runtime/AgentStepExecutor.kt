@@ -7,6 +7,7 @@ import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ToolRegistry
 import com.pai.android.agent.ToolSkillAdapter
 import com.pai.android.agent.project.ProjectCoordinator
+import com.pai.android.agent.project.ProjectTestCoordinator
 import com.pai.android.data.model.Message
 import com.pai.android.data.repository.AiRepository
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,8 @@ class AgentStepExecutor @Inject constructor(
     private val aiRepository: AiRepository,
     private val decisionEngine: DecisionEngine,
     private val hybridGateway: HybridModelGateway,
-    private val projectCoordinator: ProjectCoordinator
+    private val projectCoordinator: ProjectCoordinator,
+    private val projectTestCoordinator: ProjectTestCoordinator
 ) {
 
     suspend fun execute(
@@ -41,6 +43,7 @@ class AgentStepExecutor @Inject constructor(
                 StepExecutor.AUTO, StepExecutor.TOOL -> when (step.skill) {
                     "project_build" -> executeProjectBuild(params, request)
                     "project_fix" -> executeProjectFix(params, request)
+                    "project_test" -> executeProjectTest(params, request)
                     "ai_chat" -> executeChat(params, request)
                     "agent_query" -> executeLegacy(params, request)
                     else -> executeSkill(step.skill, params)
@@ -125,6 +128,44 @@ class AgentStepExecutor @Inject constructor(
                     "files" to result.writtenFiles,
                     "accepted" to result.accepted
                 )
+            )
+        }
+    }
+
+    private suspend fun executeProjectTest(
+        params: Map<String, Any>,
+        request: AgentRunRequest
+    ): StepExecution {
+        val projectPath = params["project_path"]?.toString()?.takeIf { it.isNotBlank() }
+        val result = projectTestCoordinator.test(projectPath, request.context)
+            ?: return StepExecution(
+                success = false,
+                output = "",
+                error = "Не найден проект для проверки"
+            )
+        return when {
+            !result.supported -> StepExecution(
+                success = true,
+                output = result.summary,
+                data = mapOf(
+                    "project_path" to result.projectPath,
+                    "runtime_verified" to false,
+                    "supported" to false
+                )
+            )
+            result.verified -> StepExecution(
+                success = true,
+                output = result.summary,
+                data = mapOf(
+                    "project_path" to result.projectPath,
+                    "runtime_verified" to true,
+                    "supported" to true
+                )
+            )
+            else -> StepExecution(
+                success = false,
+                output = result.summary,
+                error = result.error ?: "Проверка проекта не прошла"
             )
         }
     }

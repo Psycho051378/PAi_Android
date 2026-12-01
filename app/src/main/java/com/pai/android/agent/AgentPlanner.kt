@@ -71,6 +71,7 @@ class AgentPlanner @Inject constructor(
             "ai_chat" to "direct AI answer without tools",
             "project_build" to "create a multi-file software project (game, website, app, script) in the workspace: builds a project spec, generates every file, checks and repairs it. Params: goal (original project request). Use this instead of one giant ai_chat for project/code creation",
             "project_fix" to "continue/fix an existing project in the workspace using the user's feedback. Params: feedback (what to change). Use when the context contains an ACTIVE PROJECT and the user asks to fix, improve, continue, or change it",
+            "project_test" to "run the generated test suite of an existing project. For Python projects this executes tests in Chaquopy and marks the project runtime-verified; other languages get an honest 'runtime unavailable' result. Requires user approval because it runs generated code. Params: project_path (optional)",
             "skill_forge" to "create a new reusable Python skill from a natural-language goal (requires user confirmation)",
             "notif_listener" to "check if Android notification listener is active, check listener status, or open Android notification access settings. Use for 'status of notifications', 'notification access', 'notification listener' queries",
             "get_context" to "get full device context snapshot: current time, location, battery level, notification buffer status, proactive settings, active tasks",
@@ -233,6 +234,7 @@ RULES:
 26. For maps.geocode: pass the FULL address from memory facts WITHOUT abbreviation. Example: if memory has "home_address = г.Петергоф, ул. Парковая д. 16, к. 5, стр. 1", pass the ENTIRE string as the query parameter. Do NOT strip building/corp/structure numbers. Use the address verbatim.
 27. For creating games, websites, apps, scripts, or any multi-file project: use project_build with params {"goal": "<original user request>"}. project_build itself chooses the stack, generates files, checks and repairs them. Do NOT generate a whole project in one ai_chat step and do NOT hardcode HTML for non-HTML requests.
 28. If the context contains [АКТИВНЫЙ ПРОЕКТ] and the user asks to fix/improve/continue/change that project (e.g. "не работает", "исправь", "добавь управление"), use project_fix with params {"feedback": "<original user request>"}. Do NOT use project_build for an existing project and do NOT answer that you don't know which project they mean.
+29. For a Python project, after a successful project_build add a project_test step (depends on the build step) to run generated tests; it requires user approval. Do not claim runtime correctness without project_test. For HTML/JS and Kotlin/Java project_test only reports that runtime verification is unavailable on the device, so do not add it unless the user explicitly asks to verify.
 
 EXAMPLES:
 {

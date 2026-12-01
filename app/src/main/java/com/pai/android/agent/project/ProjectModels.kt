@@ -52,6 +52,8 @@ data class ProjectState(
     val files: List<ProjectFileRecord> = emptyList(),
     val acceptanceIssues: List<String> = emptyList(),
     val accepted: Boolean = false,
+    /** true только после успешного запуска тестов/проверки поведения. */
+    val runtimeVerified: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -70,6 +72,16 @@ data class ProjectBuildResult(
     val accepted: Boolean,
     val acceptanceIssues: List<String>,
     val summary: String,
+    val error: String? = null
+)
+
+data class ProjectTestResult(
+    val projectPath: String,
+    val language: String,
+    val supported: Boolean,
+    val verified: Boolean,
+    val summary: String,
+    val output: String = "",
     val error: String? = null
 )
 
