@@ -83,9 +83,11 @@ fun CameraScreen(
         }
     }
     
-    // Инициализация камеры при наличии разрешений
-    LaunchedEffect(cameraPermissionState.status.isGranted) {
-        if (cameraPermissionState.status.isGranted && !state.isInitialized) {
+    // Инициализация/перепривязка камеры при наличии разрешений.
+    // previewView и lifecycleOwner пересоздаются после поворота экрана —
+    // эффект должен снова привязать превью к камере.
+    LaunchedEffect(cameraPermissionState.status.isGranted, previewView, lifecycleOwner) {
+        if (cameraPermissionState.status.isGranted) {
             viewModel.initializeCamera(previewView, lifecycleOwner)
         }
     }

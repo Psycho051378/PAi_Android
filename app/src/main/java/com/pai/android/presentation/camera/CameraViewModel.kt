@@ -26,9 +26,15 @@ class CameraViewModel @Inject constructor(
     
     private val _state = MutableStateFlow(CameraState())
     val state: StateFlow<CameraState> = _state.asStateFlow()
-    
+
+    /** PreviewView и LifecycleOwner, к которым сейчас привязана камера. */
+    private var boundPreviewView: PreviewView? = null
+    private var boundLifecycleOwner: LifecycleOwner? = null
+
     /**
      * Инициализирует камеру и настраивает предпросмотр.
+     * Повторный вызов с новым PreviewView/LifecycleOwner (например, после поворота
+     * экрана) перепривязывает камеру к новому превью, не создавая второй провайдер.
      * @param previewView View для отображения предпросмотра
      * @param lifecycleOwner Владелец жизненного цикла
      * @param cameraSelector Селектор камеры (по умолчанию задняя)
@@ -38,14 +44,20 @@ class CameraViewModel @Inject constructor(
         lifecycleOwner: LifecycleOwner,
         cameraSelector: CameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
     ) {
-        if (_state.value.isInitialized) return
-        
+        val alreadyBound =
+            _state.value.isInitialized &&
+            boundPreviewView === previewView &&
+            boundLifecycleOwner === lifecycleOwner
+        if (alreadyBound) return
+
         viewModelScope.launch {
             try {
                 _state.update { it.copy(isLoading = true, error = null) }
-                
+
                 cameraService.initializeCamera(previewView, lifecycleOwner, cameraSelector)
-                
+                boundPreviewView = previewView
+                boundLifecycleOwner = lifecycleOwner
+
                 _state.update { it.copy(
                     isInitialized = true,
                     isLoading = false,
@@ -56,6 +68,8 @@ class CameraViewModel @Inject constructor(
                     }
                 ) }
             } catch (e: Exception) {
+                boundPreviewView = null
+                boundLifecycleOwner = null
                 _state.update { it.copy(
                     error = "Ошибка инициализации камеры: ${e.message}",
                     isLoading = false,
@@ -171,6 +185,8 @@ class CameraViewModel @Inject constructor(
      */
     fun releaseCamera() {
         cameraService.releaseCamera()
+        boundPreviewView = null
+        boundLifecycleOwner = null
         _state.update { CameraState() }
     }
     

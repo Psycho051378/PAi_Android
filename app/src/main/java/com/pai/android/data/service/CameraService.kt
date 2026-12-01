@@ -58,30 +58,34 @@ class CameraService @Inject constructor(
         lifecycleOwner: LifecycleOwner,
         cameraSelector: CameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
     ) = withContext(Dispatchers.Main) {
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-        cameraProvider = suspendCancellableCoroutine { continuation ->
-            cameraProviderFuture.addListener({
-                val provider = cameraProviderFuture.get()
-                continuation.resume(provider)
-            }, ContextCompat.getMainExecutor(context))
+        // Переиспользуем уже полученный ProcessCameraProvider: после поворота
+        // экрана камеру нужно только перепривязать к новому PreviewView.
+        val provider: ProcessCameraProvider = cameraProvider ?: run {
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+            suspendCancellableCoroutine<ProcessCameraProvider> { continuation ->
+                cameraProviderFuture.addListener({
+                    val resolved = cameraProviderFuture.get()
+                    continuation.resume(resolved)
+                }, ContextCompat.getMainExecutor(context))
+            }.also { cameraProvider = it }
         }
-        
+
         val preview = Preview.Builder()
             .build()
             .also {
                 it.setSurfaceProvider(previewView.surfaceProvider)
             }
-        
+
         imageCapture = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .build()
-        
+
         try {
             // Unbind use cases before rebinding
-            cameraProvider?.unbindAll()
-            
+            provider.unbindAll()
+
             // Bind use cases to camera
-            cameraProvider?.bindToLifecycle(
+            provider.bindToLifecycle(
                 lifecycleOwner,
                 cameraSelector,
                 preview,
@@ -190,8 +194,9 @@ class CameraService @Inject constructor(
     fun releaseCamera() {
         // Не закрываем executor, чтобы избежать RejectedExecutionException
         // cameraExecutor?.shutdown()
+        // Провайдер оставляем кэшированным: перепривязка после поворота
+        // не должна создавать второй ProcessCameraProvider.
         cameraProvider?.unbindAll()
-        cameraProvider = null
         imageCapture = null
     }
     
