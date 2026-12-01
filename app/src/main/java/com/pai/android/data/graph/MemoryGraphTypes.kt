@@ -255,7 +255,9 @@ object FlatFactGraphMapper {
     )
 
     fun parse(key: String, scope: String = "user"): FlatFactGraphHint? {
-        val normalized = key.trim().lowercase(Locale.ROOT)
+        val normalized = key.trim()
+            .replace(Regex("([a-zа-я0-9])([A-ZА-Я])"), "$1_$2")
+            .lowercase(Locale.ROOT)
             .replace('-', '_')
             .replace(' ', '_')
             .replace("ё", "е")

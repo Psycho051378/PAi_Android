@@ -104,6 +104,13 @@ class MemoryGraphRepositoryInstrumentedTest {
     }
 
     @Test
+    fun deterministicParserWorksWithoutQuestionMarkOnAndroid() {
+        val plan = requireNotNull(MemoryGraphQueryParser.plan("как зовут жену"))
+        assertTrue(plan.paths.contains(listOf("spouse")))
+        assertEquals(MemoryAttributeKeys.NAME, plan.attribute)
+    }
+
+    @Test
     fun structuredExtractionCreatesRelatedPerson() = runBlocking {
         repository.applyExtraction(
             entities = listOf(

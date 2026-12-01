@@ -21,6 +21,13 @@ class FlatFactGraphMapperTest {
     }
 
     @Test
+    fun camelCaseKeysAreNormalized() {
+        val name = requireNotNull(FlatFactGraphMapper.parse("wifeName"))
+        assertEquals(MemoryRelationTypes.SPOUSE, name.relationType)
+        assertEquals(MemoryAttributeKeys.NAME, name.attributeKey)
+    }
+
+    @Test
     fun inLawKeysUseDirectRelations() {
         val mother = requireNotNull(FlatFactGraphMapper.parse("mother_in_law_name"))
         assertEquals(MemoryRelationTypes.MOTHER_IN_LAW, mother.relationType)

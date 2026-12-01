@@ -101,8 +101,8 @@ object MemoryGraphQueryParser {
     fun plan(query: String): GraphQueryPlan? {
         val lower = query.lowercase(Locale.ROOT).replace('ё', 'е')
         val isQuestion = lower.contains("?") ||
-            Regex("\\b(как|где|кто|чей|чья|сколько|какой|какая|зовут|живет|адрес|телефон)\\b")
-                .containsMatchIn(lower)
+            hasAny(lower, "как зовут", "где жив", "где живет", "кто ", "чей ",
+                "чья ", "сколько", "какой", "какая", "адрес", "телефон")
         if (!isQuestion) return null
         val matched = word.findAll(lower)
             .mapNotNull { match -> wordsToTerms[match.value]?.let { match.range.first to it } }
@@ -161,34 +161,36 @@ object MemoryGraphQueryParser {
 
     fun isGraphQuestion(query: String): Boolean {
         val lower = query.lowercase(Locale.ROOT).replace('ё', 'е')
-        val possessive = Regex("\\b(моя|мой|моего|моей|мою|наш|наша|нашего|нашей)\\b")
-            .containsMatchIn(lower)
+        val possessive = hasAny(lower, "моя", "мой", "моего", "моей", "мою", "наш", "наша", "нашего", "нашей")
         val question = lower.contains("?") ||
-            Regex("\\b(кто|как|где|чей|чья|сколько|какой|какая)\\b").containsMatchIn(lower)
-        val identityQuestion = Regex(
-            "\\b(как\\s+зовут|где\\s+жив|какой\\s+адрес|какой\\s+телефон|чей|чья)\\b"
-        ).containsMatchIn(lower)
+            hasAny(lower, "кто", "как", "где", "чей", "чья", "сколько", "какой", "какая")
+        val identityQuestion = hasAny(
+            lower, "как зовут", "где жив", "какой адрес", "какой телефон", "чей", "чья"
+        )
         return ((possessive && question) || identityQuestion) && query.length >= 8
     }
 
     fun detectAttribute(query: String): String? {
         val lower = query.lowercase(Locale.ROOT).replace('ё', 'е')
         return when {
-            Regex("\\b(как\\s+зовут|как\\s+его\\s+зовут|как\\s+ее\\s+зовут|имя|name)\\b")
-                .containsMatchIn(lower) -> MemoryAttributeKeys.NAME
-            Regex("\\b(где\\s+жив|живет|прожива|адрес|address|location)\\b")
-                .containsMatchIn(lower) -> MemoryAttributeKeys.ADDRESS
-            Regex("\\b(телефон|номер|phone|mobile)\\b").containsMatchIn(lower) ->
+            hasAny(lower, "как зовут", "как его зовут", "как ее зовут", "имя", "name") ->
+                MemoryAttributeKeys.NAME
+            hasAny(lower, "где жив", "живет", "прожива", "адрес", "address", "location") ->
+                MemoryAttributeKeys.ADDRESS
+            hasAny(lower, "телефон", "номер", "phone", "mobile") ->
                 MemoryAttributeKeys.PHONE
-            Regex("\\b(почта|почты|email|mail|мейл)\\b").containsMatchIn(lower) ->
+            hasAny(lower, "почта", "почты", "email", "mail", "мейл") ->
                 MemoryAttributeKeys.EMAIL
-            Regex("\\b(родил|день\\s+рожд|birthday|дата\\s+рожд)\\b").containsMatchIn(lower) ->
+            hasAny(lower, "родил", "день рожд", "birthday", "дата рожд") ->
                 MemoryAttributeKeys.BIRTH_DATE
-            Regex("\\b(сколько\\s+лет|возраст|age)\\b").containsMatchIn(lower) ->
+            hasAny(lower, "сколько лет", "возраст", "age") ->
                 MemoryAttributeKeys.AGE
             else -> null
         }
     }
+
+    private fun hasAny(text: String, vararg markers: String): Boolean =
+        markers.any { text.contains(it) }
 
     private fun term(type: String, path: List<String>, vararg words: String): RelationTerm =
         RelationTerm(words.toSet(), listOf(path))
