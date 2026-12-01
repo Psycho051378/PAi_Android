@@ -97,6 +97,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -132,6 +133,7 @@ import com.pai.android.ui.navigation.Screen
 import com.pai.android.ui.components.RoleDropdownMenu
 import com.pai.android.ui.components.SyntaxHighlightedCode
 import com.pai.android.ui.components.FactConfirmationDialog
+import com.pai.android.ui.components.AgentTaskTimeline
 import com.pai.android.R
 import com.pai.android.ui.utils.MessagePart
 import android.widget.Toast
@@ -157,6 +159,41 @@ fun ChatDetailScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val appContext = LocalContext.current
+
+    // Подтверждение опасного шага агентного рантайма (письмо, SMS, звонок,
+    // удаление, сгенерированный код). Без нажатия шаг не выполняется.
+    state.pendingApproval?.let { approval ->
+        AlertDialog(
+            onDismissRequest = { viewModel.rejectAgentStep() },
+            title = { Text("Требуется подтверждение") },
+            text = {
+                Column {
+                    Text(approval.title, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = approval.description,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Text(
+                        text = "Риск: ${approval.risk.name} · эффект: ${approval.effect.name}",
+                        fontSize = 11.sp,
+                        color = Color(0xFFE53935),
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.approveAgentStep() }) {
+                    Text("Разрешить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.rejectAgentStep() }) {
+                    Text("Отклонить")
+                }
+            }
+        )
+    }
     
     // Ланчер для выбора файлов
     val filePickerLauncher = rememberFilePickerLauncher(
@@ -506,7 +543,17 @@ fun ChatDetailScreen(
                     }
                 }
             }
-            
+
+            // Живой таймлайн текущей задачи агента: план, шаги, evidence.
+            state.agentTask?.let { task ->
+                AgentTaskTimeline(
+                    task = task,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+
             // Список сообщений
             Box(modifier = Modifier.weight(1f)) {
                 when {

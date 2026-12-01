@@ -1,0 +1,146 @@
+package com.pai.android.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pai.android.agent.runtime.AgentStepStatus
+import com.pai.android.agent.runtime.AgentTaskSnapshot
+import com.pai.android.agent.runtime.AgentTaskStatus
+
+/**
+ * Живой таймлайн задачи агента: что спланировали, что выполнили,
+ * чем подтвердили. Это и есть экран контроля, а не «ответ модели».
+ */
+@Composable
+fun AgentTaskTimeline(
+    task: AgentTaskSnapshot,
+    modifier: Modifier = Modifier
+) {
+    val statusColor = when (task.status) {
+        AgentTaskStatus.COMPLETED -> Color(0xFF43A047)
+        AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED -> Color(0xFFE53935)
+        AgentTaskStatus.AWAITING_APPROVAL -> Color(0xFFFB8C00)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = "Задача агента",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = taskStatusLabel(task.status),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = statusColor
+                )
+            }
+            Text(
+                text = task.goal,
+                fontSize = 11.sp,
+                maxLines = 2,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            task.steps.forEach { step ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stepSymbol(step.status),
+                        fontSize = 12.sp,
+                        color = stepColor(step.status),
+                        modifier = Modifier.width(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = step.title, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "${step.skill} · ${stepStatusLabel(step.status)}",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        step.evidence?.let { evidence ->
+                            Text(
+                                text = "${if (evidence.verified) "✓" else "✗"} ${evidence.detail}",
+                                fontSize = 10.sp,
+                                color = if (evidence.verified) Color(0xFF43A047) else Color(0xFFE53935),
+                                maxLines = 2
+                            )
+                        }
+                        step.error?.takeIf { it.isNotBlank() }?.let { error ->
+                            Text(
+                                text = "Ошибка: $error",
+                                fontSize = 10.sp,
+                                color = Color(0xFFE53935),
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+            task.error?.takeIf { it.isNotBlank() }?.let { error ->
+                Text(
+                    text = error,
+                    fontSize = 10.sp,
+                    color = Color(0xFFE53935)
+                )
+            }
+        }
+    }
+}
+
+private fun stepSymbol(status: AgentStepStatus): String = when (status) {
+    AgentStepStatus.COMPLETED -> "✓"
+    AgentStepStatus.FAILED -> "✗"
+    AgentStepStatus.RUNNING -> "▶"
+    AgentStepStatus.AWAITING_APPROVAL -> "?"
+    AgentStepStatus.SKIPPED -> "–"
+    AgentStepStatus.PENDING -> "·"
+}
+
+private fun stepColor(status: AgentStepStatus): Color = when (status) {
+    AgentStepStatus.COMPLETED -> Color(0xFF43A047)
+    AgentStepStatus.FAILED -> Color(0xFFE53935)
+    AgentStepStatus.RUNNING -> Color(0xFF1E88E5)
+    AgentStepStatus.AWAITING_APPROVAL -> Color(0xFFFB8C00)
+    else -> Color.Gray
+}
+
+private fun taskStatusLabel(status: AgentTaskStatus): String = when (status) {
+    AgentTaskStatus.CREATED -> "Создана"
+    AgentTaskStatus.PLANNING -> "Планирование"
+    AgentTaskStatus.AWAITING_APPROVAL -> "Ждёт подтверждения"
+    AgentTaskStatus.RUNNING -> "Выполняется"
+    AgentTaskStatus.VERIFYING -> "Проверка"
+    AgentTaskStatus.COMPLETED -> "Подтверждена"
+    AgentTaskStatus.FAILED -> "Ошибка"
+    AgentTaskStatus.CANCELLED -> "Отменена"
+}
+
+private fun stepStatusLabel(status: AgentStepStatus): String = when (status) {
+    AgentStepStatus.PENDING -> "ожидает"
+    AgentStepStatus.AWAITING_APPROVAL -> "ждёт подтверждения"
+    AgentStepStatus.RUNNING -> "выполняется"
+    AgentStepStatus.COMPLETED -> "подтверждён"
+    AgentStepStatus.FAILED -> "ошибка"
+    AgentStepStatus.SKIPPED -> "пропущен"
+}

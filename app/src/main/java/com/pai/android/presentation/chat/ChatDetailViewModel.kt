@@ -22,6 +22,10 @@ import com.pai.android.data.repository.SummaryRepository
 import com.pai.android.data.model.SummaryType
 import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
+import com.pai.android.agent.runtime.AgentRunRequest
+import com.pai.android.agent.runtime.AgentTaskRunner
+import com.pai.android.agent.runtime.AgentTaskSnapshot
+import com.pai.android.agent.runtime.ApprovalRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,7 +88,9 @@ data class ChatDetailState(
     val workStatus: String = "", // Текущее действие агента (для UI)
     val activeModelName: String = "", // Название модели, обрабатывающей запрос
     val smartRouterEnabled: Boolean = false, // Включён ли Smart Router
-    val isProcessingVoice: Boolean = false // Обработка голосового запроса (для кнопки стоп)
+    val isProcessingVoice: Boolean = false, // Обработка голосового запроса (для кнопки стоп)
+    val agentTask: AgentTaskSnapshot? = null, // Текущая задача рантайма (план/шаги/evidence)
+    val pendingApproval: ApprovalRequest? = null // Опасный шаг ждёт подтверждения
 )
 
 /**
@@ -102,7 +108,8 @@ class ChatDetailViewModel @Inject constructor(
     private val summaryRepository: SummaryRepository,
     private val smartRouterRepository: com.pai.android.data.repository.SmartRouterRepository,
     private val messageProcessor: MessageProcessor,
-    private val decisionEngine: DecisionEngine
+    private val decisionEngine: DecisionEngine,
+    private val agentTaskRunner: AgentTaskRunner
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
@@ -133,14 +140,48 @@ class ChatDetailViewModel @Inject constructor(
             }
             // Следим за голосовой обработкой (для кнопки стоп)
             observeVoiceProcessing()
+            // Живой таймлайн задачи и запросы подтверждения опасных шагов
+            observeAgentRuntime()
         }
+    }
+
+    private var voiceProcessingObserverJob: Job? = null
+    private var agentTaskObserverJob: Job? = null
+    private var approvalObserverJob: Job? = null
+
+    /**
+     * Наблюдает состояние нового агентного рантайма: журнал шагов и
+     * запросы подтверждения. UI не опрашивает рантайм.
+     */
+    private fun observeAgentRuntime() {
+        agentTaskObserverJob?.cancel()
+        agentTaskObserverJob = viewModelScope.launch {
+            agentTaskRunner.activeTask.collect { task ->
+                _state.update { it.copy(agentTask = task) }
+            }
+        }
+        approvalObserverJob?.cancel()
+        approvalObserverJob = viewModelScope.launch {
+            agentTaskRunner.pendingApproval.collect { request ->
+                _state.update { it.copy(pendingApproval = request) }
+            }
+        }
+    }
+
+    /** Пользователь разрешил опасный шаг. */
+    fun approveAgentStep() {
+        _state.value.pendingApproval?.let { agentTaskRunner.approve(it.id) }
+    }
+
+    /** Пользователь отклонил опасный шаг — задача завершится как CANCELLED/FAILED. */
+    fun rejectAgentStep() {
+        _state.value.pendingApproval?.let { agentTaskRunner.reject(it.id) }
     }
 
     /**
      * Наблюдает StateFlow отложенных уведомлений в реальном времени.
      * Срабатывает сразу при установке значения из любого источника.
      */
-    private var voiceProcessingObserverJob: Job? = null
 
     private fun observeVoiceProcessing() {
         voiceProcessingObserverJob?.cancel()
@@ -1467,12 +1508,28 @@ class ChatDetailViewModel @Inject constructor(
                             } catch (_: Exception) { emptyList() }
                 }
 
-            // Используем DecisionEngine для обработки запроса
-            val response = decisionEngine.processQuery(
-                query = query,
-                context = context,
-                fileAttachments = userAttachments
+            // Новый рантайм: план -> подтверждение -> выполнение -> проверка.
+            // Внутри шага agent_query он может делегировать legacy DecisionEngine.
+            val run = agentTaskRunner.run(
+                AgentRunRequest(
+                    query = query,
+                    context = context,
+                    chatId = chatId,
+                    attachments = userAttachments
+                )
             )
+            val response: com.pai.android.agent.AgentResponse = if (run.success) {
+                com.pai.android.agent.AgentResponse.Success(
+                    answer = run.answer,
+                    thoughts = listOf("agent task ${run.taskId} verified"),
+                    actions = emptyList(),
+                    planExecuted = true
+                )
+            } else {
+                com.pai.android.agent.AgentResponse.Error(
+                    error = run.error ?: "Не удалось выполнить задачу"
+                )
+            }
             updateWorkStatus(this.context.getString(com.pai.android.R.string.work_status_thinking))
             
             when (response) {
