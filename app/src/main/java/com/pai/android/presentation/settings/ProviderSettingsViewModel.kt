@@ -9,6 +9,7 @@ import com.pai.android.data.model.AiProvider
 import com.pai.android.data.model.ProviderSettings
 import com.pai.android.data.repository.ProviderSettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -257,9 +258,25 @@ class ProviderSettingsViewModel @Inject constructor(
     fun checkCompatibility(modelId: String) {
         viewModelScope.launch {
             _state.update { it.copy(isCheckingCompatibility = true, compatibilityResult = null) }
-            val modelInfo = LocalModelInfo.fromId(modelId) ?: return@launch
-            val result = modelManager.checkCompatibility(modelInfo)
-            _state.update { it.copy(compatibilityResult = result, isCheckingCompatibility = false) }
+            try {
+                val modelInfo = LocalModelInfo.fromId(modelId)
+                if (modelInfo == null) {
+                    _state.update { it.copy(
+                        errorMessage = "Неизвестная модель: $modelId"
+                    ) }
+                    return@launch
+                }
+                val result = modelManager.checkCompatibility(modelInfo)
+                _state.update { it.copy(compatibilityResult = result) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(
+                    errorMessage = "Ошибка проверки совместимости: ${e.message}"
+                ) }
+            } finally {
+                _state.update { it.copy(isCheckingCompatibility = false) }
+            }
         }
     }
     
