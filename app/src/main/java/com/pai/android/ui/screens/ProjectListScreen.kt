@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -139,7 +140,7 @@ fun ProjectListScreen(
                     }
                     Box {
                         IconButton(onClick = { showGroupMenu = true }) {
-                            Icon(Icons.Default.FilterList, contentDescription = stringResource(R.string.projects_group))
+                            Icon(Icons.Default.ViewList, contentDescription = stringResource(R.string.projects_group))
                         }
                         DropdownMenu(
                             expanded = showGroupMenu,
