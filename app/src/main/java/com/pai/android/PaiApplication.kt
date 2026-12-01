@@ -26,6 +26,10 @@ class PaiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var voiceSettingsRepository: VoiceSettingsRepository
 
+    /** Лениво: не строим весь граф агента на главном потоке при старте. */
+    @Inject
+    lateinit var agentTaskRunner: dagger.Lazy<com.pai.android.agent.runtime.AgentTaskRunner>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -73,6 +77,19 @@ class PaiApplication : Application(), Configuration.Provider {
                 }
             } catch (e: Exception) {
                 android.util.Log.e("PaiApp", "Auto-start WakeWordService error", e)
+            }
+        }
+
+        // Durable resume: продолжаем только безопасные (read-only) задачи,
+        // которые остались незавершёнными после смерти процесса.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val resumed = agentTaskRunner.get().resumePendingTasks()
+                if (resumed > 0) {
+                    android.util.Log.i("PaiApp", "Agent runtime resumed $resumed read-only task(s)")
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("PaiApp", "Agent runtime resume error", e)
             }
         }
     }
