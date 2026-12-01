@@ -388,12 +388,44 @@ class MemoryTool constructor(
     private suspend fun executeSummarizePeriod(params: Map<String, Any>): ToolResult {
         val startDate = params["start_date"] as? String
         val endDate = params["end_date"] as? String
-        
-        // TODO: Реализовать суммаризацию периода
-        // Пока заглушка
+        val entries = memoryRepository.getRecentDailyMemory(1000)
+            .filter { entry ->
+                (startDate.isNullOrBlank() || entry.date >= startDate) &&
+                    (endDate.isNullOrBlank() || entry.date <= endDate)
+            }
+            .sortedBy { it.date }
+        if (entries.isEmpty()) {
+            return ToolResult.Success(
+                output = "За период ${startDate ?: "начало"} — ${endDate ?: "сейчас"} дневных записей нет.",
+                data = mapOf(
+                    "start_date" to (startDate ?: ""),
+                    "end_date" to (endDate ?: ""),
+                    "total_entries" to 0,
+                    "goal_achieved" to true
+                )
+            )
+        }
+        val output = buildString {
+            appendLine("📊 Сводка дневной памяти за период ${entries.first().date} — ${entries.last().date}")
+            appendLine("Записей: ${entries.size}")
+            appendLine()
+            entries.forEach { entry ->
+                appendLine("📅 ${entry.date}:")
+                appendLine(entry.content.take(300))
+                if (entry.content.length > 300) appendLine("…")
+                if (!entry.tags.isNullOrBlank()) appendLine("Теги: ${entry.tags}")
+                appendLine("---")
+            }
+        }
         return ToolResult.Success(
-            output = "Суммаризация периода с $startDate по $endDate (функция в разработке)",
-            data = mapOf("start_date" to (startDate ?: ""), "end_date" to (endDate ?: ""), "goal_achieved" to true)
+            output = output.trimEnd(),
+            data = mapOf(
+                "start_date" to (startDate ?: ""),
+                "end_date" to (endDate ?: ""),
+                "total_entries" to entries.size,
+                "entries" to entries.map { it.toMap() },
+                "goal_achieved" to true
+            )
         )
     }
     

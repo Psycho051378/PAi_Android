@@ -55,6 +55,7 @@ class HybridPlanFactory @Inject constructor(
                 if (tool.name != "ai_chat") add("- ${tool.name}: ${tool.description.take(160)}")
             }
             add("- project_build: создать многофайловый проект (игра/сайт/приложение/скрипт) со спецификацией, файлами, проверками и repair")
+            add("- project_fix: исправить/доработать уже созданный проект по замечанию пользователя; params: feedback")
         }.joinToString("\n")
 
         val prompt = buildString {
@@ -71,6 +72,7 @@ class HybridPlanFactory @Inject constructor(
             appendLine("- depends_on — массив id шагов, чьи результаты нужны на входе.")
             appendLine("- local_only=true только для приватных данных, которые нельзя отправлять в облако.")
             appendLine("- Для игры, сайта, приложения, скрипта или проекта из нескольких файлов используй tool project_build с goal, а не один cloud-шаг.")
+            appendLine("- Если в контексте есть АКТИВНЫЙ ПРОЕКТ и пользователь просит исправить/доработать его — используй tool project_fix с feedback, не project_build.")
             appendLine("- Не выдумывай навыки, результаты и зависимости.")
             appendLine()
             appendLine("Доступные навыки и инструменты:")
@@ -103,7 +105,7 @@ class HybridPlanFactory @Inject constructor(
         val knownSkills = (
             skillRegistry.getAllSkills().map { it.name } +
                 toolRegistry.getAllTools().map { it.name } +
-                setOf("ai_chat", "project_build")
+                setOf("ai_chat", "project_build", "project_fix")
             ).toSet()
         val parsed = HybridPlanParser.parse(
             jsonText = text,
@@ -147,7 +149,7 @@ class HybridPlanFactory @Inject constructor(
                 verification = VerificationSpec.nonEmpty(),
                 expectation = draft.goal,
                 timeoutMs = when {
-                    draft.skill == "project_build" -> 600_000L
+                    draft.skill == "project_build" || draft.skill == "project_fix" -> 600_000L
                     executor == StepExecutor.LOCAL -> 90_000L
                     else -> 120_000L
                 },

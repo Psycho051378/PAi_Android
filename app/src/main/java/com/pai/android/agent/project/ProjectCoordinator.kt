@@ -17,7 +17,8 @@ import javax.inject.Singleton
 class ProjectCoordinator @Inject constructor(
     private val planFactory: ProjectPlanFactory,
     private val gateway: HybridModelGateway,
-    private val fileManager: FileManager
+    private val fileManager: FileManager,
+    private val sessionStore: ProjectSessionStore
 ) {
 
     private val gson = Gson()
@@ -117,16 +118,25 @@ class ProjectCoordinator @Inject constructor(
             saveState(projectDir, currentState)
         }
 
-        val checks = spec.files.mapNotNull { file ->
+        fun collectChecks(): List<ProjectCheckResult> = spec.files.mapNotNull { file ->
             val content = fileManager.readFile("$projectDir/${file.path}") ?: return@mapNotNull null
             ProjectChecker.check(file.path, content)
         }
+
+        fun checkIssues(checks: List<ProjectCheckResult>): List<String> =
+            checks.filterNot { it.ok }.flatMap { check ->
+                check.issues.map { "${check.path}: $it" }
+            }
+
+        var checks = collectChecks()
+        var integrity = integrityIssues(projectDir, spec)
         var acceptance = reviewAcceptance(spec, projectDir, checks, context)
-        var accepted = acceptance.first
-        var acceptanceIssues = acceptance.second
+        val allFilesWritten = written.size == spec.files.size
+        var accepted = acceptance.first && checks.all { it.ok } && allFilesWritten && integrity.isEmpty()
+        var acceptanceIssues = (acceptance.second + checkIssues(checks) + integrity).distinct()
 
         if (!accepted && acceptanceIssues.isNotEmpty()) {
-            // Один проход точечного repair по проблемам manager'а.
+            // Один проход точечного repair по проблемам manager'а, checks и связности.
             for (issue in acceptanceIssues.take(4)) {
                 val file = spec.files.firstOrNull { issue.contains(it.path) } ?: continue
                 val absRelative = "$projectDir/${file.path}"
@@ -141,9 +151,12 @@ class ProjectCoordinator @Inject constructor(
                 ) ?: continue
                 fileManager.writeFile(absRelative, repaired)
             }
+            checks = collectChecks()
+            integrity = integrityIssues(projectDir, spec)
             acceptance = reviewAcceptance(spec, projectDir, checks, context)
-            accepted = acceptance.first
-            acceptanceIssues = acceptance.second
+            accepted = acceptance.first && checks.all { it.ok } &&
+                written.size == spec.files.size && integrity.isEmpty()
+            acceptanceIssues = (acceptance.second + checkIssues(checks) + integrity).distinct()
         }
 
         currentState = currentState.copy(
@@ -153,6 +166,9 @@ class ProjectCoordinator @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
         saveState(projectDir, currentState)
+        if (written.isNotEmpty()) {
+            sessionStore.setActive(projectDir, spec.displayName())
+        }
 
         val summary = buildSummary(projectDir, spec, written, checks, accepted, acceptanceIssues)
         return ProjectBuildResult(
@@ -167,15 +183,168 @@ class ProjectCoordinator @Inject constructor(
         )
     }
 
+    /**
+     * Продолжает существующий проект по замечанию пользователя. Manager
+     * выбирает затронутые файлы, затем выполняется тот же repair/check цикл.
+     */
+    suspend fun fix(projectPath: String?, feedback: String, context: String = ""): ProjectBuildResult? {
+        val requestedPath = projectPath ?: sessionStore.current()?.path ?: return null
+        val safePath = ProjectPathPolicy.safeRelativePath(requestedPath) ?: return null
+        if (!safePath.startsWith("$PROJECTS_DIR/")) return null
+        val stateJson = fileManager.readFile("$safePath/project.json") ?: return null
+        val projectState = runCatching {
+            gson.fromJson(stateJson, ProjectState::class.java)
+        }.getOrNull() ?: return null
+        val spec = projectState.spec
+        if (spec.files.isEmpty()) return null
+
+        val selected = selectFilesToFix(spec, safePath, feedback, context)
+        val repairedFiles = mutableListOf<String>()
+        var state = projectState
+
+        for (choice in selected) {
+            val file = spec.files.firstOrNull { it.path == choice.first } ?: continue
+            val absRelative = "$safePath/${file.path}"
+            val old = fileManager.readFile(absRelative) ?: continue
+            var content = old
+            var issues = ProjectChecker.check(file.path, content).issues
+            val userIssues = buildList {
+                if (feedback.isNotBlank()) add("Замечание пользователя: ${feedback.take(1000)}")
+                if (choice.second.isNotBlank()) add("Инструкция: ${choice.second.take(1000)}")
+                addAll(issues)
+            }
+            var attempts = 0
+            var changed = false
+            while (attempts < MAX_REPAIR_ATTEMPTS) {
+                attempts++
+                val repaired = repairFile(spec, file, content, userIssues, safePath, context) ?: break
+                if (repaired == content) break
+                content = repaired
+                changed = true
+                issues = ProjectChecker.check(file.path, content).issues
+                if (issues.isEmpty()) break
+            }
+            if (changed && fileManager.writeFile(absRelative, content)) {
+                repairedFiles += file.path
+            }
+            state = updateFileState(
+                state,
+                file.path,
+                if (issues.isEmpty()) ProjectFileStatus.REPAIRED else ProjectFileStatus.FAILED,
+                attempts,
+                issues
+            )
+            saveState(safePath, state)
+        }
+
+        val checks = spec.files.mapNotNull { file ->
+            val content = fileManager.readFile("$safePath/${file.path}") ?: return@mapNotNull null
+            ProjectChecker.check(file.path, content)
+        }
+        val integrity = integrityIssues(safePath, spec)
+        val acceptance = reviewAcceptance(spec, safePath, checks, context)
+        val checkIssues = checks.filterNot { it.ok }.flatMap { check ->
+            check.issues.map { "${check.path}: $it" }
+        }
+        val accepted = acceptance.first && checks.all { it.ok } && integrity.isEmpty() &&
+            spec.files.all { fileManager.readFile("$safePath/${it.path}")?.isNotBlank() == true }
+        val acceptanceIssues = (acceptance.second + checkIssues + integrity).distinct()
+        state = state.copy(
+            status = if (accepted) "COMPLETED" else "REVIEW",
+            accepted = accepted,
+            acceptanceIssues = acceptanceIssues,
+            updatedAt = System.currentTimeMillis()
+        )
+        saveState(safePath, state)
+        sessionStore.setActive(safePath, spec.displayName())
+
+        val summary = buildString {
+            appendLine("Проект обновлён: $safePath")
+            appendLine("Замечание: ${feedback.take(500)}")
+            appendLine("Изменённые файлы: ${repairedFiles.joinToString(", ").ifBlank { "нет" }}")
+            if (acceptanceIssues.isNotEmpty()) {
+                appendLine("Остались замечания:")
+                acceptanceIssues.take(8).forEach { appendLine("- $it") }
+            }
+            append("Статус: ${if (accepted) "принят" else "требует доработки"}.")
+        }
+        return ProjectBuildResult(
+            projectPath = safePath,
+            spec = spec,
+            writtenFiles = repairedFiles,
+            checks = checks,
+            accepted = accepted,
+            acceptanceIssues = acceptanceIssues,
+            summary = summary,
+            error = if (repairedFiles.isEmpty()) "no files repaired" else null
+        )
+    }
+
+    private suspend fun selectFilesToFix(
+        spec: ProjectSpec,
+        projectDir: String,
+        feedback: String,
+        context: String
+    ): List<Pair<String, String>> {
+        val prompt = buildString {
+            appendLine("Пользователь просит исправить/доработать существующий проект.")
+            appendLine("Цель проекта: ${spec.displayName()}")
+            appendLine("Стек: ${spec.stack}")
+            appendLine("Файлы проекта:")
+            for (file in spec.files) {
+                val content = fileManager.readFile("$projectDir/${file.path}").orEmpty()
+                appendLine("--- ${file.path} (${file.description.take(120)}) ---")
+                appendLine(content.take(600))
+                appendLine()
+            }
+            appendLine("Замечание пользователя: $feedback")
+            if (context.isNotBlank()) appendLine("Контекст: ${context.take(1500)}")
+            appendLine()
+            appendLine("Верни JSON: {\"files\":[{\"path\":\"...\",\"instruction\":\"что изменить\"}]}")
+            appendLine("Выбери только файлы, которые действительно нужно менять.")
+        }
+        val result = gateway.runCloud(
+            prompt = prompt,
+            systemPrompt = "Return only valid JSON for project repair selection.",
+            maxTokens = 1024
+        )
+        val json = result.getOrNull()?.let { extractJson(it) }
+        val selected = mutableListOf<Pair<String, String>>()
+        json?.optJSONArray("files")?.let { array ->
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val path = item.optString("path")
+                if (spec.files.any { it.path == path }) {
+                    selected += path to item.optString("instruction")
+                }
+            }
+        }
+        if (selected.isNotEmpty()) return selected
+        // Если manager не выбрал файлы — безопасный fallback: все файлы.
+        return spec.files.map { it.path to feedback }
+    }
+
+    /**
+     * Детерминированная проверка связности проекта: ссылки на локальные файлы,
+     * DOM-id в JS, пустой body, наличие всех файлов спецификации.
+     */
+    private fun integrityIssues(projectDir: String, spec: ProjectSpec): List<String> {
+        val contents = spec.files.mapNotNull { file ->
+            fileManager.readFile("$projectDir/${file.path}")?.let { file.path to it }
+        }.toMap()
+        return ProjectIntegrityChecker.check(spec, contents)
+            .map { "${it.path}: ${it.message}" }
+    }
+
     private fun resolveProjectDir(spec: ProjectSpec): String {
-        val base = "$PROJECTS_DIR/${ProjectPathPolicy.projectSlug(spec.goal)}"
+        val base = "$PROJECTS_DIR/${ProjectPathPolicy.projectSlug(spec.displayName())}"
         val existingJson = fileManager.readFile("$base/project.json")
         if (existingJson == null) return base
         val existing = runCatching {
             gson.fromJson(existingJson, ProjectState::class.java)
         }.getOrNull()
         if (existing != null &&
-            existing.spec.goal.trim().equals(spec.goal.trim(), ignoreCase = true)
+            existing.spec.displayName().trim().equals(spec.displayName().trim(), ignoreCase = true)
         ) {
             return base
         }
@@ -188,7 +357,7 @@ class ProjectCoordinator @Inject constructor(
             runCatching { gson.fromJson(it, ProjectState::class.java) }.getOrNull()
         }
         if (existing != null &&
-            existing.spec.goal.trim().equals(spec.goal.trim(), ignoreCase = true)
+            existing.spec.displayName().trim().equals(spec.displayName().trim(), ignoreCase = true)
         ) {
             return existing.copy(spec = spec, updatedAt = System.currentTimeMillis())
         }
@@ -256,13 +425,23 @@ class ProjectCoordinator @Inject constructor(
     ): String? {
         val prompt = buildString {
             appendLine("Ты исправляешь один файл проекта.")
-            appendLine("Цель проекта: ${spec.goal}")
+            appendLine("Цель проекта: ${spec.displayName()}")
             appendLine("Стек: ${spec.stack}")
             appendLine("Файл: ${file.path}")
             appendLine("Задача файла: ${file.description}")
             appendLine()
             appendLine("Текущее содержимое:")
             appendLine(content.take(12000))
+            appendLine()
+            appendLine("Другие файлы проекта (для совместимости):")
+            spec.files.filter { it.path != file.path }.forEach {
+                appendLine("- ${it.path}: ${it.description.take(120)}")
+            }
+            val deps = dependencyContext(file, projectDir)
+            if (deps.isNotBlank()) {
+                appendLine()
+                appendLine(deps.take(MAX_DEPENDENCY_CHARS))
+            }
             appendLine()
             appendLine("Проблемы, которые нужно исправить:")
             issues.take(8).forEach { appendLine("- $it") }
@@ -289,7 +468,7 @@ class ProjectCoordinator @Inject constructor(
         context: String
     ): String = buildString {
         appendLine("Ты генерируешь один файл проекта.")
-        appendLine("Цель: ${spec.goal}")
+        appendLine("Цель: ${spec.displayName()}")
         appendLine("Стек: ${spec.stack}")
         appendLine("Файл: ${file.path}")
         appendLine("Роль: ${file.role}")
@@ -342,7 +521,7 @@ class ProjectCoordinator @Inject constructor(
         }
         val prompt = buildString {
             appendLine("Ты принимаешь проект для пользователя.")
-            appendLine("Цель: ${spec.goal}")
+            appendLine("Цель: ${spec.displayName()}")
             appendLine("Стек: ${spec.stack}")
             appendLine("Файлы: ${spec.files.joinToString { it.path }}")
             appendLine("Критерии приёмки:")

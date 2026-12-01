@@ -9,11 +9,15 @@ import java.util.Locale
  */
 data class ProjectSpec(
     val goal: String,
+    /** Исходная формулировка пользователя: по ней называется каталог и проект. */
+    val userGoal: String = "",
     val stack: String = "",
     val files: List<ProjectFileSpec> = emptyList(),
     val acceptance: List<String> = emptyList(),
     val checks: List<String> = emptyList()
-)
+) {
+    fun displayName(): String = userGoal.ifBlank { goal }
+}
 
 data class ProjectFileSpec(
     val path: String,
@@ -72,7 +76,7 @@ data class ProjectBuildResult(
 object ProjectPathPolicy {
 
     private val safeSegment = Regex("[\\p{L}\\p{N}._-]+")
-    private val slugRegex = Regex("[^a-z0-9]+")
+    private val slugRegex = Regex("[^\\p{L}\\p{N}]+")
 
     fun safeRelativePath(raw: String): String? {
         val path = raw.trim().replace('\\', '/').removePrefix("./")

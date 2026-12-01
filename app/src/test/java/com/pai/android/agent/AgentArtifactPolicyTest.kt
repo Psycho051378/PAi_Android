@@ -35,4 +35,21 @@ class AgentArtifactPolicyTest {
         assertEquals("project_build", plan.steps[0].skillName)
         assertTrue(plan.steps[0].params.containsKey("goal"))
     }
+
+    @Test
+    fun feedbackAboutActiveProjectUsesProjectFix() {
+        val plan = requireNotNull(
+            AgentArtifactPolicy.fallbackPlan("игра не работает, исправь управление", hasActiveProject = true)
+        )
+        assertEquals("project_fix", plan.steps[0].skillName)
+        assertEquals(
+            "игра не работает, исправь управление",
+            plan.steps[0].params["feedback"]
+        )
+    }
+
+    @Test
+    fun feedbackWithoutActiveProjectDoesNotBecomeProjectFix() {
+        assertNull(AgentArtifactPolicy.fallbackPlan("исправь ошибку в тексте", hasActiveProject = false))
+    }
 }

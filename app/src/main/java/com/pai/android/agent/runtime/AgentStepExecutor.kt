@@ -40,6 +40,7 @@ class AgentStepExecutor @Inject constructor(
                 StepExecutor.SYNTHESIS -> executeHybridSynthesis(step, params, request, results)
                 StepExecutor.AUTO, StepExecutor.TOOL -> when (step.skill) {
                     "project_build" -> executeProjectBuild(params, request)
+                    "project_fix" -> executeProjectFix(params, request)
                     "ai_chat" -> executeChat(params, request)
                     "agent_query" -> executeLegacy(params, request)
                     else -> executeSkill(step.skill, params)
@@ -71,11 +72,49 @@ class AgentStepExecutor @Inject constructor(
                 output = "",
                 error = "Планировщик проекта не вернул спецификацию"
             )
-        return if (result.writtenFiles.isEmpty()) {
-            StepExecution(
+        return when {
+            result.writtenFiles.isEmpty() -> StepExecution(
                 success = false,
                 output = "",
                 error = result.error ?: "Проект не создан"
+            )
+            !result.accepted -> StepExecution(
+                success = false,
+                output = result.summary,
+                error = result.summary
+            )
+            else -> StepExecution(
+                success = true,
+                output = result.summary,
+                data = mapOf(
+                    "project_path" to result.projectPath,
+                    "files" to result.writtenFiles,
+                    "accepted" to true
+                )
+            )
+        }
+    }
+
+    private suspend fun executeProjectFix(
+        params: Map<String, Any>,
+        request: AgentRunRequest
+    ): StepExecution {
+        val feedback = params["feedback"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: params["goal"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: params["query"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: request.query
+        val projectPath = params["project_path"]?.toString()?.takeIf { it.isNotBlank() }
+        val result = projectCoordinator.fix(projectPath, feedback, request.context)
+            ?: return StepExecution(
+                success = false,
+                output = "",
+                error = "Не найден проект для исправления"
+            )
+        return if (result.writtenFiles.isEmpty()) {
+            StepExecution(
+                success = false,
+                output = result.summary,
+                error = result.error ?: "Ни один файл проекта не был изменён"
             )
         } else {
             StepExecution(

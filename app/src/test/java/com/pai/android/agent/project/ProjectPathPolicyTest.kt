@@ -23,6 +23,7 @@ class ProjectPathPolicyTest {
     @Test
     fun slugIsStableAndSafe() {
         assertEquals("tetris-game", ProjectPathPolicy.projectSlug("Tetris game"))
+        assertEquals("тетрис", ProjectPathPolicy.projectSlug("Тетрис"))
         assertEquals("project", ProjectPathPolicy.projectSlug("!!! ***"))
     }
 }

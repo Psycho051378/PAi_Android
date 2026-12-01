@@ -24,6 +24,7 @@ import com.pai.android.data.memory.FactExtractionService
 import com.pai.android.data.memory.MemoryContextBuilder
 import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
+import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.agent.runtime.AgentRunRequest
 import com.pai.android.agent.runtime.AgentTaskRunner
 import com.pai.android.agent.runtime.AgentTaskSnapshot
@@ -113,7 +114,8 @@ class ChatDetailViewModel @Inject constructor(
     private val decisionEngine: DecisionEngine,
     private val agentTaskRunner: AgentTaskRunner,
     private val memoryContextBuilder: MemoryContextBuilder,
-    private val factExtractionService: FactExtractionService
+    private val factExtractionService: FactExtractionService,
+    private val projectSessionStore: ProjectSessionStore
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
@@ -1404,8 +1406,21 @@ class ChatDetailViewModel @Inject constructor(
             emptyList()
         }
         val result = memoryContextBuilder.build(chatId, query, recent)
-        println("📊 Memory context: ${result.length} символов, ${result.length / 4} токенов (approx)")
-        return result
+        // Активный проект — часть контекста задачи: по реплике «исправь игру»
+        // агент должен понять, какой именно проект продолжать.
+        val activeProject = projectSessionStore.current()
+        val projectBlock = activeProject?.let {
+            buildString {
+                appendLine()
+                appendLine("[АКТИВНЫЙ ПРОЕКТ]")
+                appendLine("path: ${it.path}")
+                appendLine("goal: ${it.goal}")
+                appendLine("Если пользователь просит исправить, доработать или продолжить этот проект — используй project_fix.")
+            }
+        }.orEmpty()
+        val combined = result + projectBlock
+        println("📊 Memory context: ${combined.length} символов, ${combined.length / 4} токенов (approx)")
+        return combined
     }
     
 

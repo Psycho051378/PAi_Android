@@ -5,6 +5,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.content.ComponentName
 import com.pai.android.agent.Intent as AgentIntent
+import com.pai.android.agent.ContextEngine
 import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ResponseType
@@ -23,7 +24,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class NotificationSkill @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val contextEngine: ContextEngine
 ) : Skill {
 
     companion object {
@@ -119,11 +121,25 @@ class NotificationSkill @Inject constructor(
     }
 
     private fun getRecent(): SkillResult {
-        // TODO: возвращать из хранилища последние N уведомлений
-        // Пока заглушка — после реализации ContextRepository
-        return SkillResult.Success(
-            message = "📭 Хранилище уведомлений пока не реализовано.",
-            responseType = ResponseType.TEXT
-        )
+        val recent = contextEngine.getRecentNotifications().takeLast(10)
+        if (recent.isEmpty()) {
+            return SkillResult.Success(
+                message = "📭 В буфере пока нет уведомлений. Проверьте, что доступ к уведомлениям включён.",
+                responseType = ResponseType.TEXT
+            )
+        }
+        val message = buildString {
+            appendLine("🔔 Последние уведомления (${recent.size}):")
+            recent.forEach { event ->
+                val app = event.appName.ifBlank { event.packageName }
+                val title = event.title.orEmpty().trim()
+                val text = event.text.orEmpty().trim()
+                append("• $app")
+                if (title.isNotBlank()) append(": $title")
+                if (text.isNotBlank() && text != title) append(" — $text")
+                appendLine()
+            }
+        }
+        return SkillResult.Success(message = message.trimEnd(), responseType = ResponseType.RICH_TEXT)
     }
 }

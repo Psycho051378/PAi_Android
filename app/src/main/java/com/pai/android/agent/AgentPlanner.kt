@@ -1,5 +1,6 @@
 package com.pai.android.agent
 
+import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.model.Message
 import javax.inject.Inject
@@ -36,7 +37,8 @@ data class PlannerStep(
 @Singleton
 class AgentPlanner @Inject constructor(
     private val aiRepository: AiRepository,
-    private val skillRegistry: SkillRegistry
+    private val skillRegistry: SkillRegistry,
+    private val projectSessionStore: ProjectSessionStore
 ) {
 
     companion object {
@@ -49,6 +51,10 @@ class AgentPlanner @Inject constructor(
             "web_fetch" to "download and read content from a specific URL",
             "file_system" to "file operations: list_files, read_file, write_file, append_file, create_folder, delete, move, edit_file, format_file, get_file_info",
             "open_file" to "open a file in an external app",
+            "app_launch" to "search and launch an installed Android app (calculator, camera, settings, browser, etc.) by name",
+            "document_analysis" to "analyze a workspace document: size/statistics/key topics. Params: command=analyze_file|analyze_folder, path",
+            "project_analyzer" to "analyze project integrity: imports, missing files, broken connections. Params: path",
+            "notification" to "notification listener status, open notification access settings, recent alerts",
             "email" to "send, check, list, read emails via IMAP/SMTP - can attach files",
             "office" to "create and read Office documents: Word (.docx), Excel (.xlsx), PowerPoint (.pptx)",
             "calendar" to "read, search, create, and delete calendar events",
@@ -64,6 +70,7 @@ class AgentPlanner @Inject constructor(
             "home" to "control smart home devices (router, lights, etc.)",
             "ai_chat" to "direct AI answer without tools",
             "project_build" to "create a multi-file software project (game, website, app, script) in the workspace: builds a project spec, generates every file, checks and repairs it. Params: goal (original project request). Use this instead of one giant ai_chat for project/code creation",
+            "project_fix" to "continue/fix an existing project in the workspace using the user's feedback. Params: feedback (what to change). Use when the context contains an ACTIVE PROJECT and the user asks to fix, improve, continue, or change it",
             "skill_forge" to "create a new reusable Python skill from a natural-language goal (requires user confirmation)",
             "notif_listener" to "check if Android notification listener is active, check listener status, or open Android notification access settings. Use for 'status of notifications', 'notification access', 'notification listener' queries",
             "get_context" to "get full device context snapshot: current time, location, battery level, notification buffer status, proactive settings, active tasks",
@@ -225,6 +232,7 @@ RULES:
 25. IMPORTANT: For saving preferences/likes (music, series, food, hobbies), the ai_chat step is REQUIRED — the user expects an acknowledgment, not just a raw fact message.
 26. For maps.geocode: pass the FULL address from memory facts WITHOUT abbreviation. Example: if memory has "home_address = г.Петергоф, ул. Парковая д. 16, к. 5, стр. 1", pass the ENTIRE string as the query parameter. Do NOT strip building/corp/structure numbers. Use the address verbatim.
 27. For creating games, websites, apps, scripts, or any multi-file project: use project_build with params {"goal": "<original user request>"}. project_build itself chooses the stack, generates files, checks and repairs them. Do NOT generate a whole project in one ai_chat step and do NOT hardcode HTML for non-HTML requests.
+28. If the context contains [АКТИВНЫЙ ПРОЕКТ] and the user asks to fix/improve/continue/change that project (e.g. "не работает", "исправь", "добавь управление"), use project_fix with params {"feedback": "<original user request>"}. Do NOT use project_build for an existing project and do NOT answer that you don't know which project they mean.
 
 EXAMPLES:
 {
@@ -377,7 +385,10 @@ EXAMPLES:
         // Кодовые артефакты (HTML-игра, страница, скрипт) нельзя сводить
         // к одному ai_chat: модель должна вернуть полный код, а агент —
         // записать его в файл, иначе задача остаётся «пустым результатом».
-        AgentArtifactPolicy.fallbackPlan(query)?.let { return it }
+        AgentArtifactPolicy.fallbackPlan(
+            query,
+            hasActiveProject = projectSessionStore.current() != null
+        )?.let { return it }
 
         if (needsWebSearch(lower)) {
             println("🔍 $TAG: fallback с web_search для информационного запроса")

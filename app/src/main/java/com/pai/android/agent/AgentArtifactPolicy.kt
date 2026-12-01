@@ -20,7 +20,37 @@ object AgentArtifactPolicy {
         return asksToCreate && artifact
     }
 
-    fun fallbackPlan(query: String): AgentPlan? {
+    fun isProjectFixQuery(query: String, hasActiveProject: Boolean): Boolean {
+        if (!hasActiveProject) return false
+        val lower = query.lowercase()
+        val fixVerb = listOf(
+            "исправ", "почин", "доработ", "додела", "передела", "продолж",
+            "fix", "debug", "repair", "continue", "не работает", "сломал",
+            "ошибк", "баг", "глюч"
+        ).any { lower.contains(it) }
+        val changeVerb = listOf("добав", "измен", "убери", "удали", "сделай", "переключ")
+            .any { lower.contains(it) }
+        val projectRef = listOf(
+            "проект", "игр", "сайт", "страниц", "приложен", "скрипт", "тетрис",
+            "html", "css", "js", "код", "файл", "интерфейс", "управлен"
+        ).any { lower.contains(it) }
+        return fixVerb || (changeVerb && projectRef)
+    }
+
+    fun fallbackPlan(query: String, hasActiveProject: Boolean = false): AgentPlan? {
+        if (isProjectFixQuery(query, hasActiveProject)) {
+            return AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    PlannerStep(
+                        skillName = "project_fix",
+                        params = mapOf("feedback" to query),
+                        description = "Исправление проекта"
+                    )
+                ),
+                reasoning = "Fallback: замечание к активному проекту → project_fix"
+            )
+        }
         if (!isCodeArtifactQuery(query)) return null
         // Даже fallback не угадывает язык и файлы: project_build сам строит
         // спецификацию, граф файлов и проходит проверки/repair.

@@ -36,6 +36,14 @@ class DocumentAnalysisTool constructor(
                     "type": "string",
                     "description": "Путь к файлу или папке"
                 },
+                "path2": {
+                    "type": "string",
+                    "description": "Второй файл для compare_documents"
+                },
+                "second_path": {
+                    "type": "string",
+                    "description": "Альтернативное имя второго файла для compare_documents"
+                },
                 "recursive": {
                     "type": "boolean",
                     "description": "Рекурсивный анализ папки",
@@ -156,10 +164,46 @@ class DocumentAnalysisTool constructor(
     }
     
     private fun executeCompareDocuments(params: Map<String, Any>): ToolResult {
-        // TODO: Реализовать сравнение документов
+        val path1 = params["path"] as? String ?: ""
+        val path2 = (params["path2"] as? String).orEmpty().ifBlank {
+            (params["second_path"] as? String).orEmpty()
+        }
+        if (path1.isBlank() || path2.isBlank()) {
+            return ToolResult.Error("Для сравнения нужны path и path2")
+        }
+        val text1 = fileManager.readFile(path1)
+            ?: return ToolResult.Error("Не удалось прочитать первый файл: $path1")
+        val text2 = fileManager.readFile(path2)
+            ?: return ToolResult.Error("Не удалось прочитать второй файл: $path2")
+        val first = analyzeText(text1, path1)
+        val second = analyzeText(text2, path2)
+        val commonThemes = first.themes.intersect(second.themes.toSet()).toList()
+        val onlyFirst = first.themes.filterNot { it in second.themes }
+        val onlySecond = second.themes.filterNot { it in first.themes }
+        val output = buildString {
+            appendLine("📄 Сравнение документов")
+            appendLine("1) ${first.fileName}: ${first.wordCount} слов, ${first.charCount} символов")
+            appendLine("2) ${second.fileName}: ${second.wordCount} слов, ${second.charCount} символов")
+            if (text1.trim() == text2.trim()) {
+                appendLine("Содержимое полностью совпадает.")
+            } else {
+                appendLine("Содержимое различается.")
+            }
+            if (commonThemes.isNotEmpty()) appendLine("Общие темы: ${commonThemes.joinToString(", ")}")
+            if (onlyFirst.isNotEmpty()) appendLine("Только в первом: ${onlyFirst.joinToString(", ")}")
+            if (onlySecond.isNotEmpty()) appendLine("Только во втором: ${onlySecond.joinToString(", ")}")
+        }
         return ToolResult.Success(
-            output = "Сравнение документов (функция в разработке)",
-            data = mapOf("status" to "in_development", "goal_achieved" to true)
+            output = output.trimEnd(),
+            data = mapOf(
+                "first" to first.toMap(),
+                "second" to second.toMap(),
+                "identical" to (text1.trim() == text2.trim()),
+                "common_themes" to commonThemes,
+                "only_first" to onlyFirst,
+                "only_second" to onlySecond,
+                "goal_achieved" to true
+            )
         )
     }
     

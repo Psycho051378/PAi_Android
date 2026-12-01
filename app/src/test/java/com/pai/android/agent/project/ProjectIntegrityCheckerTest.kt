@@ -1,0 +1,103 @@
+package com.pai.android.agent.project
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProjectIntegrityCheckerTest {
+
+    private fun spec(vararg paths: String) = ProjectSpec(
+        goal = "test",
+        stack = "html/css/js",
+        files = paths.map { ProjectFileSpec(path = it) }
+    )
+
+    @Test
+    fun validProjectHasNoIssues() {
+        val files = mapOf(
+            "index.html" to """
+                <!doctype html>
+                <html><head><link rel="stylesheet" href="style.css"></head>
+                <body><canvas id="game"></canvas><script src="app.js"></script></body></html>
+            """.trimIndent(),
+            "style.css" to "body { margin: 0; background: url(bg.png); }",
+            "app.js" to "const canvas = document.getElementById('game'); canvas.width = 100;"
+        )
+        val issues = ProjectIntegrityChecker.check(
+            spec("index.html", "style.css", "app.js", "bg.png"),
+            files + ("bg.png" to "fake-image")
+        )
+        assertTrue("Не ожидалось замечаний: $issues", issues.isEmpty())
+    }
+
+    @Test
+    fun missingScriptAndStylesheetAreReported() {
+        val files = mapOf(
+            "index.html" to """
+                <html><head><link rel="stylesheet" href="missing.css"></head>
+                <body><div id="app"></div><script src="missing.js"></script></body></html>
+            """.trimIndent()
+        )
+        val issues = ProjectIntegrityChecker.check(spec("index.html"), files)
+        assertTrue(issues.any { it.message.contains("missing.css") })
+        assertTrue(issues.any { it.message.contains("missing.js") })
+    }
+
+    @Test
+    fun jsReferenceToMissingDomIdIsReported() {
+        val files = mapOf(
+            "index.html" to "<html><body><canvas id=\"game\"></canvas><script src=\"app.js\"></script></body></html>",
+            "app.js" to "document.getElementById('board').getContext('2d');"
+        )
+        val issues = ProjectIntegrityChecker.check(spec("index.html", "app.js"), files)
+        assertTrue(
+            "Ожидалась ошибка про id '#board': $issues",
+            issues.any { it.path == "app.js" && it.message.contains("#board") }
+        )
+    }
+
+    @Test
+    fun dynamicallyCreatedIdIsNotReported() {
+        val files = mapOf(
+            "index.html" to "<html><body><div id=\"root\"></div><script src=\"app.js\"></script></body></html>",
+            "app.js" to """
+                root.innerHTML = '<div id="dynamic"></div>';
+                document.getElementById('dynamic').textContent = 'ok';
+            """.trimIndent()
+        )
+        val issues = ProjectIntegrityChecker.check(spec("index.html", "app.js"), files)
+        assertTrue("Не ожидалось замечаний: $issues", issues.isEmpty())
+    }
+
+    @Test
+    fun emptyBodyAndMissingFileAreReported() {
+        val files = mapOf(
+            "index.html" to "<html><body>   <script src=\"app.js\"></script></body></html>"
+        )
+        val issues = ProjectIntegrityChecker.check(spec("index.html", "app.js"), files)
+        assertTrue(issues.any { it.message.contains("Body пуст") })
+        assertTrue(issues.any { it.path == "app.js" && it.message.contains("отсутствует") })
+    }
+
+    @Test
+    fun jsIdOnHtmlWithoutIdsIsReported() {
+        val files = mapOf(
+            "index.html" to "<html><body><div></div><script src=\"app.js\"></script></body></html>",
+            "app.js" to "document.getElementById('board');"
+        )
+        val issues = ProjectIntegrityChecker.check(spec("index.html", "app.js"), files)
+        assertTrue(issues.any { it.path == "app.js" && it.message.contains("#board") })
+    }
+
+    @Test
+    fun cssUrlMissingAndTraversalAreReported() {
+        val files = mapOf(
+            "styles/main.css" to """
+                body { background: url(../outside.png); }
+                .icon { background: url(missing.png); }
+            """.trimIndent()
+        )
+        val issues = ProjectIntegrityChecker.check(spec("styles/main.css"), files)
+        assertTrue(issues.any { it.message.contains("выходит за пределы") })
+        assertTrue(issues.any { it.message.contains("missing.png") })
+    }
+}

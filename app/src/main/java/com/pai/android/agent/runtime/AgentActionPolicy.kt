@@ -13,7 +13,9 @@ import javax.inject.Singleton
 class AgentActionPolicy @Inject constructor() {
 
     fun classify(skill: String, params: Map<String, Any>): ActionDecision {
-        val name = skill.trim().lowercase()
+        // Адаптеры инструментов называются tool_<name>: политика та же, что у
+        // одноимённого навыка.
+        val name = skill.trim().lowercase().removePrefix("tool_")
         val command = (params["command"] ?: params["action"] ?: params["operation"] ?: "")
             .toString().trim().lowercase()
 
@@ -26,12 +28,16 @@ class AgentActionPolicy @Inject constructor() {
 
         return when (name) {
             "ai_chat", "weather", "web_search", "web_fetch", "location",
-            "get_context", "device_sensors", "notif_listener", "open_file", "maps" ->
+            "get_context", "device_sensors", "notif_listener", "open_file", "maps",
+            "document_analysis", "project_analyzer", "notification", "app_launch",
+            "launch_app" ->
                 decision(StepEffect.READ, RiskLevel.LOW, false, "чтение/ответ")
 
             // Проект пишет только внутри workspace; внешних действий нет.
             "project_build" ->
                 decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "создание файлов проекта")
+            "project_fix" ->
+                decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "исправление файлов проекта")
 
             // Legacy-движок сам выполняет навыки и свои проверки. Не блокируем
             // обычный чат подтверждением на каждый запрос.

@@ -28,7 +28,7 @@ class AgentPlanFactory @Inject constructor(
                 verification = verificationFor(step, decision),
                 expectation = defaultExpectation(step, decision),
                 timeoutMs = when {
-                    step.skillName == "project_build" -> 600_000L
+                    step.skillName == "project_build" || step.skillName == "project_fix" -> 600_000L
                     decision.effect == StepEffect.READ -> 90_000L
                     else -> 120_000L
                 },

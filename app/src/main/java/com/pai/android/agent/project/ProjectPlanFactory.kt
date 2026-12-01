@@ -50,6 +50,6 @@ class ProjectPlanFactory @Inject constructor(
             maxTokens = 2048
         )
         val text = result.getOrNull() ?: return null
-        return ProjectPlanParser.parse(text, goal)
+        return ProjectPlanParser.parse(text, goal)?.copy(userGoal = goal)
     }
 }

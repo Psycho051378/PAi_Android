@@ -1318,7 +1318,7 @@ object AppModule {
         skillRegistry.register(com.pai.android.agent.skills.ContactsSkill(context))
         skillRegistry.register(com.pai.android.agent.skills.CallSkill(context))
         skillRegistry.register(com.pai.android.agent.skills.SmsSkill(context))
-        skillRegistry.register(com.pai.android.agent.skills.NotificationSkill(context))
+        skillRegistry.register(com.pai.android.agent.skills.NotificationSkill(context, contextEngine))
         skillRegistry.register(ToolSkillAdapter(taskSchedulerTool))
         skillRegistry.register(ToolSkillAdapter(notificationTool))
         skillRegistry.register(ToolSkillAdapter(locationTool))
