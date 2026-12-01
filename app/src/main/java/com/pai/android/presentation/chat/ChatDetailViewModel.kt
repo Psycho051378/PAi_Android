@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -347,7 +348,10 @@ class ChatDetailViewModel @Inject constructor(
         if (messageText.isEmpty() && messageAttachments.isEmpty()) return
 
         sendMessageJob?.cancel()
-        sendMessageJob = sendJobScope.launch {
+        // LAZY + start() ниже: sendMessageJob успевает получить актуальный Job
+        // до первого обращения к нему из processWithAgent/finally.
+        val job = sendJobScope.launch(start = CoroutineStart.LAZY) {
+            val currentJob = kotlin.coroutines.coroutineContext[Job]
             _state.update { it.copy(isSending = true, workStatus = context.getString(com.pai.android.R.string.work_status_analyzing)) }
             try {
                 // Сохраняем chatId для отправки уведомлений scheduler
@@ -385,18 +389,27 @@ class ChatDetailViewModel @Inject constructor(
                 // ВСЕ запросы отправляем в DecisionEngine (без NonCancellable — чтобы кнопка стоп работала)
                 processWithAgent(userMessage, messageText, messageAttachments)
                 
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                // Отмена пользователем — не показываем как ошибку
-                _state.update { it.copy(isSending = false, workStatus = "") }
+            } catch (e: CancellationException) {
+                // Отмена пользователем — не показываем как ошибку.
+                // Если уже стартовала новая отправка, её состояние не трогаем.
+                if (currentJob === sendMessageJob) {
+                    _state.update { it.copy(isSending = false, workStatus = "") }
+                }
             } catch (e: Exception) {
-                _state.update { it.copy(
-                    isSending = false,
-                    errorMessage = "Не удалось отправить сообщение: ${e.message}"
-                ) }
+                if (currentJob === sendMessageJob) {
+                    _state.update { it.copy(
+                        isSending = false,
+                        errorMessage = "Не удалось отправить сообщение: ${e.message}"
+                    ) }
+                }
             } finally {
-                com.pai.android.agent.DecisionEngine.processingWorkStatus = null
+                if (currentJob === sendMessageJob) {
+                    com.pai.android.agent.DecisionEngine.processingWorkStatus = null
+                }
             }
         }
+        sendMessageJob = job
+        job.start()
     }
 
     /**
@@ -1397,6 +1410,10 @@ class ChatDetailViewModel @Inject constructor(
      * Обрабатывает запрос через ReAct агента.
      */
     private suspend fun processWithAgent(userMessage: Message, query: String, directAttachments: List<Attachment> = emptyList()) {
+        val currentJob = kotlin.coroutines.coroutineContext[Job]
+        // Запрос устарел (пользователь отменил или отправил новое сообщение) —
+        // не трогаем состояние и не пишем ответ в чат.
+        if (currentJob !== sendMessageJob) return
         try {
             // Получаем контекст чата
             val chatHistory = chatRepository.getMessages(chatId)
@@ -1504,17 +1521,15 @@ class ChatDetailViewModel @Inject constructor(
 
                         }
                     }
-                    clearWorkStatus()
-                    
-                    // Асинхронно извлекаем факты из диалога
-                    
+                    if (currentJob === sendMessageJob) clearWorkStatus()
+
                     // Асинхронно извлекаем факты из диалога
                     viewModelScope.launch {
                         extractFactsFromDialogue(userMessage, aiMessage)
                     }
                 }
                 is com.pai.android.agent.AgentResponse.Error -> {
-                    clearWorkStatus()
+                    if (currentJob === sendMessageJob) clearWorkStatus()
                     // Показываем ошибку пользователю (не переключаемся на обычный AI)
                     println("⚠️ Ошибка DecisionEngine: ${response.error}")
                     if (response.details != null) {
@@ -1535,21 +1550,30 @@ class ChatDetailViewModel @Inject constructor(
                     chatRepository.addMessage(errorAiMessage)
                 }
             }
+        } catch (e: CancellationException) {
+            // Отмена — не ошибка: пробрасываем, чтобы её увидел отправитель
+            // и не превращал «стоп» в сообщение об ошибке.
+            throw e
         } catch (e: Exception) {
-            clearWorkStatus()
             println("⚠️ Исключение в processWithAgent: ${e.message}")
             e.printStackTrace()
-            
-            // В случае исключения тоже показываем ошибку
-            val errorMessage = "❌ Произошла ошибка при обработке запроса: ${e.message}"
-            val errorAiMessage = Message.createAssistantMessage(
-                chatId = chatId,
-                content = errorMessage
-            )
-            chatRepository.addMessage(errorAiMessage)
+
+            if (currentJob === sendMessageJob) {
+                clearWorkStatus()
+                // В случае исключения тоже показываем ошибку
+                val errorMessage = "❌ Произошла ошибка при обработке запроса: ${e.message}"
+                val errorAiMessage = Message.createAssistantMessage(
+                    chatId = chatId,
+                    content = errorMessage
+                )
+                chatRepository.addMessage(errorAiMessage)
+            }
         } finally {
-            // Сбрасываем флаг отправки — кнопка остановки исчезнет, вернётся кнопка отправки
-            _state.update { it.copy(isSending = false) }
+            // Сбрасываем флаг отправки только для актуального запроса —
+            // иначе старый finally погасит состояние новой отправки.
+            if (currentJob === sendMessageJob) {
+                _state.update { it.copy(isSending = false) }
+            }
         }
     }
 
