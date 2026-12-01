@@ -67,8 +67,14 @@ class AgentTaskRunner @Inject constructor(
         println("[agent:$taskId] task started: ${request.query.take(120)}")
 
         try {
-            val plannerPlan = planner.plan(request.query, request.context)
-            var plan = planFactory.fromPlanner(request.query, plannerPlan)
+            val trivial = request.query.length < 15 ||
+                Regex("^(привет|здравствуй|пока|ок|ok|да|нет|hi|hello|bye|thanks|спасиб)", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(request.query.trim())
+            var plan = if (trivial) {
+                planFactory.chatOnly(request.query, request.query)
+            } else {
+                planFactory.fromPlanner(request.query, planner.plan(request.query, request.context))
+            }
             var validation = validator.validate(plan, availableSkills())
             if (!validation.valid || plan.steps.isEmpty()) {
                 println("[agent:$taskId] plan rejected: ${validation.errors.joinToString("; ")}")

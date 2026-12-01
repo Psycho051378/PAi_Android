@@ -44,6 +44,27 @@ class AgentPlanFactory @Inject constructor(
      * Безопасный fallback, если планировщик не дал валидный план:
      * один шаг legacy-движка (внутри него остаются его собственные проверки).
      */
+    /**
+     * Тривиальный чат: не тратим отдельный вызов LLM на планирование.
+     */
+    fun chatOnly(goal: String, query: String): TaskPlan = TaskPlan(
+        goal = goal,
+        steps = listOf(
+            TaskStepSpec(
+                index = 0,
+                title = "Ответить",
+                skill = "ai_chat",
+                params = mapOf("query" to query),
+                effect = StepEffect.READ,
+                risk = RiskLevel.LOW,
+                verification = VerificationSpec.nonEmpty(),
+                expectation = "Непустой ответ AI",
+                maxAttempts = 1
+            )
+        ),
+        reasoning = "Тривиальный запрос: сразу ответ"
+    )
+
     fun fallback(goal: String, query: String): TaskPlan = TaskPlan(
         goal = goal,
         steps = listOf(
