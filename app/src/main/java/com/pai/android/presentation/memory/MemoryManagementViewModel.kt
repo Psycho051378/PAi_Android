@@ -29,6 +29,7 @@ data class MemoryManagementState(
     val selectedTab: Int = 0, // 0 = факты, 1 = дневные записи
     val facts: List<PermanentMemory> = emptyList(),
     val dailyEntries: List<DailyMemory> = emptyList(),
+    val candidates: List<PermanentMemory> = emptyList(),
     val selectedDate: String = SimpleDateFormat("yyyy-MM-dd").format(Date()),
     val searchQuery: String = "",
     val showDeleteDialog: Boolean = false,
@@ -38,6 +39,10 @@ data class MemoryManagementState(
     val editKey: String = "",
     val editValue: String = "",
     val editConfidence: Float = 1.0f,
+    // Уточнение кандидата перед подтверждением
+    val showCandidateEditDialog: Boolean = false,
+    val candidateToEdit: PermanentMemory? = null,
+    val candidateEditValue: String = "",
     // Массовые операции
     val isSelectionMode: Boolean = false,
     val selectedFactIds: Set<String> = emptySet(),
@@ -77,6 +82,7 @@ class MemoryManagementViewModel @Inject constructor(
                 when (state.value.selectedTab) {
                     0 -> loadFacts()
                     1 -> loadDailyEntries()
+                    2 -> loadCandidates()
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(errorMessage = "Ошибка загрузки: ${e.message}") }
@@ -93,12 +99,13 @@ class MemoryManagementViewModel @Inject constructor(
         val scope = state.value.selectedScope
         val query = state.value.searchQuery
         val facts = if (query.isNotBlank()) {
-            // Поиск с учётом scope
-            if (scope == "all") {
+            // Поиск с учётом scope; история и кандидаты — на своих вкладках.
+            val found = if (scope == "all") {
                 memoryRepository.searchPermanentFacts(query, limit = 50)
             } else {
                 memoryRepository.searchFactsInScope(scope, query, limit = 50)
             }
+            found.filter { it.isActive() }
         } else {
             // Обычная загрузка
             if (scope == "all") {
@@ -107,9 +114,9 @@ class MemoryManagementViewModel @Inject constructor(
                     memoryRepository.getFactsByScope("user"),
                     memoryRepository.getFactsByScope("ai"),
                     memoryRepository.getFactsByScope("global")
-                ).flatten()
+                ).flatten().filter { it.isActive() }
             } else {
-                memoryRepository.getFactsByScope(scope)
+                memoryRepository.getFactsByScope(scope).filter { it.isActive() }
             }
         }
         
@@ -129,6 +136,66 @@ class MemoryManagementViewModel @Inject constructor(
         _state.update { it.copy(dailyEntries = dailyEntries) }
     }
     
+    private suspend fun loadCandidates() {
+        _state.update { it.copy(candidates = memoryRepository.getFactCandidates()) }
+    }
+
+    fun confirmCandidate(fact: PermanentMemory, correctedValue: String? = null) {
+        viewModelScope.launch {
+            try {
+                memoryRepository.confirmFactCandidate(fact.id, correctedValue)
+                closeCandidateEditDialog()
+                loadData()
+            } catch (e: Exception) {
+                _state.update { it.copy(errorMessage = "Ошибка подтверждения: ${e.message}") }
+            }
+        }
+    }
+
+    fun showCandidateEditDialog(fact: PermanentMemory) {
+        _state.update {
+            it.copy(
+                showCandidateEditDialog = true,
+                candidateToEdit = fact,
+                candidateEditValue = fact.value
+            )
+        }
+    }
+
+    fun updateCandidateEditValue(value: String) {
+        _state.update { it.copy(candidateEditValue = value) }
+    }
+
+    fun closeCandidateEditDialog() {
+        _state.update {
+            it.copy(
+                showCandidateEditDialog = false,
+                candidateToEdit = null,
+                candidateEditValue = ""
+            )
+        }
+    }
+
+    fun saveCandidateEdit() {
+        val fact = state.value.candidateToEdit ?: return
+        val corrected = state.value.candidateEditValue.trim()
+        confirmCandidate(
+            fact,
+            correctedValue = corrected.takeIf { it.isNotBlank() && it != fact.value }
+        )
+    }
+
+    fun rejectCandidate(fact: PermanentMemory) {
+        viewModelScope.launch {
+            try {
+                memoryRepository.rejectFactCandidate(fact.id)
+                loadData()
+            } catch (e: Exception) {
+                _state.update { it.copy(errorMessage = "Ошибка отклонения: ${e.message}") }
+            }
+        }
+    }
+
     /**
      * Обновляет выбранный scope и перезагружает факты.
      */

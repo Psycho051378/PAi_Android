@@ -393,7 +393,13 @@
     <string name="memory_clear_search">Очистить поиск</string>
     <string name="memory_tab_facts">Факты</string>
     <string name="memory_tab_daily">Дневные записи</string>
+    <string name="memory_tab_candidates">Кандидаты</string>
     <string name="memory_facts_empty">Фактов не найдено</string>
+    <string name="memory_candidates_empty">Нет фактов на подтверждение</string>
+    <string name="memory_confirm_candidate">Подтвердить</string>
+    <string name="memory_reject_candidate">Отклонить</string>
+    <string name="memory_edit_candidate_title">Уточнить факт</string>
+    <string name="memory_candidate_value_label">Значение</string>
     <string name="memory_daily_empty">Дневных записей не найдено</string>
     <string name="memory_select">Выбрать</string>
     <string name="memory_more">Ещё</string>

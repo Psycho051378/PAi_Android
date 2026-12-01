@@ -30,6 +30,12 @@ class PaiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var agentTaskRunner: dagger.Lazy<com.pai.android.agent.runtime.AgentTaskRunner>
 
+    @Inject
+    lateinit var factExtractionService: dagger.Lazy<com.pai.android.data.memory.FactExtractionService>
+
+    @Inject
+    lateinit var memoryRepository: dagger.Lazy<com.pai.android.data.repository.MemoryRepository>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -64,6 +70,13 @@ class PaiApplication : Application(), Configuration.Provider {
         // Init Logger to capture println() into ring buffer
         com.pai.android.agent.Logger.init()
 
+        // Ночная консолидация памяти: очередь фактов, TTL, очистка.
+        try {
+            com.pai.android.worker.MemoryConsolidationWorker.schedule(this)
+        } catch (e: Throwable) {
+            android.util.Log.e("PaiApp", "Memory consolidation scheduling failed", e)
+        }
+
         // Автостарт голосового сервиса, если включён в настройках
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
@@ -92,6 +105,20 @@ class PaiApplication : Application(), Configuration.Provider {
                 // Авторезюм необязателен: любая его ошибка не должна мешать
                 // приложению открыться.
                 android.util.Log.e("PaiApp", "Agent runtime resume error", e)
+            }
+        }
+
+        // Индексация старой памяти и обработка очереди фактов после рестарта.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                memoryRepository.get().ensureSearchIndex()
+            } catch (e: Throwable) {
+                android.util.Log.e("PaiApp", "Memory index error", e)
+            }
+            try {
+                factExtractionService.get().processPending()
+            } catch (e: Throwable) {
+                android.util.Log.e("PaiApp", "Fact extraction resume error", e)
             }
         }
     }

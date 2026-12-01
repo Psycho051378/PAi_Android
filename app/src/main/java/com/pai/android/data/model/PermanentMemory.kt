@@ -111,6 +111,7 @@ data class PermanentMemory(
         const val STATUS_CANDIDATE = "candidate"
         const val STATUS_REJECTED = "rejected"
         const val STATUS_SUPERSEDED = "superseded"
+        const val STATUS_EXPIRED = "expired"
 
         /**
          * Создаёт факт с высокой уверенностью (подтверждённый пользователем).

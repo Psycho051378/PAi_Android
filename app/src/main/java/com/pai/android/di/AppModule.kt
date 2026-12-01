@@ -782,10 +782,11 @@ object AppModule {
     fun provideMemoryRepository(
         memoryDao: MemoryDao,
         memorySupportDao: com.pai.android.data.local.MemorySupportDao,
+        memoryIndexer: com.pai.android.data.memory.MemoryIndexer,
         queryAnalyzer: QueryAnalyzer,
         dailyMemorySearchService: DailyMemorySearchService
     ): MemoryRepository {
-        return MemoryRepository(memoryDao, memorySupportDao, queryAnalyzer, dailyMemorySearchService)
+        return MemoryRepository(memoryDao, memorySupportDao, memoryIndexer, queryAnalyzer, dailyMemorySearchService)
     }
 
     @Provides
@@ -912,12 +913,14 @@ object AppModule {
         memoryDao: MemoryDao,
         significanceDetector: SignificanceDetector,
         smartSummarizer: SmartSummarizer,
+        memoryIndexer: com.pai.android.data.memory.MemoryIndexer,
         defaultDispatcher: kotlinx.coroutines.CoroutineDispatcher
     ): DailyMemoryService {
         return DailyMemoryService(
             memoryDao = memoryDao,
             significanceDetector = significanceDetector,
             smartSummarizer = smartSummarizer,
+            memoryIndexer = memoryIndexer,
             defaultDispatcher = defaultDispatcher
         )
     }

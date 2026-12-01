@@ -122,13 +122,13 @@ class MemoryTool constructor(
         val scope = params["scope"] as? String ?: "all"
         val limit = params["limit"] as? Int ?: 10
         
-        var facts = if (scope == "all") {
-            memoryRepository.searchRelevantFacts(query, limit)
-        } else {
-            memoryRepository.searchFactsInScope(scope, query, limit)
-        }
-        
-        // Если SQL LIKE не нашёл (например, latin vs cyrillic mismatch) — fallback к общему контексту
+        var facts = memoryRepository.searchActiveFacts(
+            query = query,
+            scope = scope.takeIf { it != "all" },
+            limit = limit
+        )
+
+        // Если токен-поиск не нашёл — общий активный контекст
         if (facts.isEmpty()) {
             facts = memoryRepository.getFactsForPromptWithScope(query, limit = 20)
         }
@@ -195,10 +195,15 @@ class MemoryTool constructor(
                     }
                     val resolvedTags = if (tg.isNullOrBlank()) tags else tg
                     val resolvedConf = if (conf != null) conf else confidence
-                    memoryRepository.insertPermanentFact(PermanentMemory(
-                        category = cat, key = k, value = v,
-                        confidence = resolvedConf, scope = resolvedScope, tags = resolvedTags
-                    ))
+                    memoryRepository.upsertExtractedFact(
+                        category = cat,
+                        key = k,
+                        value = v,
+                        confidence = resolvedConf,
+                        scope = resolvedScope,
+                        tags = resolvedTags,
+                        extractorVersion = "agent"
+                    )
                     savedCount++
                 }
                 return ToolResult.Success(
@@ -228,13 +233,21 @@ class MemoryTool constructor(
         }
         
         val scopeForDisplay = getScopeEmoji(scope)
-        memoryRepository.insertPermanentFact(PermanentMemory(
-            category = effectiveCategory, key = key, value = value,
-            confidence = confidence, scope = scope, tags = tags
-        ))
-        
+        val saved = memoryRepository.upsertExtractedFact(
+            category = effectiveCategory,
+            key = key,
+            value = value,
+            confidence = confidence,
+            scope = scope,
+            tags = tags,
+            extractorVersion = "agent"
+        )
+        val statusNote = if (saved?.status == PermanentMemory.STATUS_CANDIDATE) {
+            " — кандидат, нужно подтверждение"
+        } else ""
+
         return ToolResult.Success(
-            output = "$scopeForDisplay Факт сохранён: [$effectiveCategory] $key = $value (${String.format("%.0f", confidence * 100f)}%)",
+            output = "$scopeForDisplay Факт сохранён: [$effectiveCategory] $key = $value (${String.format("%.0f", confidence * 100f)}%)$statusNote",
             data = mapOf(
                 "category" to effectiveCategory, "key" to key, "value" to value,
                 "scope" to scope, "goal_achieved" to true

@@ -34,6 +34,9 @@ interface MessageDao {
     
     @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY timestamp ASC LIMIT :limit")
     suspend fun getByChatIdLimited(chatId: String, limit: Int): List<Message>
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND timestamp > :timestamp ORDER BY timestamp ASC")
+    suspend fun getByChatIdAfter(chatId: String, timestamp: Long): List<Message>
     
     @Query("SELECT * FROM messages WHERE id = :messageId")
     suspend fun getById(messageId: String): Message?

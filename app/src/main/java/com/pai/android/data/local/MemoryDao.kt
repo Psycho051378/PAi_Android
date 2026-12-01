@@ -106,6 +106,9 @@ interface MemoryDao {
     
     @Query("SELECT * FROM permanent_memory WHERE id = :id")
     suspend fun getPermanentById(id: String): PermanentMemory?
+
+    @Query("SELECT * FROM permanent_memory WHERE id IN (:ids)")
+    suspend fun getPermanentByIds(ids: List<String>): List<PermanentMemory>
     
     @Query("SELECT * FROM permanent_memory ORDER BY updatedAt DESC")
     fun observeAllPermanent(): Flow<List<PermanentMemory>>
@@ -158,6 +161,22 @@ interface MemoryDao {
         status: String,
         updatedAt: Long = System.currentTimeMillis()
     )
+
+    /** Помечает истёкшие подтверждённые факты, чтобы они не всплывали в истории. */
+    @Query("""
+        UPDATE permanent_memory
+        SET status = 'expired', updatedAt = :now
+        WHERE status = 'confirmed' AND validUntil IS NOT NULL AND validUntil <= :now
+    """)
+    suspend fun expireFacts(now: Long): Int
+
+    /** Старые низкоуверенные кандидаты не должны копиться вечно. */
+    @Query("""
+        UPDATE permanent_memory
+        SET status = 'rejected', updatedAt = :now
+        WHERE status = 'candidate' AND confidence < 0.9 AND updatedAt < :cutoff
+    """)
+    suspend fun rejectStaleCandidates(cutoff: Long, now: Long): Int
     
     @Query("SELECT * FROM permanent_memory WHERE category = :category AND key = :key")
     fun observeByCategoryAndKey(category: String, key: String): Flow<PermanentMemory?>

@@ -409,12 +409,17 @@ listOf(
                     ""
                 }
 
-                // Добавляем сохранённые факты из памяти (адреса, имя, предпочтения — всё, что пользователь просил запомнить)
-                val memoryFactsContext = try {
-                    memoryRepository.formatFactsForPromptWithScope(query)
-                } catch (e: Exception) {
-                    println("⚠️ Memory facts error: ${e.message}")
+                // Факты добавляем только если вызывающий не передал единый
+                // MemoryContextBuilder-контекст (иначе будет дубль).
+                val memoryFactsContext = if (context.contains(com.pai.android.data.memory.MemoryContextBuilder.MARKER)) {
                     ""
+                } else {
+                    try {
+                        memoryRepository.formatFactsForPromptWithScope(query)
+                    } catch (e: Exception) {
+                        println("⚠️ Memory facts error: ${e.message}")
+                        ""
+                    }
                 }
 
                 // Склеиваем контекст устройства с пользовательским контекстом и фактами

@@ -99,6 +99,10 @@ class ChatRepository(
     suspend fun getMessages(chatId: String, limit: Int): List<Message> {
         return messageDao.getByChatIdLimited(chatId, limit)
     }
+
+    suspend fun getMessagesAfter(chatId: String, timestamp: Long): List<Message> {
+        return messageDao.getByChatIdAfter(chatId, timestamp)
+    }
     
     suspend fun getMessageCount(chatId: String): Int {
         return messageDao.getMessageCount(chatId)

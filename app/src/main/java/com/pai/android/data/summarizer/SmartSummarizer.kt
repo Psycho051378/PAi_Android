@@ -94,13 +94,73 @@ class SmartSummarizer @Inject constructor(
     }
     
     /**
+     * Суммаризирует уже готовый текст дневной записи (без Message-объектов).
+     */
+    suspend fun summarizeDailyContent(content: String, date: String): String? {
+        if (content.isBlank()) return null
+        return try {
+            val prompt = """
+                Создай краткую суммаризацию дневной памяти за $date.
+                Сохрани ключевые факты, решения, имена, даты и договорённости.
+                Убери шум и повторы. Reply in user language.
+
+                ДНЕВНАЯ ЗАПИСЬ:
+                ${content.take(8000)}
+
+                СУММАРИЗАЦИЯ:
+            """.trimIndent()
+            val result = aiRepository.sendMessage(
+                messages = listOf(Message.createUserMessage("daily_summary", prompt)),
+                systemPrompt = SYSTEM_PROMPT
+            )
+            result.getOrNull()?.text?.trim()?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            println("⚠️ Ошибка суммаризации дневной записи: ${e.message}")
+            null
+        }
+    }
+
+    /**
      * Извлекает ключевые факты из суммаризации.
      * Может использоваться для обогащения постоянной памяти.
      */
     suspend fun extractFactsFromSummary(summary: Summary): List<Fact> {
-        // TODO: Реализовать извлечение фактов из текста суммаризации
-        // Например, с помощью дополнительного AI-запроса
-        return emptyList()
+        if (summary.content.isBlank()) return emptyList()
+        return try {
+            val prompt = """
+                Extract durable facts about the user, the assistant, preferences, contacts and projects
+                from this conversation summary. Skip noise and secrets.
+                Return ONLY a JSON array:
+                [{"category":"personal_info|preferences|contacts|ai_info|global","key":"snake_case","value":"...","confidence":0.9}]
+
+                SUMMARY:
+                ${summary.content.take(4000)}
+            """.trimIndent()
+            val result = aiRepository.sendMessage(
+                messages = listOf(Message.createUserMessage("summary_facts", prompt)),
+                systemPrompt = "Extract facts. Return ONLY JSON."
+            )
+            val text = result.getOrNull()?.text ?: return emptyList()
+            val start = text.indexOf('[')
+            val end = text.lastIndexOf(']')
+            if (start < 0 || end <= start) return emptyList()
+            val array = org.json.JSONArray(text.substring(start, end + 1))
+            (0 until array.length()).mapNotNull { i ->
+                val obj = array.optJSONObject(i) ?: return@mapNotNull null
+                val key = obj.optString("key")
+                val value = obj.optString("value")
+                if (key.isBlank() || value.isBlank()) return@mapNotNull null
+                Fact(
+                    category = obj.optString("category", "global"),
+                    key = key,
+                    value = value,
+                    confidence = obj.optDouble("confidence", 0.8).toFloat()
+                )
+            }
+        } catch (e: Exception) {
+            println("⚠️ Ошибка извлечения фактов из summary: ${e.message}")
+            emptyList()
+        }
     }
     
     /**

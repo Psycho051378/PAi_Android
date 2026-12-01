@@ -20,6 +20,8 @@ import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.data.repository.RoleRepository
 import com.pai.android.data.repository.SummaryRepository
 import com.pai.android.data.model.SummaryType
+import com.pai.android.data.memory.FactExtractionService
+import com.pai.android.data.memory.MemoryContextBuilder
 import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.runtime.AgentRunRequest
@@ -109,7 +111,9 @@ class ChatDetailViewModel @Inject constructor(
     private val smartRouterRepository: com.pai.android.data.repository.SmartRouterRepository,
     private val messageProcessor: MessageProcessor,
     private val decisionEngine: DecisionEngine,
-    private val agentTaskRunner: AgentTaskRunner
+    private val agentTaskRunner: AgentTaskRunner,
+    private val memoryContextBuilder: MemoryContextBuilder,
+    private val factExtractionService: FactExtractionService
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
@@ -499,9 +503,9 @@ class ChatDetailViewModel @Inject constructor(
                 chatRepository.addMessage(assistantMessage)
                 clearWorkStatus()
                 
-                // Асинхронно извлекаем факты из диалога
+                // В очередь: батч-извлечение, без блокировки ответа
                 viewModelScope.launch {
-                    extractFactsFromDialogue(userMessage, assistantMessage)
+                    factExtractionService.enqueue(chatId, userMessage, assistantMessage)
                 }
             } else {
                 throw result.exceptionOrNull() ?: Exception("Неизвестная ошибка AI")
@@ -1386,61 +1390,15 @@ class ChatDetailViewModel @Inject constructor(
         chatId: String,
         query: String = ""
     ): String {
-        val contextBuilder = StringBuilder()
-        
-        // 1. Последние сообщения в чате (для понимания контекста диалога)
-        try {
-            val chatHistory = chatRepository.getMessages(chatId)
-            val recentMessages = chatHistory.takeLast(5) // Последние 5 сообщений
-            
-            if (recentMessages.isNotEmpty()) {
-                contextBuilder.append("💬 **Последние сообщения в чате:**\n")
-                recentMessages.forEach { message ->
-                    val role = when (message.role) {
-                        com.pai.android.data.model.MessageRole.USER -> "👤 Пользователь"
-                        com.pai.android.data.model.MessageRole.ASSISTANT -> "🤖 Ассистент"
-                        com.pai.android.data.model.MessageRole.SYSTEM -> "⚙️ Система"
-                        else -> "❓ Неизвестно"
-                    }
-                    contextBuilder.append("$role: ${message.content}\n")
-                }
-                contextBuilder.append("\n")
-            }
+        // Единственный сборщик памяти: один поиск, бюджет токенов, trust-заголовок.
+        val recent = try {
+            chatRepository.getMessages(chatId).takeLast(5)
         } catch (e: Exception) {
             println("⚠️ Ошибка получения истории чата: ${e.message}")
+            emptyList()
         }
-        
-        // 2. Поиск в дневной памяти (temporal queries)
-        val temporalContext = memoryRepository.searchTemporalMemory(query)
-        println("📅 Результат searchTemporalMemory: '${if (temporalContext.isNotBlank()) "${temporalContext.length} символов" else "пусто"}'")
-        if (temporalContext.isNotBlank()) {
-            contextBuilder.append("📅 **Информация из дневной памяти:**\n")
-            contextBuilder.append(temporalContext)
-            contextBuilder.append("\n\n")
-        }
-        
-        // 3. Факты из постоянной памяти
-        val factsContext = formatRelevantFactsForPrompt(query)
-        println("📊 Результат formatRelevantFactsForPrompt: '${if (factsContext.isNotBlank()) "${factsContext.length} символов" else "пусто"}'")
-        if (factsContext.isNotBlank()) {
-            contextBuilder.append(factsContext)
-        }
-        
-        // 4. Суммаризации из истории
-        val summariesContext = getRelevantSummariesForPrompt(chatId, query)
-        println("📝 Результат getRelevantSummariesForPrompt: '${if (summariesContext.isNotBlank()) "${summariesContext.length} символов" else "пусто"}'")
-        if (summariesContext.isNotBlank()) {
-            contextBuilder.append(summariesContext)
-        }
-        
-        val result = contextBuilder.toString()
-        
-        // Логируем размер контекста (примерная оценка в токенах)
-        val estimatedTokens = result.length / 4  // Примерная оценка: 1 токен ~ 4 символа
-        println("📊 Расширенный контекст: ${estimatedTokens} токенов, ${result.length} символов")
-        println("📋 Контекст (первые 500 символов):")
-        println(result.take(500))
-        
+        val result = memoryContextBuilder.build(chatId, query, recent)
+        println("📊 Memory context: ${result.length} символов, ${result.length / 4} токенов (approx)")
         return result
     }
     
@@ -1579,9 +1537,9 @@ class ChatDetailViewModel @Inject constructor(
                     }
                     if (currentJob === sendMessageJob) clearWorkStatus()
 
-                    // Асинхронно извлекаем факты из диалога
+                    // В очередь: батч-извлечение, без блокировки ответа
                     viewModelScope.launch {
-                        extractFactsFromDialogue(userMessage, aiMessage)
+                        factExtractionService.enqueue(chatId, userMessage, aiMessage)
                     }
                 }
                 is com.pai.android.agent.AgentResponse.Error -> {

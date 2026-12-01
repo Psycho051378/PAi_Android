@@ -38,6 +38,9 @@ interface MemorySupportDao {
     @Query("DELETE FROM daily_memory_terms WHERE dailyId = :dailyId")
     suspend fun deleteTermsForDaily(dailyId: String)
 
+    @Query("SELECT COUNT(*) FROM daily_memory_terms WHERE dailyId = :dailyId")
+    suspend fun countTermsForDaily(dailyId: String): Int
+
     @Query("""
         SELECT dailyId, COUNT(*) AS hits
         FROM daily_memory_terms
@@ -54,6 +57,9 @@ interface MemorySupportDao {
     @Query("SELECT * FROM fact_extraction_jobs WHERE status = 'PENDING' ORDER BY createdAt LIMIT :limit")
     suspend fun getPendingJobs(limit: Int): List<FactExtractionJobEntity>
 
+    @Query("UPDATE fact_extraction_jobs SET status = 'PENDING' WHERE status = 'PROCESSING'")
+    suspend fun resetProcessingJobs()
+
     @Query("SELECT COUNT(*) FROM fact_extraction_jobs WHERE status = 'PENDING'")
     suspend fun countPendingJobs(): Int
 
@@ -68,4 +74,7 @@ interface MemorySupportDao {
 
     @Query("DELETE FROM fact_extraction_jobs WHERE status = 'DONE' AND updatedAt < :before")
     suspend fun deleteDoneJobsBefore(before: Long)
+
+    @Query("DELETE FROM fact_extraction_jobs WHERE status IN ('DONE', 'FAILED') AND updatedAt < :before")
+    suspend fun deleteFinishedJobsBefore(before: Long): Int
 }

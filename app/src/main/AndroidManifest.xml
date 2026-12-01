@@ -72,6 +72,17 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="true">
         
+        <!-- Ленивая инициализация WorkManager с HiltWorkerFactory из PaiApplication. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+        </provider>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

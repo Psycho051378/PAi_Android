@@ -236,11 +236,18 @@ fun MemoryManagementScreen(
                             text = { Text(stringResource(R.string.memory_tab_daily)) },
                             icon = { Icon(Icons.Default.Book, contentDescription = null) }
                         )
+                        Tab(
+                            selected = state.selectedTab == 2,
+                            onClick = { viewModel.selectTab(2) },
+                            text = { Text(stringResource(R.string.memory_tab_candidates)) },
+                            icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) }
+                        )
                     }
-                    
+
                     when (state.selectedTab) {
                         0 -> FactListScreen(state, viewModel)
                         1 -> DailyMemoryScreen(state, viewModel)
+                        2 -> CandidateListScreen(state, viewModel)
                     }
                 }
             }
@@ -374,6 +381,95 @@ private fun FactListScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Кандидаты фактов, извлечённые автоматически. Показываются все, а не только первый.
+ */
+@Composable
+private fun CandidateListScreen(
+    state: com.pai.android.presentation.memory.MemoryManagementState,
+    viewModel: MemoryManagementViewModel
+) {
+    if (state.candidates.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.memory_candidates_empty),
+                fontSize = 18.sp,
+                color = Color.Gray,
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        items(state.candidates, key = { it.id }) { fact ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "${fact.category} / ${fact.key}",
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
+                    Text(fact.value, fontSize = 14.sp)
+                    Text(
+                        text = "scope=${fact.scope} · confidence=${(fact.confidence * 100).toInt()}%" +
+                            (fact.supersedesId?.let { " · заменяет ${it.take(8)}…" } ?: ""),
+                        fontSize = 11.sp,
+                        color = Color.Gray
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { viewModel.confirmCandidate(fact) }) {
+                            Text(stringResource(R.string.memory_confirm_candidate))
+                        }
+                        TextButton(onClick = { viewModel.showCandidateEditDialog(fact) }) {
+                            Text(stringResource(R.string.edit))
+                        }
+                        TextButton(onClick = { viewModel.rejectCandidate(fact) }) {
+                            Text(
+                                text = stringResource(R.string.memory_reject_candidate),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showCandidateEditDialog && state.candidateToEdit != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.closeCandidateEditDialog() },
+            title = { Text(stringResource(R.string.memory_edit_candidate_title)) },
+            text = {
+                OutlinedTextField(
+                    value = state.candidateEditValue,
+                    onValueChange = { viewModel.updateCandidateEditValue(it) },
+                    label = { Text(stringResource(R.string.memory_candidate_value_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.saveCandidateEdit() }) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.closeCandidateEditDialog() }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 }
 

@@ -3,6 +3,8 @@ package com.pai.android.data.service
 import com.pai.android.data.detector.FactExtractor
 import com.pai.android.data.detector.SignificanceDetector
 import com.pai.android.data.local.MemoryDao
+import com.pai.android.data.memory.MemoryIndexer
+import com.pai.android.data.memory.MemorySafety
 import com.pai.android.data.model.DailyMemory
 import com.pai.android.data.model.Message
 import com.pai.android.data.summarizer.SmartSummarizer
@@ -22,6 +24,7 @@ import javax.inject.Singleton
 @Singleton
 class DailyMemoryService @Inject constructor(
     private val memoryDao: MemoryDao,
+    private val memoryIndexer: MemoryIndexer,
     private val significanceDetector: SignificanceDetector,
     private val smartSummarizer: SmartSummarizer,
     private val defaultDispatcher: CoroutineDispatcher
@@ -67,7 +70,7 @@ class DailyMemoryService @Inject constructor(
                 // 4. Проверяем на переполнение и активируем суммаризацию если нужно
                 checkAndSummarizeIfNeeded()
                 
-                println("📝 Сохранено в дневную память: '${message.content.take(30)}...' (score=$significanceScore)")
+                println("📝 Сохранено в дневную память (score=$significanceScore, len=${message.content.length})")
                 
             } catch (e: Exception) {
                 println("⚠️ Ошибка обработки для дневной памяти: ${e.message}")
@@ -80,15 +83,22 @@ class DailyMemoryService @Inject constructor(
      */
     suspend fun saveExtractedFacts(facts: List<com.pai.android.data.detector.FactExtractor.Fact>) {
         if (facts.isEmpty()) return
-        
-        val factDescriptions = facts.joinToString("\n") { fact ->
+
+        // Секреты не должны попадать даже в дневную память автоматически.
+        val safeFacts = facts.filterNot { MemorySafety.looksLikeSecret(it.value) }
+        if (safeFacts.isEmpty()) {
+            println("🔒 Извлечённые факты похожи на секреты — пропущены")
+            return
+        }
+
+        val factDescriptions = safeFacts.joinToString("\n") { fact ->
             "• ${fact.key}: ${fact.value} (${(fact.confidence * 100).toInt()}%)"
         }
         
         val content = "**Извлечены факты:**\n$factDescriptions"
         saveToDailyMemory(content, listOf(TAG_EXTRACTED_FACT))
         
-        println("📊 Сохранено ${facts.size} фактов в дневную память")
+        println("📊 Сохранено ${safeFacts.size} фактов в дневную память")
     }
     
     /**
@@ -133,28 +143,22 @@ class DailyMemoryService @Inject constructor(
                 return false
             }
             
-            // Создаём промпт для AI суммаризации
-            val summary = smartSummarizer.createDailySummary(
-                chatId = "system_daily_summary",
-                messages = emptyList(), // В этом методе мы суммируем не сообщения, а дневную запись
-                date = targetDate
-            )
-            
-            if (summary != null) {
-                // Сохраняем суммаризацию в дневную память
+            // Суммаризируем содержимое самой дневной записи
+            val summaryText = smartSummarizer.summarizeDailyContent(dailyMemory.content, targetDate)
+            if (summaryText != null) {
                 val summaryContent = """
                     |**📊 Автоматическая суммаризация дня:**
                     |
-                    |${summary.content}
+                    |$summaryText
                     |
                     |_Создано: ${SimpleDateFormat("HH:mm").format(Date())}_
                 """.trimMargin()
-                
-                saveToDailyMemory(summaryContent, listOf(TAG_SUMMARY, TAG_SYSTEM))
-                
-                // Очищаем старую запись, оставляя только суммаризацию
-                memoryDao.updateDaily(dailyMemory.copy(content = summaryContent))
-                
+                val updatedTags = listOf(TAG_SUMMARY, TAG_SYSTEM)
+                    .fold(dailyMemory) { daily, tag -> daily.addTag(tag) }
+                    .tags
+                val updated = dailyMemory.copy(content = summaryContent, tags = updatedTags)
+                memoryDao.updateDaily(updated)
+                memoryIndexer.indexDaily(updated)
                 println("✅ Создана суммаризация дня $targetDate")
                 return true
             }
@@ -279,9 +283,15 @@ class DailyMemoryService @Inject constructor(
         // Добавляем тег значимости
         tags.add("significance_$significanceScore")
         
-        // Форматируем содержимое
+        // Форматируем содержимое. Секреты маскируем до записи и до LLM.
+        val safeText = if (MemorySafety.looksLikeSecret(message.content)) {
+            tags.add("secret_redacted")
+            "[содержимое скрыто: похоже на секрет]"
+        } else {
+            message.content
+        }
         contentBuilder.append("Время: $timestamp\n")
-        contentBuilder.append("Сообщение: \"${message.content}\"\n")
+        contentBuilder.append("Сообщение: \"$safeText\"\n")
         contentBuilder.append("Оценка значимости: $significanceScore/10\n")
         
         return contentBuilder.toString() to tags
@@ -297,23 +307,33 @@ class DailyMemoryService @Inject constructor(
         val existing = memoryDao.getDailyByDate(today)
         
         if (existing != null) {
-            // Проверяем на переполнение перед добавлением
+            // Переполнение: сначала суммаризация, при её сбое — обрезка,
+            // но НИКОГДА не теряем весь предыдущий день.
             val newContent = if (existing.content.length + content.length > MAX_DAILY_CHARS) {
-                // Активируем суммаризацию перед добавлением
-                createDailySummary(today)
-                "$content\n\n[Запись обрезана из-за переполнения]"
+                val summarized = createDailySummary(today)
+                val base = memoryDao.getDailyByDate(today)?.content ?: existing.content
+                val combined = if (summarized) "$base\n\n$content" else "$base\n\n$content"
+                if (combined.length <= MAX_DAILY_CHARS) {
+                    combined
+                } else {
+                    "[...начало записи сокращено...]\n" +
+                        combined.takeLast((MAX_DAILY_CHARS - 40).coerceAtLeast(200))
+                }
             } else {
                 existing.appendContent(content).content
             }
-            
+
             // Обновляем теги
             val updatedTags = tags.fold(existing) { daily, tag -> daily.addTag(tag) }.tags
-            
-            memoryDao.updateDaily(existing.copy(content = newContent, tags = updatedTags))
+
+            val updated = existing.copy(content = newContent, tags = updatedTags)
+            memoryDao.updateDaily(updated)
+            memoryIndexer.indexDaily(updated)
         } else {
             // Создаём новую запись
             val dailyMemory = DailyMemory.createForToday(content, tags)
             memoryDao.insertDaily(dailyMemory)
+            memoryIndexer.indexDaily(dailyMemory)
         }
     }
     

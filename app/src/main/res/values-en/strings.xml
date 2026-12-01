@@ -377,7 +377,13 @@
     <string name="memory_clear_search">Clear search</string>
     <string name="memory_tab_facts">Facts</string>
     <string name="memory_tab_daily">Daily Entries</string>
+    <string name="memory_tab_candidates">Candidates</string>
     <string name="memory_facts_empty">No facts found</string>
+    <string name="memory_candidates_empty">No facts to review</string>
+    <string name="memory_confirm_candidate">Confirm</string>
+    <string name="memory_reject_candidate">Reject</string>
+    <string name="memory_edit_candidate_title">Edit fact</string>
+    <string name="memory_candidate_value_label">Value</string>
     <string name="memory_daily_empty">No daily entries found</string>
     <string name="memory_select">Select</string>
     <string name="memory_more">More</string>

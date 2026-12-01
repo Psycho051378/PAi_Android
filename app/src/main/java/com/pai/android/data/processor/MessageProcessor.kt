@@ -92,7 +92,7 @@ class MessageProcessor @Inject constructor(
      * Немедленное извлечение фактов из high-significance сообщения.
      */
     private suspend fun extractFactsImmediately(message: Message) {
-        println("🔍 Немедленное извлечение фактов из сообщения: ${message.content.take(50)}...")
+        println("🔍 Немедленное извлечение фактов из сообщения (len=${message.content.length})")
         
         val significanceScore = significanceDetector.evaluateSignificanceScore(message)
         println("   Оценка значимости: $significanceScore/10")
@@ -166,9 +166,19 @@ class MessageProcessor @Inject constructor(
      * Получает сообщения, которые ещё не были суммаризированы.
      */
     private suspend fun getUnsummarizedMessages(chatId: String, limit: Int): List<Message> {
-        // TODO: Реализовать логику получения непросуммаризированных сообщений
-        // Пока что возвращаем последние N сообщений
-        return chatRepository.getMessages(chatId, limit)
+        // Окно после последней кластерной суммаризации; без повторной обработки
+        // того же хвоста.
+        val lastSummary = summaryRepository.getRecent(
+            chatId,
+            com.pai.android.data.model.SummaryType.CLUSTER,
+            1
+        ).firstOrNull()
+        val messages = if (lastSummary != null) {
+            chatRepository.getMessagesAfter(chatId, lastSummary.createdAt)
+        } else {
+            chatRepository.getMessages(chatId, limit)
+        }
+        return messages
             .filter { it.isFromUser() || it.isFromAssistant() }
             .take(limit)
     }
@@ -208,11 +218,24 @@ class MessageProcessor @Inject constructor(
      * Извлекает факты из суммаризации.
      */
     private suspend fun extractFactsFromSummary(summary: Summary) {
-        // TODO: Реализовать извлечение фактов с помощью SmartSummarizer
         val facts = summarizer.extractFactsFromSummary(summary)
-        if (facts.isNotEmpty()) {
-            println("   Извлечено фактов из суммаризации: ${facts.size}")
+        if (facts.isEmpty()) return
+        facts.forEach { fact ->
+            memoryRepository.upsertExtractedFact(
+                category = fact.category,
+                key = fact.key,
+                value = fact.value,
+                confidence = fact.confidence,
+                scope = when (fact.category.lowercase()) {
+                    "ai_info" -> "ai"
+                    "global" -> "global"
+                    else -> "user"
+                },
+                sourceChatId = summary.chatId,
+                extractorVersion = "summary-v1"
+            )
         }
+        println("   Извлечено фактов из суммаризации: ${facts.size}")
     }
     
     /**

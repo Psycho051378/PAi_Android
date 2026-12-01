@@ -199,27 +199,92 @@ class QueryAnalyzer @Inject constructor(
         if (query.isBlank()) {
             return QueryAnalysisResult.empty(query)
         }
-        
-        // 1. Проверяем кэш
-        val cached = memoryDao.getQueryAnalysis(query)
+
+        val normalized = com.pai.android.data.util.MemoryTokenizer.normalizeQuery(query)
+            .ifBlank { query.trim().lowercase() }
+
+        // 1. Детерминированные правила — без LLM.
+        heuristicAnalysis(normalized, query)?.let { result ->
+            println("🔍 Эвристический анализ запроса: ключи=${result.suggestedKeys}")
+            return result
+        }
+
+        // 2. Кэш (нормализованный ключ).
+        val cached = memoryDao.getQueryAnalysis(normalized)
         if (cached != null && !cached.isStale()) {
-            // Обновляем время последнего использования
-            memoryDao.updateQueryAnalysisLastUsed(query)
-            println("🔍 Использован кэшированный анализ для запроса: '$query'")
+            memoryDao.updateQueryAnalysisLastUsed(normalized)
+            println("🔍 Использован кэшированный анализ для запроса: '$normalized'")
             return cached.markUsed()
         }
-        
-        println("🧠 AI-анализ запроса: '$query'")
-        
-        // 2. Выполняем AI-анализ
-        val analysisResult = performAiAnalysis(query)
-        
-        // 3. Сохраняем в кэш
+
+        // 3. AI — только когда запрос похож на обращение к памяти.
+        val memoryMarkers = listOf(
+            "помнишь", "помню", "раньше", "обсуждали", "говорил", "запомнил",
+            "что ты знаешь", "обо мне", "мой", "моя", "мои", "меня", "адрес",
+            "предпочт", "проект", "remember", "recall", "about me", "my "
+        )
+        if (memoryMarkers.none { normalized.contains(it) }) {
+            val empty = QueryAnalysisResult.empty(normalized)
+            memoryDao.saveQueryAnalysis(empty)
+            return empty
+        }
+
+        println("🧠 AI-анализ запроса: '$normalized'")
+        val analysisResult = performAiAnalysis(normalized)
         memoryDao.saveQueryAnalysis(analysisResult)
-        
         println("✅ Результат анализа: ключи=${analysisResult.suggestedKeys}, scope=${analysisResult.suggestedScope}, confidence=${analysisResult.confidence}")
-        
         return analysisResult
+    }
+
+    private fun heuristicAnalysis(normalized: String, original: String): QueryAnalysisResult? {
+        if (com.pai.android.data.util.MemoryTokenizer.isTemporalQuery(original)) {
+            return QueryAnalysisResult(
+                query = normalized,
+                keywords = normalized.split(" "),
+                suggestedKeys = listOf("daily_search", "temporal_context"),
+                suggestedCategories = listOf("temporal_queries"),
+                suggestedScope = "daily",
+                confidence = 0.85f
+            )
+        }
+
+        val keyMap = linkedMapOf(
+            "зовут" to Triple("name", "personal_info", "user"),
+            "имя" to Triple("name", "personal_info", "user"),
+            "живу" to Triple("location", "personal_info", "user"),
+            "адрес" to Triple("location", "personal_info", "user"),
+            "город" to Triple("location", "personal_info", "user"),
+            "родил" to Triple("birth_date", "personal_info", "user"),
+            "телефон" to Triple("phone", "contacts", "user"),
+            "почт" to Triple("email", "contacts", "user"),
+            "email" to Triple("email", "contacts", "user"),
+            "любл" to Triple("favorite_food", "preferences", "user"),
+            "нравится" to Triple("favorite_food", "preferences", "user"),
+            "предпочт" to Triple("preferences", "preferences", "user"),
+            "работ" to Triple("profession", "personal_info", "user"),
+            "професс" to Triple("profession", "personal_info", "user"),
+            "проект" to Triple("projects", "global", "global"),
+            "умеешь" to Triple("role", "ai_info", "ai"),
+            "твои возможности" to Triple("role", "ai_info", "ai"),
+            "тебя зовут" to Triple("name", "ai_info", "ai")
+        )
+
+        val hits = keyMap.entries.filter { normalized.contains(it.key) }
+        if (hits.isEmpty()) return null
+
+        val keys = hits.map { it.value.first }.distinct()
+        val categories = hits.map { it.value.second }.distinct()
+        val scope = hits.map { it.value.third }.distinct().let {
+            if (it.size == 1) it.first() else "user"
+        }
+        return QueryAnalysisResult(
+            query = normalized,
+            keywords = normalized.split(" ").filter { it.length >= 3 }.take(8),
+            suggestedKeys = keys,
+            suggestedCategories = categories,
+            suggestedScope = scope,
+            confidence = 0.85f
+        )
     }
     
     /**
