@@ -1654,4 +1654,9 @@ private fun guessMimeType(fileName: String): String {
             else -> "application/octet-stream"
         }
     }
+
+    override fun onCleared() {
+        sendJobScope.cancel()
+        super.onCleared()
+    }
 }
