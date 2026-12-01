@@ -1240,6 +1240,7 @@ object AppModule {
         agentPlanner: AgentPlanner,
         reactAgent: ReActAgent,
         pythonSkill: PythonSkill,
+        skillForgeSkill: com.pai.android.agent.skills.SkillForgeSkill,
         emailSkill: EmailSkill,
         homeSkill: HomeSkill,
         officeSkill: OfficeSkill,
@@ -1285,6 +1286,7 @@ object AppModule {
         skillRegistry.register(weatherSkill)
         skillRegistry.register(appLaunchSkill)
         skillRegistry.register(pythonSkill)
+        skillRegistry.register(skillForgeSkill)
         skillRegistry.register(emailSkill)
         skillRegistry.register(officeSkill)
         skillRegistry.register(com.pai.android.agent.skills.ContactsSkill(context))

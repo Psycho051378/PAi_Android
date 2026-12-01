@@ -63,6 +63,7 @@ class AgentPlanner @Inject constructor(
             "memory" to "save and search facts in permanent memory. Use save_fact to store user info (name, address, phone, preferences). Use search_facts to look up saved info",
             "home" to "control smart home devices (router, lights, etc.)",
             "ai_chat" to "direct AI answer without tools",
+            "skill_forge" to "create a new reusable Python skill from a natural-language goal (requires user confirmation)",
             "notif_listener" to "check if Android notification listener is active, check listener status, or open Android notification access settings. Use for 'status of notifications', 'notification access', 'notification listener' queries",
             "get_context" to "get full device context snapshot: current time, location, battery level, notification buffer status, proactive settings, active tasks",
             "device_sensors" to "read the PHONE'S OWN hardware sensors. ONLY for queries about the phone/device itself: 'phone temperature', 'battery temperature', 'how hot is the phone', 'ambient light sensor', 'barometer/pressure', 'proximity'. CRITICAL: This is NOT weather - do NOT use for weather forecasts, outdoor temperature, or climate. For weather/outdoor temperature use 'weather' skill."
@@ -160,8 +161,17 @@ class AgentPlanner @Inject constructor(
      */
     private fun buildPlanPrompt(query: String, context: String): String {
         val today = java.text.SimpleDateFormat("dd MMMM yyyy", java.util.Locale("ru")).format(java.util.Date())
-        val skillDescriptions = KNOWN_SKILLS.entries.joinToString("\n") {
-            "- ${it.key}: ${it.value}"
+        val dynamicSkills = skillRegistry.getAllSkills()
+            .filter { it.name !in KNOWN_SKILLS && !it.name.startsWith("tool_") }
+            .joinToString("\n") { "- ${it.name}: ${it.description.take(140)}" }
+        val skillDescriptions = buildString {
+            append(KNOWN_SKILLS.entries.joinToString("\n") { "- ${it.key}: ${it.value}" })
+            if (dynamicSkills.isNotBlank()) {
+                appendLine()
+                appendLine()
+                appendLine("ADDITIONAL REGISTERED SKILLS:")
+                append(dynamicSkills)
+            }
         }
 
         return """Today is $today.
