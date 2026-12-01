@@ -62,7 +62,8 @@ class AiRepository @Inject constructor(
         tools: List<NativeToolDefinition>? = null,
         toolChoice: String? = null,
         planExecuted: Boolean = false,
-        parentIsHybridSubStep: Boolean = false
+        parentIsHybridSubStep: Boolean = false,
+        maxTokensOverride: Int? = null
     ): Result<AiResponse> = withContext(defaultDispatcher) {
       
         if (parentIsHybridSubStep) {
@@ -136,7 +137,8 @@ class AiRepository @Inject constructor(
                                     systemPrompt = systemPrompt,
                                     memoryContext = memoryContext,
                                     tools = tools,
-                                    toolChoice = toolChoice
+                                    toolChoice = toolChoice,
+                                    maxTokensOverride = maxTokensOverride
                                 )
                             } else {
                                 println("⚠️ SmartRouter: NETWORK provider settings невалидны, fallback на текущего провайдера")
@@ -166,7 +168,8 @@ class AiRepository @Inject constructor(
                                     memoryContext = memoryContext,
                                     tools = tools,
                                     toolChoice = toolChoice,
-                                    planExecuted = true
+                                    planExecuted = true,
+                                    maxTokensOverride = maxTokensOverride
                                 )
                             } else {
                                 println("⚠️ SmartRouter: NETWORK provider невалиден, продолжаю без роутера")
@@ -185,7 +188,8 @@ class AiRepository @Inject constructor(
                                     memoryContext = memoryContext,
                                     tools = tools,
                                     toolChoice = toolChoice,
-                                    parentIsHybridSubStep = false
+                                    parentIsHybridSubStep = false,
+                                    maxTokensOverride = maxTokensOverride
                                 )
                             } else {
                                 println("?? SmartRouter: podshag girida, no setevoi provider nevaliden")
@@ -208,7 +212,8 @@ class AiRepository @Inject constructor(
                                     memoryContext = memoryContext,
                                     tools = tools,
                                     toolChoice = toolChoice,
-                                    planExecuted = true
+                                    planExecuted = true,
+                                    maxTokensOverride = maxTokensOverride
                                 )
                             }
                             println("⚠️ SmartRouter: HYBRID network provider unavailable, using current settings")
@@ -255,7 +260,7 @@ class AiRepository @Inject constructor(
             val managedMessages = manageContext(finalMessages, settings)
             
             // Создаём запрос
-            val maxTokens = settings.resolveMaxTokens()
+            val maxTokens = maxTokensOverride ?: settings.resolveMaxTokens()
             val thinkingParam = if (settings.thinkingModeEnabled) {
                 mapOf<String, Any>("type" to "enabled")
             } else {
@@ -360,7 +365,8 @@ class AiRepository @Inject constructor(
         systemPrompt: String? = null,
         memoryContext: String? = null,
         tools: List<NativeToolDefinition>? = null,
-        toolChoice: String? = null
+        toolChoice: String? = null,
+        maxTokensOverride: Int? = null
     ): Result<AiResponse> = withContext(defaultDispatcher) {
         try {
             // Определяем настройки провайдера
@@ -422,7 +428,8 @@ class AiRepository @Inject constructor(
                                         systemPrompt = systemPrompt,
                                         memoryContext = memoryContext,
                                         tools = tools,
-                                        toolChoice = toolChoice
+                                        toolChoice = toolChoice,
+                                        maxTokensOverride = maxTokensOverride
                                     )
                                 } else {
                                     println("⚠️ SmartRouter (attachments): NETWORK provider невалиден, fallback")
@@ -491,7 +498,7 @@ class AiRepository @Inject constructor(
             val managedMessages = manageContext(finalMessages, settings)
             
             // Создаём запрос
-            val maxTokens = settings.resolveMaxTokens()
+            val maxTokens = maxTokensOverride ?: settings.resolveMaxTokens()
             val thinkingParam = if (settings.thinkingModeEnabled) {
                 mapOf<String, Any>("type" to "enabled")
             } else {

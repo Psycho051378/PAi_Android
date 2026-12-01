@@ -105,9 +105,10 @@ class AgentStepExecutor @Inject constructor(
     ): StepExecution {
         val prompt = buildHybridPrompt(step, params, request, results)
         val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(256, 4096) ?: 1024
+        val effectiveMaxTokens = if (isCodeRequest(prompt)) 4096 else maxTokens
         val system = "Ты выполняешь подзадачу мобильного агента. Опирайся на исходный " +
             "запрос и результаты зависимых шагов. Не выдумывай факты."
-        val cloud = hybridGateway.runCloud(prompt, system, maxTokens)
+        val cloud = hybridGateway.runCloud(prompt, system, effectiveMaxTokens)
         if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
             AgentMetrics.cloudStep()
             return StepExecution(success = true, output = cloud.getOrThrow())
@@ -138,11 +139,12 @@ class AgentStepExecutor @Inject constructor(
     ): StepExecution {
         val prompt = buildHybridPrompt(step, params, request, results, isSynthesis = true)
         val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(256, 4096) ?: 1200
+        val effectiveMaxTokens = if (isCodeRequest(prompt)) 4096 else maxTokens
         val system = "Ты — управляющая модель. Собери один цельный ответ пользователю " +
             "из результатов шагов. Не перечисляй служебные шаги, не добавляй факты, " +
             "которых нет в результатах. Если часть данных отсутствует — скажи об этом."
         if (step.localOnly) {
-            val localOnly = hybridGateway.runLocal(prompt, system, maxTokens)
+            val localOnly = hybridGateway.runLocal(prompt, system, effectiveMaxTokens)
             return if (localOnly.isSuccess && localOnly.getOrThrow().isNotBlank()) {
                 AgentMetrics.localStep()
                 AgentMetrics.synthesisStep()
@@ -156,14 +158,14 @@ class AgentStepExecutor @Inject constructor(
                 )
             }
         }
-        val cloud = hybridGateway.runCloud(prompt, system, maxTokens)
+        val cloud = hybridGateway.runCloud(prompt, system, effectiveMaxTokens)
         if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
             AgentMetrics.cloudStep()
             AgentMetrics.synthesisStep()
             return StepExecution(success = true, output = cloud.getOrThrow())
         }
         AgentMetrics.cloudToLocalFallback()
-        val local = hybridGateway.runLocal(prompt, system, maxTokens)
+        val local = hybridGateway.runLocal(prompt, system, effectiveMaxTokens)
         if (local.isSuccess && local.getOrThrow().isNotBlank()) {
             AgentMetrics.localStep()
             AgentMetrics.synthesisStep()
@@ -223,30 +225,91 @@ class AgentStepExecutor @Inject constructor(
         request: AgentRunRequest
     ): StepExecution {
         val query = params["query"]?.toString()?.takeIf { it.isNotBlank() } ?: request.query
+        val isCodeTask = isCodeRequest(query)
+        val maxTokens = if (isCodeTask) 4096 else null
         val messages = listOf(Message.createUserMessage("agent_step", query))
-        val systemPrompt = "Ты выполняешь шаг задачи агента. Ответь по делу и не выдумывай результат."
-        val result = if (request.attachments.isNotEmpty()) {
-            aiRepository.sendMessageWithAttachments(
-                messages = messages,
-                attachments = request.attachments,
-                systemPrompt = systemPrompt,
-                memoryContext = request.context
-            )
+        val baseSystem = if (isCodeTask) {
+            "Ты выполняешь шаг задачи агента. Верни полный рабочий код без пояснений " +
+                "и без markdown-обёрток. Не оставляй заглушек."
         } else {
-            aiRepository.sendMessage(
-                messages = messages,
-                systemPrompt = systemPrompt,
-                memoryContext = request.context
-            )
+            "Ты выполняешь шаг задачи агента. Ответь по делу и не выдумывай результат."
         }
-        return if (result.isSuccess) {
-            StepExecution(success = true, output = result.getOrThrow().text)
+
+        suspend fun request(system: String): Result<com.pai.android.data.model.AiResponse> =
+            if (request.attachments.isNotEmpty()) {
+                aiRepository.sendMessageWithAttachments(
+                    messages = messages,
+                    attachments = request.attachments,
+                    systemPrompt = system,
+                    memoryContext = request.context,
+                    maxTokensOverride = maxTokens
+                )
+            } else {
+                aiRepository.sendMessage(
+                    messages = messages,
+                    systemPrompt = system,
+                    memoryContext = request.context,
+                    maxTokensOverride = maxTokens
+                )
+            }
+
+        fun clean(value: String): String =
+            if (isCodeTask) stripCodeFences(value.trim()) else value.trim()
+
+        var result = request(baseSystem)
+        var text = clean(result.getOrNull()?.text.orEmpty())
+        if (text.isBlank()) {
+            println("⚠️ AgentStepExecutor: пустой ответ AI, повторяю с усиленным промптом")
+            result = request(
+                "$baseSystem\nПредыдущая попытка вернула пустой ответ. " +
+                    "Верни полный содержательный ответ на запрос пользователя."
+            )
+            text = clean(result.getOrNull()?.text.orEmpty())
+        }
+        if (text.isBlank()) {
+            // Последний шанс: явный сетевой провайдер в обход Smart Router.
+            println("⚠️ AgentStepExecutor: повтор пуст, пробую явный cloud")
+            val fallback = hybridGateway.runCloud(
+                prompt = buildString {
+                    appendLine(request.query)
+                    if (request.context.isNotBlank()) {
+                        appendLine()
+                        appendLine(request.context.take(3000))
+                    }
+                },
+                systemPrompt = baseSystem,
+                maxTokens = maxTokens ?: 2048
+            )
+            text = clean(fallback.getOrNull().orEmpty())
+            if (text.isNotBlank()) {
+                return StepExecution(success = true, output = text)
+            }
+        }
+        return if (text.isNotBlank()) {
+            StepExecution(success = true, output = text)
         } else {
             StepExecution(
                 success = false,
                 output = "",
-                error = result.exceptionOrNull()?.message ?: "AI не ответил"
+                error = result.exceptionOrNull()?.message
+                    ?: "AI вернул пустой ответ (модель/провайдер или лимит токенов)"
             )
+        }
+    }
+
+    private fun isCodeRequest(text: String): Boolean = Regex(
+        "html|css|javascript|\\bjs\\b|код|игр|тетрис|tetris|сайт|страниц|script|python|kotlin|java|программ"
+    ).containsMatchIn(text.lowercase())
+
+    private fun stripCodeFences(text: String): String {
+        val blocks = Regex(
+            "```(?:html|css|javascript|js|python|kotlin|java)?\\s*\\n?(.*?)\\n?```",
+            RegexOption.DOT_MATCHES_ALL
+        ).findAll(text).map { it.groupValues[1].trim() }.filter { it.isNotBlank() }.toList()
+        return if (blocks.isNotEmpty()) {
+            blocks.maxByOrNull { it.length } ?: text
+        } else {
+            text
         }
     }
 

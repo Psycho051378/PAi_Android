@@ -73,7 +73,8 @@ class HybridModelGateway @Inject constructor(
             providerSettings = settings,
             systemPrompt = systemPrompt,
             memoryContext = "",
-            planExecuted = true
+            planExecuted = true,
+            maxTokensOverride = maxTokens
         )
         return result.map { it.text }
     }

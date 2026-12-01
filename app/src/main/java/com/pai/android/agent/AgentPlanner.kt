@@ -223,6 +223,7 @@ RULES:
 24. When saving facts to memory, ALWAYS include an ai_chat step AFTER the memory step to format a friendly, personalized response to the user. The ai_chat query should summarize what was saved and respond warmly.
 25. IMPORTANT: For saving preferences/likes (music, series, food, hobbies), the ai_chat step is REQUIRED — the user expects an acknowledgment, not just a raw fact message.
 26. For maps.geocode: pass the FULL address from memory facts WITHOUT abbreviation. Example: if memory has "home_address = г.Петергоф, ул. Парковая д. 16, к. 5, стр. 1", pass the ENTIRE string as the query parameter. Do NOT strip building/corp/structure numbers. Use the address verbatim.
+27. For HTML/CSS/JS/game/page/code generation: first use ai_chat to generate the COMPLETE code, set result_as="generated_code"; then use file_system command="write_file" with path="generated/<name>.html" and content="{generated_code}". Do not return only a chat answer when the user asked to create an artifact.
 
 EXAMPLES:
 {
@@ -371,7 +372,12 @@ EXAMPLES:
      */
     private fun createFallbackPlan(query: String): AgentPlan {
         val lower = query.lowercase()
-        
+
+        // Кодовые артефакты (HTML-игра, страница, скрипт) нельзя сводить
+        // к одному ai_chat: модель должна вернуть полный код, а агент —
+        // записать его в файл, иначе задача остаётся «пустым результатом».
+        AgentArtifactPolicy.fallbackPlan(query)?.let { return it }
+
         if (needsWebSearch(lower)) {
             println("🔍 $TAG: fallback с web_search для информационного запроса")
             return AgentPlan(
