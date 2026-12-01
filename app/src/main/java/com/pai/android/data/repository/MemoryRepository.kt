@@ -1621,29 +1621,94 @@ class MemoryRepository(
         scope: String? = null,
         limit: Int = 10
     ): List<PermanentMemory> = withContext(Dispatchers.IO) {
-        val terms = MemoryTokenizer.tokens(query)
+        // «жену» → wife, «адрес» → address: ключи фактов хранятся по-английски.
+        val terms = MemoryTokenizer.expandTokens(MemoryTokenizer.tokens(query))
         val hits = if (terms.isNotEmpty()) {
             memorySupportDao.findFactIds(terms, limit * 4)
         } else {
             emptyList()
         }
         val hitOrder = hits.associate { it.factId to it.hits }
-        val candidates = if (hits.isNotEmpty()) {
+        val candidates = LinkedHashMap<String, PermanentMemory>()
+        if (hits.isNotEmpty()) {
             memoryDao.getPermanentByIds(hits.map { it.factId })
-        } else {
-            memoryDao.searchPermanent(query, limit * 4)
+                .forEach { candidates[it.id] = it }
         }
-        candidates
+        // Индекс мог ещё не доиндексироваться после обновления/рестарта.
+        // Тогда добираем те же канонические термины через LIKE, а не сырую фразу.
+        if (candidates.size < limit && terms.isNotEmpty()) {
+            terms.take(8).forEach { term ->
+                val found = if (scope != null) {
+                    memoryDao.searchPermanentInScope(scope, term, limit)
+                } else {
+                    memoryDao.searchPermanent(term, limit)
+                }
+                found.forEach { candidates.putIfAbsent(it.id, it) }
+            }
+        }
+        val termKeyHits = { fact: PermanentMemory ->
+            terms.count { term -> fact.key.contains(term, ignoreCase = true) }
+        }
+        candidates.values
             .asSequence()
             .filter { it.isActive() }
             .filter { scope == null || it.scope == scope }
             .sortedWith(
-                compareByDescending<PermanentMemory> { hitOrder[it.id] ?: 0 }
+                compareByDescending<PermanentMemory> {
+                    (hitOrder[it.id] ?: 0) * 2 + termKeyHits(it)
+                }
                     .thenByDescending { it.confidence }
                     .thenByDescending { it.updatedAt }
             )
             .take(limit)
             .toList()
+    }
+
+    /**
+     * Неподтверждённые кандидаты, релевантные запросу. Отдельный блок:
+     * модель должна считать их предположением и не выдавать за факт.
+     */
+    suspend fun formatCandidateFactsForPrompt(
+        query: String,
+        limit: Int = 3
+    ): String = withContext(Dispatchers.IO) {
+        val terms = MemoryTokenizer.expandTokens(MemoryTokenizer.tokens(query))
+        if (terms.isEmpty()) return@withContext ""
+        val hits = memorySupportDao.findFactIds(terms, limit * 4)
+        val candidates = LinkedHashMap<String, PermanentMemory>()
+        if (hits.isNotEmpty()) {
+            memoryDao.getPermanentByIds(hits.map { it.factId })
+                .forEach { candidates[it.id] = it }
+        }
+        if (candidates.size < limit) {
+            terms.take(8).forEach { term ->
+                memoryDao.searchPermanent(term, limit).forEach {
+                    candidates.putIfAbsent(it.id, it)
+                }
+            }
+        }
+        val now = System.currentTimeMillis()
+        val facts = candidates.values
+            .asSequence()
+            .filter { it.status == STATUS_CANDIDATE }
+            .filter { it.validUntil == null || it.validUntil > now }
+            .sortedWith(
+                compareByDescending<PermanentMemory> { fact ->
+                    (hits.firstOrNull { it.factId == fact.id }?.hits ?: 0) * 2 +
+                        terms.count { term -> fact.key.contains(term, ignoreCase = true) }
+                }
+                    .thenByDescending { it.confidence }
+                    .thenByDescending { it.updatedAt }
+            )
+            .take(limit)
+            .toList()
+        if (facts.isEmpty()) return@withContext ""
+        buildString {
+            appendLine("MEMORY_CANDIDATES (НЕ подтверждено; это предположение, а не факт):")
+            facts.forEach { fact ->
+                appendLine("- ${fact.key}: ${fact.value} (${(fact.confidence * 100).toInt()}%, ждёт подтверждения)")
+            }
+        }.trim()
     }
 
     /**

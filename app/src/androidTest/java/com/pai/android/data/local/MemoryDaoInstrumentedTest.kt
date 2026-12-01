@@ -41,6 +41,46 @@ class MemoryDaoInstrumentedTest {
     }
 
     @Test
+    fun wifeQueryFindsNameAndAddressKeys() = runBlocking {
+        dao.insertPermanent(
+            PermanentMemory(
+                id = "wife-name",
+                category = "personal_info",
+                key = "wife_name",
+                value = "Anna",
+                confidence = 0.95f,
+                scope = "user",
+                status = PermanentMemory.STATUS_CONFIRMED
+            )
+        )
+        dao.insertPermanent(
+            PermanentMemory(
+                id = "wife-address",
+                category = "personal_info",
+                key = "wife_address",
+                value = "Moscow",
+                confidence = 0.95f,
+                scope = "user",
+                status = PermanentMemory.STATUS_CONFIRMED
+            )
+        )
+        support.insertTerms(
+            listOf(
+                MemoryTermEntity("wife-name", "wife"),
+                MemoryTermEntity("wife-name", "name"),
+                MemoryTermEntity("wife-address", "wife"),
+                MemoryTermEntity("wife-address", "address")
+            )
+        )
+
+        val terms = MemoryTokenizer.expandTokens(
+            MemoryTokenizer.tokens("Как зовут мою жену?")
+        )
+        val hitIds = support.findFactIds(terms, 10).map { it.factId }.toSet()
+        assertEquals(setOf("wife-name", "wife-address"), hitIds)
+    }
+
+    @Test
     fun memoryRegexesWorkOnAndroidIcu() {
         assertTrue(MemorySafety.looksLikeSecret("мой пароль от почты qwerty"))
         assertTrue(MemorySafety.looksLikeSecret("card 1234 5678 9012 3456"))

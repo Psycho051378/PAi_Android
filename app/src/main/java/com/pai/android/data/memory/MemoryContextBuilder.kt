@@ -50,6 +50,9 @@ class MemoryContextBuilder @Inject constructor(
         val facts = memoryRepository.formatActiveFactsForPrompt(query, limit = 8)
         if (facts.isNotBlank()) sections += facts
 
+        val candidates = memoryRepository.formatCandidateFactsForPrompt(query, limit = 3)
+        if (candidates.isNotBlank()) sections += candidates
+
         if (MemoryTokenizer.isTemporalQuery(query)) {
             temporalSection(query)?.let { sections += it }
         }

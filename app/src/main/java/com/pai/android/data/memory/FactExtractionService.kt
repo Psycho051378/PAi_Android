@@ -174,6 +174,8 @@ class FactExtractionService @Inject constructor(
             Ignore small talk, weather, transient states and assistant guesses.
             Do not extract passwords, passports, bank cards or other secrets.
             Use English snake_case keys; values in the original language.
+            For information the user states explicitly about themselves or family
+            (names, addresses, contacts), use confidence 0.95-1.0.
             Confidence: 1.0 explicit, 0.9 clear, 0.7 assumed, below 0.9 goes to user review.
 
             Return ONLY JSON:
