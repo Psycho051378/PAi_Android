@@ -145,20 +145,14 @@ class ChatDetailViewModel @Inject constructor(
     private fun observeVoiceProcessing() {
         voiceProcessingObserverJob?.cancel()
         voiceProcessingObserverJob = viewModelScope.launch {
-            while (true) {
-                delay(500)
-                val isVoice = com.pai.android.agent.DecisionEngine.isProcessingVoice
-                _state.update { it.copy(isProcessingVoice = isVoice) }
-                // Автоочистка статуса обработки — если processQuery завершился,
-                // processingWorkStatus станет null, кнопка стоп пропадёт
-                val status = com.pai.android.agent.DecisionEngine.processingWorkStatus
-                val modelName = com.pai.android.agent.DecisionEngine.processingModelName
-                val routerEnabled = com.pai.android.agent.DecisionEngine.processingSmartRouterEnabled
+            // Состояние приходит из StateFlow DecisionEngine — без опроса раз в 500 мс.
+            com.pai.android.agent.DecisionEngine.processingState.collect { processing ->
                 _state.update { it.copy(
-                    isSending = status != null,
-                    workStatus = status ?: "",
-                    activeModelName = modelName ?: "",
-                    smartRouterEnabled = routerEnabled
+                    isProcessingVoice = processing.isProcessingVoice,
+                    isSending = processing.workStatus != null,
+                    workStatus = processing.workStatus ?: "",
+                    activeModelName = processing.modelName ?: "",
+                    smartRouterEnabled = processing.smartRouterEnabled
                 ) }
             }
         }

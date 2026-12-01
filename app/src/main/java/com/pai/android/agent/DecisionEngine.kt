@@ -6,6 +6,7 @@ import com.pai.android.data.repository.MemoryRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -19,6 +20,17 @@ import com.pai.android.data.network.model.NativeToolDefinition
 import org.json.JSONObject
 import com.pai.android.agent.tools.WebFetchTool
 import com.pai.android.agent.skills.HomeSkill
+
+/**
+ * Текущее состояние обработки запроса для UI (кнопка «стоп», статус, модель).
+ * Заменяет опрос статических полей DecisionEngine раз в 500 мс.
+ */
+data class AgentProcessingState(
+    val isProcessingVoice: Boolean = false,
+    val workStatus: String? = null,
+    val modelName: String? = null,
+    val smartRouterEnabled: Boolean = false
+)
 
 /**
  * Движок принятия решений для AI-ассистента.
@@ -2745,21 +2757,30 @@ listOf(
         /** Если true — последнее уведомление уже отправлено в чат через onTaskResult */
         var notificationDelivered: Boolean = false
 
+        private val _processingState = MutableStateFlow(AgentProcessingState())
+
+        /** Единый поток состояния обработки для UI; обновляется без опроса. */
+        val processingState: StateFlow<AgentProcessingState> = _processingState
+
         /** Флаг: идёт ли обработка голосового запроса (для показа кнопки стоп в чате) */
-        @Volatile
-        var isProcessingVoice: Boolean = false
+        var isProcessingVoice: Boolean
+            get() = _processingState.value.isProcessingVoice
+            set(value) { _processingState.update { it.copy(isProcessingVoice = value) } }
 
         /** Статус текущей обработки (переживает навигацию) */
-        @Volatile
-        var processingWorkStatus: String? = null
+        var processingWorkStatus: String?
+            get() = _processingState.value.workStatus
+            set(value) { _processingState.update { it.copy(workStatus = value) } }
 
         /** Название модели, которая сейчас обрабатывает запрос */
-        @Volatile
-        var processingModelName: String? = null
+        var processingModelName: String?
+            get() = _processingState.value.modelName
+            set(value) { _processingState.update { it.copy(modelName = value) } }
 
         /** Включён ли Smart Router */
-        @Volatile
-        var processingSmartRouterEnabled: Boolean = false
+        var processingSmartRouterEnabled: Boolean
+            get() = _processingState.value.smartRouterEnabled
+            set(value) { _processingState.update { it.copy(smartRouterEnabled = value) } }
     }
 }
 
