@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 // Removed CodeView dependency - using custom syntax highlighting
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -88,8 +90,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -159,6 +165,9 @@ fun ChatDetailScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val appContext = LocalContext.current
+
+    // Блок задачи — боковая панель слева, а не карточка поверх чата.
+    val taskDrawerState = rememberDrawerState(DrawerValue.Closed)
 
     // Подтверждение опасного шага агентного рантайма (письмо, SMS, звонок,
     // удаление, сгенерированный код). Без нажатия шаг не выполняется.
@@ -447,6 +456,23 @@ fun ChatDetailScreen(
         }
     }
     
+    ModalNavigationDrawer(
+        drawerState = taskDrawerState,
+        gesturesEnabled = state.agentTask != null,
+        drawerContent = {
+            ModalDrawerSheet(modifier = Modifier.width(320.dp)) {
+                state.agentTask?.let { task ->
+                    AgentTaskTimeline(
+                        task = task,
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .verticalScroll(rememberScrollState()),
+                        onClose = { scope.launch { taskDrawerState.close() } }
+                    )
+                }
+            }
+        }
+    ) {
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
@@ -478,6 +504,16 @@ fun ChatDetailScreen(
                     if (navController != null) {
                         IconButton(onClick = { navController.navigateUp() }) {
                             Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                        }
+                    }
+                },
+                actions = {
+                    if (state.agentTask != null) {
+                        IconButton(onClick = { scope.launch { taskDrawerState.open() } }) {
+                            Icon(
+                                Icons.Default.Memory,
+                                contentDescription = "Задача агента"
+                            )
                         }
                     }
                 },
@@ -542,16 +578,6 @@ fun ChatDetailScreen(
                         )
                     }
                 }
-            }
-
-            // Живой таймлайн текущей задачи агента: план, шаги, evidence.
-            state.agentTask?.let { task ->
-                AgentTaskTimeline(
-                    task = task,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                )
             }
 
             // Список сообщений
@@ -833,6 +859,7 @@ fun ChatDetailScreen(
             }
         } // закрытие Box
     } // закрытие Scaffold
+    } // закрытие ModalNavigationDrawer
     }
 }
 
