@@ -1,0 +1,167 @@
+package com.pai.android.agent.runtime
+
+import com.pai.android.data.model.Attachment
+
+/**
+ * Состояния задачи агента. Переходы делает только AgentTaskRunner.
+ */
+enum class AgentTaskStatus {
+    CREATED,
+    PLANNING,
+    AWAITING_APPROVAL,
+    RUNNING,
+    VERIFYING,
+    COMPLETED,
+    FAILED,
+    CANCELLED
+}
+
+enum class AgentStepStatus {
+    PENDING,
+    AWAITING_APPROVAL,
+    RUNNING,
+    COMPLETED,
+    FAILED,
+    SKIPPED
+}
+
+/** Характер побочного эффекта шага: чем правее, тем опаснее. */
+enum class StepEffect {
+    READ,
+    LOCAL_WRITE,
+    EXTERNAL,
+    IRREVERSIBLE
+}
+
+enum class RiskLevel {
+    LOW,
+    MEDIUM,
+    HIGH,
+    CRITICAL
+}
+
+/**
+ * Проверка результата шага. Детерминированная: не полагается на слова модели.
+ */
+data class VerificationSpec(
+    val type: String,
+    val target: String? = null,
+    val description: String = ""
+) {
+    companion object {
+        const val TYPE_NON_EMPTY = "non_empty"
+        const val TYPE_FILE_EXISTS = "file_exists"
+        const val TYPE_DATA_KEY = "data_key"
+        const val TYPE_ALWAYS = "always"
+
+        fun nonEmpty(): VerificationSpec =
+            VerificationSpec(TYPE_NON_EMPTY, description = "Непустой результат")
+
+        fun fileExists(path: String): VerificationSpec =
+            VerificationSpec(TYPE_FILE_EXISTS, target = path, description = "Файл существует: $path")
+
+        fun dataKey(key: String): VerificationSpec =
+            VerificationSpec(TYPE_DATA_KEY, target = key, description = "Поле $key заполнено")
+
+        fun always(description: String = "Внешнее действие выполнено"): VerificationSpec =
+            VerificationSpec(TYPE_ALWAYS, description = description)
+    }
+}
+
+/** Один шаг типизированного плана. */
+data class TaskStepSpec(
+    val index: Int,
+    val title: String,
+    val skill: String,
+    val params: Map<String, Any> = emptyMap(),
+    val outputVariable: String? = null,
+    val effect: StepEffect = StepEffect.READ,
+    val risk: RiskLevel = RiskLevel.LOW,
+    val verification: VerificationSpec = VerificationSpec.nonEmpty(),
+    val expectation: String = "",
+    val timeoutMs: Long = 120_000L,
+    val maxAttempts: Int = 1,
+    val idempotent: Boolean = true
+)
+
+data class TaskPlan(
+    val goal: String,
+    val steps: List<TaskStepSpec>,
+    val reasoning: String = "",
+    val riskLevel: RiskLevel = RiskLevel.LOW
+)
+
+data class ActionDecision(
+    val effect: StepEffect,
+    val risk: RiskLevel,
+    val requiresApproval: Boolean,
+    val reason: String
+)
+
+data class PlanValidation(
+    val valid: Boolean,
+    val errors: List<String> = emptyList()
+)
+
+data class AgentEvidence(
+    val verified: Boolean,
+    val type: String,
+    val detail: String,
+    val at: Long = System.currentTimeMillis()
+)
+
+data class StepExecution(
+    val success: Boolean,
+    val output: String,
+    val data: Map<String, Any> = emptyMap(),
+    val error: String? = null,
+    val confirmationRequired: Boolean = false,
+    val confirmationQuestion: String? = null
+)
+
+data class AgentRunRequest(
+    val query: String,
+    val context: String,
+    val chatId: String,
+    val attachments: List<Attachment> = emptyList()
+)
+
+data class AgentRunResult(
+    val taskId: String,
+    val success: Boolean,
+    val answer: String,
+    val error: String? = null,
+    val evidence: List<AgentEvidence> = emptyList()
+)
+
+data class AgentStepSnapshot(
+    val id: String,
+    val stepIndex: Int,
+    val title: String,
+    val skill: String,
+    val status: AgentStepStatus,
+    val effect: StepEffect,
+    val risk: RiskLevel,
+    val observation: String?,
+    val evidence: AgentEvidence?,
+    val error: String?
+)
+
+data class AgentTaskSnapshot(
+    val taskId: String,
+    val goal: String,
+    val status: AgentTaskStatus,
+    val steps: List<AgentStepSnapshot>,
+    val answer: String? = null,
+    val error: String? = null
+)
+
+data class ApprovalRequest(
+    val id: String,
+    val taskId: String,
+    val stepId: String,
+    val title: String,
+    val description: String,
+    val risk: RiskLevel,
+    val effect: StepEffect
+)

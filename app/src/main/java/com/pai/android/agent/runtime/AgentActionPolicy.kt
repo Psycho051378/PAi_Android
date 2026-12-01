@@ -1,0 +1,103 @@
+package com.pai.android.agent.runtime
+
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Политика допустимых действий: какие навыки читают, какие пишут, какие
+ * отправляют данные наружу и требуют подтверждения пользователя.
+ *
+ * Предохранитель живёт здесь, а не в системном промпте.
+ */
+@Singleton
+class AgentActionPolicy @Inject constructor() {
+
+    fun classify(skill: String, params: Map<String, Any>): ActionDecision {
+        val name = skill.trim().lowercase()
+        val command = (params["command"] ?: params["action"] ?: params["operation"] ?: "")
+            .toString().trim().lowercase()
+
+        fun decision(
+            effect: StepEffect,
+            risk: RiskLevel,
+            requiresApproval: Boolean,
+            reason: String
+        ) = ActionDecision(effect, risk, requiresApproval, reason)
+
+        return when (name) {
+            "ai_chat", "weather", "web_search", "web_fetch", "location",
+            "get_context", "device_sensors", "notif_listener", "open_file", "maps" ->
+                decision(StepEffect.READ, RiskLevel.LOW, false, "чтение/ответ")
+
+            // Legacy-движок сам выполняет навыки и свои проверки. Не блокируем
+            // обычный чат подтверждением на каждый запрос.
+            "agent_query" ->
+                decision(StepEffect.READ, RiskLevel.MEDIUM, false, "legacy-движок с внутренними проверками")
+
+            "memory" -> when {
+                command == "save_fact" || command == "memory" || command.isBlank() ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "локальная память")
+                else -> decision(StepEffect.READ, RiskLevel.LOW, false, "поиск в памяти")
+            }
+
+            "file_system" -> when {
+                command in setOf("list_files", "read_file", "get_file_info") ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "чтение файлов")
+                command == "delete" ->
+                    decision(StepEffect.IRREVERSIBLE, RiskLevel.HIGH, true, "удаление файла")
+                command in setOf("write_file", "append_file", "create_folder", "move", "edit_file", "format_file") ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "запись файла")
+                else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "файловая операция")
+            }
+
+            "office" -> if (command.startsWith("read") || command.contains("get")) {
+                decision(StepEffect.READ, RiskLevel.LOW, false, "чтение документа")
+            } else {
+                decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "создание документа")
+            }
+
+            "calendar" -> when {
+                command in setOf("delete", "delete_event", "remove") ->
+                    decision(StepEffect.IRREVERSIBLE, RiskLevel.HIGH, true, "удаление события")
+                command in setOf("create", "create_event", "update", "update_event", "add") ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "изменение календаря")
+                else -> decision(StepEffect.READ, RiskLevel.LOW, false, "чтение календаря")
+            }
+
+            "contacts" -> if (command.startsWith("add") || command == "create") {
+                decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "добавление контакта")
+            } else {
+                decision(StepEffect.READ, RiskLevel.LOW, false, "поиск контактов")
+            }
+
+            "clipboard" -> if (command.startsWith("write") || command == "copy" || command == "set") {
+                decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "буфер обмена")
+            } else {
+                decision(StepEffect.READ, RiskLevel.LOW, false, "чтение буфера")
+            }
+
+            "geo" -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "гео-задача")
+
+            "email" -> when {
+                command in setOf("email_send", "send", "email_forward", "forward") ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "отправка письма")
+                else -> decision(StepEffect.READ, RiskLevel.LOW, false, "чтение почты")
+            }
+
+            "sms" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "отправка SMS")
+            "call" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "телефонный звонок")
+            "home" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "управление устройством")
+
+            "task_scheduler" -> when {
+                command in setOf("list", "status", "task_scheduler_status") ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "список задач")
+                else -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "изменение расписания")
+            }
+
+            "python", "skill_forge" ->
+                decision(StepEffect.IRREVERSIBLE, RiskLevel.CRITICAL, true, "исполнение сгенерированного кода")
+
+            else -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "неизвестный навык — подтверждение")
+        }
+    }
+}

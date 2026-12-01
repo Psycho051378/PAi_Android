@@ -25,7 +25,7 @@ interface AgentTaskDao {
     suspend fun getTask(id: String): AgentTaskEntity?
 
     @Query("SELECT * FROM agent_tasks ORDER BY createdAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int = 20): Flow<List<AgentTaskEntity>>
+    fun observeRecent(limit: Int): Flow<List<AgentTaskEntity>>
 
     @Query("SELECT * FROM agent_tasks WHERE status IN ('PLANNING', 'RUNNING', 'AWAITING_APPROVAL', 'VERIFYING') ORDER BY createdAt")
     suspend fun getResumable(): List<AgentTaskEntity>

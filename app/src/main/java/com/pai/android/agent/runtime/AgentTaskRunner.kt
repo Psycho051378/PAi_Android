@@ -1,0 +1,489 @@
+package com.pai.android.agent.runtime
+
+import com.google.gson.Gson
+import com.pai.android.agent.AgentPlanner
+import com.pai.android.agent.SkillRegistry
+import com.pai.android.agent.ToolRegistry
+import com.pai.android.data.model.AgentStepEntity
+import com.pai.android.data.model.AgentTaskEntity
+import com.pai.android.data.repository.AgentTaskRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Управляемый исполнитель задач: план -> подтверждение -> выполнение -> проверка.
+ *
+ * Инварианты:
+ *  - задача и шаги всегда пишутся в журнал;
+ *  - изменяющий шаг не считается успешным без evidence;
+ *  - опасный шаг не выполняется без подтверждения;
+ *  - при сбое задача становится FAILED, а не «успешной» по словам модели.
+ */
+@Singleton
+class AgentTaskRunner @Inject constructor(
+    private val planner: AgentPlanner,
+    private val repository: AgentTaskRepository,
+    private val planFactory: AgentPlanFactory,
+    private val validator: AgentPlanValidator,
+    private val executor: AgentStepExecutor,
+    private val verifier: AgentVerifier,
+    private val policy: AgentActionPolicy,
+    private val approvalBroker: AgentApprovalBroker,
+    private val skillRegistry: SkillRegistry,
+    private val toolRegistry: ToolRegistry,
+    private val defaultDispatcher: CoroutineDispatcher
+) {
+
+    private val gson = Gson()
+
+    private val _activeTask = MutableStateFlow<AgentTaskSnapshot?>(null)
+    val activeTask: StateFlow<AgentTaskSnapshot?> = _activeTask
+
+    val pendingApproval: StateFlow<ApprovalRequest?> = approvalBroker.pending
+
+    suspend fun run(request: AgentRunRequest): AgentRunResult = withContext(defaultDispatcher) {
+        val now = System.currentTimeMillis()
+        val taskId = UUID.randomUUID().toString()
+        var task = AgentTaskEntity(
+            id = taskId,
+            chatId = request.chatId,
+            goal = request.query,
+            query = request.query,
+            context = request.context.take(12_000),
+            status = AgentTaskStatus.PLANNING.name,
+            createdAt = now,
+            updatedAt = now
+        )
+        repository.createTask(task)
+        publish(task, emptyList())
+        AgentMetrics.taskStarted()
+        println("[agent:$taskId] task started: ${request.query.take(120)}")
+
+        try {
+            val plannerPlan = planner.plan(request.query, request.context)
+            var plan = planFactory.fromPlanner(request.query, plannerPlan)
+            var validation = validator.validate(plan, availableSkills())
+            if (!validation.valid || plan.steps.isEmpty()) {
+                println("[agent:$taskId] plan rejected: ${validation.errors.joinToString("; ")}")
+                plan = planFactory.fallback(request.query, request.query)
+                validation = validator.validate(plan, availableSkills())
+                if (!validation.valid) {
+                    return@withContext fail(
+                        task,
+                        "План отклонён: ${validation.errors.joinToString("; ")}",
+                        emptyList()
+                    )
+                }
+            }
+
+            task = task.copy(
+                status = AgentTaskStatus.RUNNING.name,
+                planJson = gson.toJson(plan),
+                updatedAt = System.currentTimeMillis()
+            )
+            repository.saveTask(task)
+
+            val steps = plan.steps.map { it.toEntity(task.id, AgentStepStatus.PENDING) }.toMutableList()
+            steps.forEach { repository.saveStep(it) }
+            publish(task, steps)
+            executePlan(
+                task = task,
+                plan = plan,
+                request = request,
+                steps = steps,
+                results = mutableMapOf(),
+                evidence = mutableListOf(),
+                startIndex = 0
+            )
+        } catch (e: CancellationException) {
+            task = task.copy(
+                status = AgentTaskStatus.CANCELLED.name,
+                error = "Отменено",
+                updatedAt = System.currentTimeMillis()
+            )
+            runCatching { repository.saveTask(task) }
+            val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())
+            publish(task, steps)
+            throw e
+        } catch (e: Exception) {
+            println("[agent:$taskId] fatal: ${e.message}")
+            val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())
+            fail(task, e.message ?: e.javaClass.simpleName, steps)
+        }
+    }
+
+    private suspend fun executePlan(
+        task: AgentTaskEntity,
+        plan: TaskPlan,
+        request: AgentRunRequest,
+        steps: MutableList<AgentStepEntity>,
+        results: MutableMap<String, String>,
+        evidence: MutableList<AgentEvidence>,
+        startIndex: Int
+    ): AgentRunResult {
+        var currentTask = task.copy(
+            status = AgentTaskStatus.RUNNING.name,
+            updatedAt = System.currentTimeMillis()
+        )
+        repository.saveTask(currentTask)
+
+        val outputs = mutableListOf<Pair<TaskStepSpec, String>>()
+        val paths = linkedSetOf<String>()
+
+        // Восстанавливаем результаты уже завершённых шагов (после resume).
+        for (index in 0 until startIndex) {
+            val done = steps.getOrNull(index) ?: continue
+            if (done.status == AgentStepStatus.COMPLETED.name) {
+                val spec = plan.steps.getOrNull(index) ?: continue
+                val output = done.observation.orEmpty()
+                val key = spec.outputVariable ?: "step${spec.index}_result"
+                results[key] = output
+                outputs += spec to output
+            }
+        }
+
+        for (index in startIndex until plan.steps.size) {
+            val spec = plan.steps[index]
+            var stepEntity = steps.getOrNull(index)
+                ?: spec.toEntity(currentTask.id, AgentStepStatus.PENDING).also {
+                    steps.add(it)
+                    repository.saveStep(it)
+                }
+
+            if (stepEntity.status == AgentStepStatus.COMPLETED.name) {
+                val output = stepEntity.observation.orEmpty()
+                val key = spec.outputVariable ?: "step${spec.index}_result"
+                results[key] = output
+                outputs += spec to output
+                continue
+            }
+
+            val decision = policy.classify(spec.skill, spec.params)
+            if (decision.requiresApproval) {
+                currentTask = currentTask.copy(
+                    status = AgentTaskStatus.AWAITING_APPROVAL.name,
+                    updatedAt = System.currentTimeMillis()
+                )
+                repository.saveTask(currentTask)
+                stepEntity = stepEntity.copy(status = AgentStepStatus.AWAITING_APPROVAL.name)
+                steps[index] = stepEntity
+                repository.updateStep(stepEntity)
+                publish(currentTask, steps)
+                AgentMetrics.approvalRequested()
+
+                val approved = approvalBroker.awaitApproval(
+                    ApprovalRequest(
+                        id = stepEntity.id,
+                        taskId = currentTask.id,
+                        stepId = stepEntity.id,
+                        title = spec.title,
+                        description = describe(spec),
+                        risk = decision.risk,
+                        effect = decision.effect
+                    )
+                )
+                if (!approved) {
+                    stepEntity = stepEntity.copy(
+                        status = AgentStepStatus.FAILED.name,
+                        error = "Отклонено пользователем",
+                        finishedAt = System.currentTimeMillis()
+                    )
+                    steps[index] = stepEntity
+                    repository.updateStep(stepEntity)
+                    return fail(currentTask, "Шаг ${spec.index + 1} отклонён пользователем", steps)
+                }
+                currentTask = currentTask.copy(
+                    status = AgentTaskStatus.RUNNING.name,
+                    updatedAt = System.currentTimeMillis()
+                )
+                repository.saveTask(currentTask)
+            }
+
+            var attempt = 0
+            var execution: StepExecution? = null
+            var verified: AgentEvidence? = null
+            val maxAttempts = spec.maxAttempts.coerceAtLeast(1)
+
+            while (attempt < maxAttempts) {
+                attempt++
+                stepEntity = stepEntity.copy(
+                    status = AgentStepStatus.RUNNING.name,
+                    attempts = attempt,
+                    startedAt = System.currentTimeMillis(),
+                    error = null
+                )
+                steps[index] = stepEntity
+                repository.updateStep(stepEntity)
+                publish(currentTask, steps)
+
+                execution = withTimeoutOrNull(spec.timeoutMs) {
+                    executor.execute(spec, request, results)
+                } ?: StepExecution(
+                    success = false,
+                    output = "",
+                    error = "Таймаут шага ${spec.timeoutMs} мс"
+                )
+                verified = verifier.verify(spec.verification, execution)
+                if (execution.success && verified.verified) break
+                if (decision.effect != StepEffect.READ) break
+            }
+
+            val finalExecution = execution ?: StepExecution(
+                success = false,
+                output = "",
+                error = "Шаг не выполнен"
+            )
+            val finalEvidence = verified ?: AgentEvidence(
+                verified = false,
+                type = spec.verification.type,
+                detail = "Проверка не выполнялась"
+            )
+            evidence += finalEvidence
+
+            if (!finalExecution.success || !finalEvidence.verified) {
+                stepEntity = stepEntity.copy(
+                    status = AgentStepStatus.FAILED.name,
+                    observation = finalExecution.output.take(4000),
+                    evidenceJson = gson.toJson(finalEvidence),
+                    error = finalExecution.error ?: finalEvidence.detail,
+                    finishedAt = System.currentTimeMillis()
+                )
+                steps[index] = stepEntity
+                repository.updateStep(stepEntity)
+                return fail(
+                    currentTask,
+                    "Шаг ${spec.index + 1} не подтверждён: " +
+                        (finalExecution.error ?: finalEvidence.detail),
+                    steps
+                )
+            }
+
+            AgentMetrics.stepVerified()
+            val output = finalExecution.output
+            if (output.isNotBlank()) outputs += spec to output
+
+            val resultKey = spec.outputVariable ?: "step${spec.index}_result"
+            results[resultKey] = output
+            if (spec.outputVariable != null) results[spec.outputVariable] = output
+            finalExecution.data.forEach { (dataKey, dataValue) ->
+                val namespace = spec.outputVariable ?: "step${spec.index}"
+                results["$namespace.$dataKey"] = dataValue.toString()
+                if (dataKey == "path" && dataValue.toString().isNotBlank()) {
+                    paths += dataValue.toString()
+                }
+            }
+
+            stepEntity = stepEntity.copy(
+                status = AgentStepStatus.COMPLETED.name,
+                observation = output.take(4000),
+                evidenceJson = gson.toJson(finalEvidence),
+                error = null,
+                finishedAt = System.currentTimeMillis()
+            )
+            steps[index] = stepEntity
+            repository.updateStep(stepEntity)
+            publish(currentTask, steps)
+        }
+
+        val answer = buildAnswer(outputs, paths)
+        if (answer.isBlank()) {
+            return fail(currentTask, "Проверка не пройдена: пустой итоговый ответ", steps)
+        }
+
+        currentTask = currentTask.copy(
+            status = AgentTaskStatus.COMPLETED.name,
+            answer = answer,
+            error = null,
+            updatedAt = System.currentTimeMillis()
+        )
+        repository.saveTask(currentTask)
+        publish(currentTask, steps)
+        AgentMetrics.taskCompleted()
+        println("[agent:${currentTask.id}] completed; ${AgentMetrics.snapshot()}")
+        return AgentRunResult(
+            taskId = currentTask.id,
+            success = true,
+            answer = answer,
+            evidence = evidence
+        )
+    }
+
+    private suspend fun fail(
+        task: AgentTaskEntity,
+        error: String,
+        steps: List<AgentStepEntity>
+    ): AgentRunResult {
+        val failed = task.copy(
+            status = AgentTaskStatus.FAILED.name,
+            error = error,
+            updatedAt = System.currentTimeMillis()
+        )
+        repository.saveTask(failed)
+        publish(failed, steps)
+        AgentMetrics.taskFailed()
+        println("[agent:${failed.id}] failed: ${error.take(300)}")
+        return AgentRunResult(
+            taskId = failed.id,
+            success = false,
+            answer = "",
+            error = error
+        )
+    }
+
+    /**
+     * Продолжает только безопасные (read-only) задачи после рестарта.
+     * Записи/внешние действия не возобновляются автоматически — их подтверждает человек.
+     */
+    suspend fun resumePendingTasks(): Int = withContext(defaultDispatcher) {
+        var resumed = 0
+        val tasks = repository.getResumable()
+        for (task in tasks) {
+            val planJson = task.planJson ?: continue
+            val plan = runCatching { gson.fromJson(planJson, TaskPlan::class.java) }.getOrNull() ?: continue
+            val steps = repository.getSteps(task.id).toMutableList()
+            val firstPending = steps.indexOfFirst {
+                it.status != AgentStepStatus.COMPLETED.name &&
+                    it.status != AgentStepStatus.SKIPPED.name
+            }
+            if (firstPending < 0) continue
+            val remaining = plan.steps.drop(firstPending)
+            if (remaining.isEmpty()) continue
+            if (remaining.any {
+                    val decision = policy.classify(it.skill, it.params)
+                    decision.effect != StepEffect.READ || decision.requiresApproval
+                }
+            ) {
+                println("[agent:${task.id}] resume skipped: remaining steps are not read-only")
+                continue
+            }
+            steps.forEachIndexed { index, step ->
+                if (step.status == AgentStepStatus.RUNNING.name ||
+                    step.status == AgentStepStatus.AWAITING_APPROVAL.name
+                ) {
+                    val reset = step.copy(status = AgentStepStatus.PENDING.name)
+                    steps[index] = reset
+                    repository.updateStep(reset)
+                }
+            }
+            executePlan(
+                task = task,
+                plan = plan,
+                request = AgentRunRequest(task.query, task.context, task.chatId),
+                steps = steps,
+                results = mutableMapOf(),
+                evidence = mutableListOf(),
+                startIndex = firstPending
+            )
+            resumed++
+        }
+        resumed
+    }
+
+    fun approve(requestId: String): Boolean = approvalBroker.approve(requestId)
+
+    fun reject(requestId: String): Boolean = approvalBroker.reject(requestId)
+
+    private fun availableSkills(): Set<String> {
+        val skills = skillRegistry.getAllSkills().map { it.name }
+        val tools = toolRegistry.getAllTools().map { it.name }
+        return (skills + tools + setOf("ai_chat", "agent_query")).toSet()
+    }
+
+    private fun buildAnswer(
+        outputs: List<Pair<TaskStepSpec, String>>,
+        paths: Set<String>
+    ): String {
+        if (outputs.isEmpty()) return ""
+        val chat = outputs.lastOrNull { it.first.skill == "ai_chat" }?.second
+        val body = when {
+            chat != null -> chat
+            outputs.size == 1 -> outputs.first().second
+            else -> outputs.joinToString("\n") { (spec, output) ->
+                "✅ ${spec.title}: ${output.take(800)}"
+            }
+        }
+        return buildString {
+            append(body.trim())
+            if (paths.isNotEmpty()) {
+                appendLine()
+                appendLine()
+                appendLine("📄 Файлы:")
+                paths.forEach { appendLine("• $it") }
+            }
+        }.trim()
+    }
+
+    private fun describe(step: TaskStepSpec): String {
+        val safeParams = step.params.mapValues { (key, value) ->
+            if (key.contains("password", true) || key.contains("token", true) ||
+                key.contains("secret", true) || key.contains("key", true)
+            ) {
+                "***"
+            } else {
+                value.toString().take(120)
+            }
+        }
+        return "${step.skill}: ${safeParams.entries.joinToString(", ") { "${it.key}=${it.value}" }}"
+    }
+
+    private fun publish(task: AgentTaskEntity, steps: List<AgentStepEntity>) {
+        _activeTask.value = AgentTaskSnapshot(
+            taskId = task.id,
+            goal = task.goal,
+            status = parseTaskStatus(task.status),
+            steps = steps.map { it.toSnapshot() },
+            answer = task.answer,
+            error = task.error
+        )
+    }
+
+    private fun TaskStepSpec.toEntity(taskId: String, status: AgentStepStatus): AgentStepEntity =
+        AgentStepEntity(
+            id = UUID.randomUUID().toString(),
+            taskId = taskId,
+            stepIndex = index,
+            title = title,
+            skill = skill,
+            paramsJson = gson.toJson(params),
+            effect = effect.name,
+            risk = risk.name,
+            status = status.name,
+            attempts = 0,
+            expectation = expectation,
+            verificationJson = gson.toJson(verification)
+        )
+
+    private fun AgentStepEntity.toSnapshot(): AgentStepSnapshot = AgentStepSnapshot(
+        id = id,
+        stepIndex = stepIndex,
+        title = title,
+        skill = skill,
+        status = parseStepStatus(status),
+        effect = parseEffect(effect),
+        risk = parseRisk(risk),
+        observation = observation,
+        evidence = evidenceJson?.let {
+            runCatching { gson.fromJson(it, AgentEvidence::class.java) }.getOrNull()
+        },
+        error = error
+    )
+
+    private fun parseTaskStatus(value: String): AgentTaskStatus =
+        runCatching { AgentTaskStatus.valueOf(value) }.getOrDefault(AgentTaskStatus.FAILED)
+
+    private fun parseStepStatus(value: String): AgentStepStatus =
+        runCatching { AgentStepStatus.valueOf(value) }.getOrDefault(AgentStepStatus.FAILED)
+
+    private fun parseEffect(value: String): StepEffect =
+        runCatching { StepEffect.valueOf(value) }.getOrDefault(StepEffect.READ)
+
+    private fun parseRisk(value: String): RiskLevel =
+        runCatching { RiskLevel.valueOf(value) }.getOrDefault(RiskLevel.MEDIUM)
+}
