@@ -9,14 +9,17 @@ import java.util.Locale
  */
 data class ProjectSpec(
     val goal: String,
+    /** Короткое название проекта на языке пользователя (например, «Тетрис»). */
+    val name: String? = null,
     /** Исходная формулировка пользователя: по ней называется каталог и проект. */
-    val userGoal: String = "",
+    val userGoal: String? = null,
     val stack: String = "",
     val files: List<ProjectFileSpec> = emptyList(),
     val acceptance: List<String> = emptyList(),
     val checks: List<String> = emptyList()
 ) {
-    fun displayName(): String = userGoal.ifBlank { goal }
+    fun displayName(): String =
+        (name ?: "").ifBlank { (userGoal ?: "").ifBlank { goal } }
 }
 
 data class ProjectFileSpec(

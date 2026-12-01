@@ -12,6 +12,7 @@ object ProjectPlanParser {
     private const val MAX_FILES = 20
 
     private data class RawProject(
+        val name: String? = null,
         val goal: String? = null,
         val stack: String? = null,
         val files: List<RawFile>? = null,
@@ -54,6 +55,7 @@ object ProjectPlanParser {
 
         return ProjectSpec(
             goal = raw.goal?.trim()?.takeIf { it.isNotBlank() } ?: fallbackGoal,
+            name = raw.name?.trim()?.take(80)?.takeIf { it.isNotBlank() },
             stack = raw.stack.orEmpty().take(200),
             files = ordered,
             acceptance = raw.acceptance.orEmpty()

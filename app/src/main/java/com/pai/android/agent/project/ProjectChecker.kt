@@ -21,6 +21,12 @@ object ProjectChecker {
         if (Regex("(?i)\\b(TODO|FIXME|your code here|implement this)\\b").containsMatchIn(content)) {
             issues += "В файле осталась заглушка/маркер незавершённой реализации"
         }
+        if (content.contains("Это временный ответ") ||
+            content.contains("реальный AI недоступен") ||
+            content.contains("Реализация AI API в процессе")
+        ) {
+            issues += "Файл содержит служебную заглушку ошибки AI-провайдера"
+        }
 
         when (path.substringAfterLast('.', "").lowercase()) {
             "json" -> {

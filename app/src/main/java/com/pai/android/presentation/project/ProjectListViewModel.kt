@@ -25,6 +25,7 @@ data class ProjectSummary(
     val status: String,
     val accepted: Boolean,
     val files: List<String>,
+    val issues: List<String> = emptyList(),
     val updatedAt: Long
 )
 
@@ -197,6 +198,7 @@ class ProjectListViewModel @Inject constructor(
                         status = state.status,
                         accepted = state.accepted,
                         files = state.spec.files.map { it.path },
+                        issues = state.acceptanceIssues.take(3),
                         updatedAt = state.updatedAt
                     )
                 }.getOrNull()

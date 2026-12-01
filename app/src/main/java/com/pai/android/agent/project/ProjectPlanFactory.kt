@@ -20,6 +20,8 @@ class ProjectPlanFactory @Inject constructor(
             appendLine("Проанализируй задачу и верни ТОЛЬКО JSON спецификации проекта.")
             appendLine()
             appendLine("Правила:")
+            appendLine("- name: короткое название проекта на языке пользователя, 1–4 слова, без технических деталей.")
+            appendLine("  Например, для «создай игру тетрис на html» name = «Тетрис».")
             appendLine("- Выбери стек/язык сам, исходя из задачи; не ограничивайся HTML.")
             appendLine("- files: 1–12 файлов, пути только относительные и безопасные (без .., без / в начале).")
             appendLine("- depends_on: пути файлов, чьё содержимое нужно при генерации этого файла.")
@@ -30,7 +32,7 @@ class ProjectPlanFactory @Inject constructor(
             appendLine()
             appendLine("Формат:")
             appendLine("""
-                {"goal":"...","stack":"html/css/js","files":[
+                {"name":"Тетрис","goal":"...","stack":"html/css/js","files":[
                   {"path":"index.html","role":"entry","description":"...","language":"html","depends_on":["style.css","app.js"]},
                   {"path":"style.css","role":"styles","description":"...","language":"css","depends_on":[]},
                   {"path":"app.js","role":"logic","description":"...","language":"javascript","depends_on":[]}

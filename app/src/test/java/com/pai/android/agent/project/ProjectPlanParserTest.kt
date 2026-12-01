@@ -12,7 +12,7 @@ class ProjectPlanParserTest {
     fun parsesAndOrdersProjectFiles() {
         val spec = ProjectPlanParser.parse(
             jsonText = """
-                {"goal":"Tetris","stack":"html/css/js","files":[
+                {"name":"Тетрис","goal":"Tetris game","stack":"html/css/js","files":[
                   {"path":"app.js","role":"logic","language":"javascript","depends_on":[]},
                   {"path":"index.html","role":"entry","depends_on":["style.css","app.js"]},
                   {"path":"style.css","role":"styles","depends_on":[]}
@@ -21,7 +21,9 @@ class ProjectPlanParserTest {
             fallbackGoal = "fallback"
         )
         assertNotNull(spec)
-        assertEquals("Tetris", spec!!.goal)
+        assertEquals("Tetris game", spec!!.goal)
+        assertEquals("Тетрис", spec.name)
+        assertEquals("Тетрис", spec.displayName())
         val paths = spec.files.map { it.path }
         assertTrue(paths.indexOf("app.js") < paths.indexOf("index.html"))
         assertTrue(paths.indexOf("style.css") < paths.indexOf("index.html"))

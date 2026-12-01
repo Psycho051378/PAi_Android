@@ -339,6 +339,13 @@ private fun ProjectCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (!project.accepted && project.issues.isNotEmpty()) {
+                Text(
+                    text = project.issues.joinToString("\n"),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,

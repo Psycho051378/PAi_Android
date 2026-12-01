@@ -21,6 +21,7 @@ import com.pai.android.data.network.model.NativeToolDefinition
 import com.pai.android.data.service.WebSearchService
 import com.pai.android.data.util.AttachmentProcessor
 import com.pai.android.di.AiChatServiceFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -341,19 +342,15 @@ class AiRepository @Inject constructor(
                 Result.failure(Exception("HTTP ${response.code()}: $errorBody"))
             }
             
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Fallback: возвращаем фиктивный ответ в случае ошибки
-            // (можно закомментировать в production)
-            val fallbackResponse = AiResponse.success(
-                text = "Это временный ответ (реальный AI недоступен: ${e.message?.take(50)}...). Реализация AI API в процессе.",
-                provider = AiProvider.OPENROUTER,
-                modelUsed = "fallback"
-            )
-            Result.success(fallbackResponse)
-            // Result.failure(e) // Раскомментировать для реального использования
+            // Ошибку провайдера нельзя выдавать за успешный ответ: иначе
+            // агент сохранит заглушку как файл проекта.
+            Result.failure(e)
         }
     }
-    
+
     /**
      * Отправляет сообщение в AI с учётом вложений.
      */
@@ -579,18 +576,14 @@ class AiRepository @Inject constructor(
                 Result.failure(Exception("HTTP ${response.code()}: $errorBody"))
             }
             
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Fallback: возвращаем фиктивный ответ в случае ошибки
-            val fallbackResponse = AiResponse.success(
-                text = "Это временный ответ с поддержкой вложений (реальный AI недоступен: ${e.message?.take(50)}...).",
-                provider = AiProvider.OPENROUTER,
-                modelUsed = "fallback"
-            )
-            Result.success(fallbackResponse)
-            // Result.failure(e) // Раскомментировать для реального использования
+            // См. sendMessage: не подменяем ошибку фиктивным текстом.
+            Result.failure(e)
         }
     }
-    
+
     /**
      * Получает текущий AI сервис на основе настроек.
      */

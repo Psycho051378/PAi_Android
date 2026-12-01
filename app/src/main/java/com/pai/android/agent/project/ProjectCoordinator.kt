@@ -3,6 +3,7 @@ package com.pai.android.agent.project
 import com.google.gson.Gson
 import com.pai.android.agent.FileManager
 import com.pai.android.agent.runtime.HybridModelGateway
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,7 +27,9 @@ class ProjectCoordinator @Inject constructor(
     companion object {
         private const val PROJECTS_DIR = "projects"
         private const val MAX_REPAIR_ATTEMPTS = 2
-        private const val MAX_FILE_TOKENS = 4096
+        private const val MAX_FILE_TOKENS = 8192
+        private const val RETRY_FILE_TOKENS = 4096
+        private const val MAX_FILE_ATTEMPTS = 3
         private const val MAX_DEPENDENCY_CHARS = 6000
         private const val MAX_ACCEPTANCE_REVIEW_CHARS = 8000
     }
@@ -170,7 +173,7 @@ class ProjectCoordinator @Inject constructor(
             sessionStore.setActive(projectDir, spec.displayName())
         }
 
-        val summary = buildSummary(projectDir, spec, written, checks, accepted, acceptanceIssues)
+        val summary = buildSummary(projectDir, spec, written, checks, accepted, acceptanceIssues, currentState)
         return ProjectBuildResult(
             projectPath = projectDir,
             spec = spec,
@@ -199,30 +202,72 @@ class ProjectCoordinator @Inject constructor(
         if (spec.files.isEmpty()) return null
 
         val selected = selectFilesToFix(spec, safePath, feedback, context)
+        // Порядок spec — топологический: зависимости создаются раньше файлов,
+        // которые на них ссылаются.
+        val selectedByPath = selected.toMap()
+        val orderedSelection = spec.files.mapNotNull { file ->
+            selectedByPath[file.path]?.let { file.path to it }
+        }
         val repairedFiles = mutableListOf<String>()
         var state = projectState
 
-        for (choice in selected) {
+        for (choice in orderedSelection) {
             val file = spec.files.firstOrNull { it.path == choice.first } ?: continue
             val absRelative = "$safePath/${file.path}"
-            val old = fileManager.readFile(absRelative) ?: continue
+            val old = fileManager.readFile(absRelative).orEmpty()
             var content = old
             var issues = ProjectChecker.check(file.path, content).issues
+            var attempts = 0
+            var changed = false
+
+            if (old.isBlank()) {
+                // Частично созданный проект: файл не был сгенерирован в прошлый
+                // раз. Досоздаём его с учётом замечания, а не пропускаем.
+                val generated = generateFile(
+                    spec,
+                    file,
+                    safePath,
+                    buildString {
+                        if (context.isNotBlank()) appendLine(context)
+                        appendLine("Замечание пользователя: $feedback")
+                        if (choice.second.isNotBlank()) appendLine("Инструкция: ${choice.second}")
+                    }
+                )
+                if (generated == null) {
+                    state = updateFileState(
+                        state,
+                        file.path,
+                        ProjectFileStatus.FAILED,
+                        1,
+                        listOf("Модель не вернула содержимое файла")
+                    )
+                    saveState(safePath, state)
+                    continue
+                }
+                content = generated.second
+                attempts = generated.first
+                changed = true
+                issues = ProjectChecker.check(file.path, content).issues
+            }
+
             val userIssues = buildList {
                 if (feedback.isNotBlank()) add("Замечание пользователя: ${feedback.take(1000)}")
                 if (choice.second.isNotBlank()) add("Инструкция: ${choice.second.take(1000)}")
                 addAll(issues)
             }
-            var attempts = 0
-            var changed = false
-            while (attempts < MAX_REPAIR_ATTEMPTS) {
-                attempts++
-                val repaired = repairFile(spec, file, content, userIssues, safePath, context) ?: break
-                if (repaired == content) break
-                content = repaired
-                changed = true
-                issues = ProjectChecker.check(file.path, content).issues
-                if (issues.isEmpty()) break
+            if (old.isNotBlank() || issues.isNotEmpty()) {
+                var repairAttempt = 0
+                while (repairAttempt < MAX_REPAIR_ATTEMPTS) {
+                    repairAttempt++
+                    attempts++
+                    val repaired = repairFile(spec, file, content, userIssues, safePath, context)
+                        ?: break
+                    if (repaired == content) break
+                    content = repaired
+                    changed = true
+                    issues = ProjectChecker.check(file.path, content).issues
+                    if (issues.isEmpty()) break
+                }
             }
             if (changed && fileManager.writeFile(absRelative, content)) {
                 repairedFiles += file.path
@@ -262,6 +307,13 @@ class ProjectCoordinator @Inject constructor(
             appendLine("Проект обновлён: $safePath")
             appendLine("Замечание: ${feedback.take(500)}")
             appendLine("Изменённые файлы: ${repairedFiles.joinToString(", ").ifBlank { "нет" }}")
+            val failedFiles = state.files.filter { it.status == ProjectFileStatus.FAILED.name }
+            if (failedFiles.isNotEmpty()) {
+                appendLine("Не удалось обновить файлы:")
+                failedFiles.forEach { record ->
+                    appendLine("- ${record.path}: ${record.issues.joinToString("; ").ifBlank { "нет результата от модели" }}")
+                }
+            }
             if (acceptanceIssues.isNotEmpty()) {
                 appendLine("Остались замечания:")
                 acceptanceIssues.take(8).forEach { appendLine("- $it") }
@@ -319,7 +371,14 @@ class ProjectCoordinator @Inject constructor(
                 }
             }
         }
-        if (selected.isNotEmpty()) return selected
+        if (selected.isNotEmpty()) {
+            val selectedPaths = selected.map { it.first }.toSet()
+            val missing = spec.files.filter { file ->
+                file.path !in selectedPaths &&
+                    fileManager.readFile("$projectDir/${file.path}").isNullOrBlank()
+            }.map { it.path to "Файл отсутствует — создай его заново с учётом проекта." }
+            return selected + missing
+        }
         // Если manager не выбрал файлы — безопасный fallback: все файлы.
         return spec.files.map { it.path to feedback }
     }
@@ -395,24 +454,31 @@ class ProjectCoordinator @Inject constructor(
         context: String
     ): Pair<Int, String>? {
         val dependencies = dependencyContext(file, projectDir)
-        var prompt = buildFilePrompt(spec, file, dependencies, context)
-        var attempts = 1
-        var result = gateway.runCloud(
-            prompt = prompt,
-            systemPrompt = "Return only the complete content of the requested file. No markdown fences.",
-            maxTokens = MAX_FILE_TOKENS
-        )
-        var text = stripFences(result.getOrNull().orEmpty())
-        if (text.isBlank()) {
-            result = gateway.runCloud(
-                prompt = "$prompt\n\nПредыдущий ответ был пустым. Верни полный файл.",
-                systemPrompt = "Return only the complete file content. No markdown.",
-                maxTokens = MAX_FILE_TOKENS
+        val prompt = buildFilePrompt(spec, file, dependencies, context)
+        for (attempt in 1..MAX_FILE_ATTEMPTS) {
+            val attemptPrompt = if (attempt == 1) {
+                prompt
+            } else {
+                "$prompt\n\nПредыдущая попытка не дала содержимого файла. " +
+                    "Верни полный рабочий файл целиком, без markdown и без пояснений."
+            }
+            val maxTokens = if (attempt == 2) RETRY_FILE_TOKENS else MAX_FILE_TOKENS
+            val result = gateway.runCloud(
+                prompt = attemptPrompt,
+                systemPrompt = "Return only the complete content of the requested file. No markdown fences.",
+                maxTokens = maxTokens
             )
-            text = stripFences(result.getOrNull().orEmpty())
-            attempts++
+            val text = stripFences(result.getOrNull().orEmpty())
+            if (text.isNotBlank()) return attempt to text
+            println(
+                "[project] file ${file.path}, attempt $attempt: " +
+                    (result.exceptionOrNull()?.message ?: "пустой ответ модели")
+            )
+            if (attempt < MAX_FILE_ATTEMPTS) {
+                delay(if (attempt == 1) 1_000L else 3_000L)
+            }
         }
-        return if (text.isNotBlank()) attempts to text else null
+        return null
     }
 
     private suspend fun repairFile(
@@ -573,11 +639,19 @@ class ProjectCoordinator @Inject constructor(
         written: List<String>,
         checks: List<ProjectCheckResult>,
         accepted: Boolean,
-        issues: List<String>
+        issues: List<String>,
+        state: ProjectState
     ): String = buildString {
         appendLine(if (accepted) "Проект создан: $projectDir" else "Проект создан частично: $projectDir")
         appendLine("Стек: ${spec.stack.ifBlank { "не указан" }}")
         appendLine("Файлы: ${written.joinToString(", ").ifBlank { "нет" }}")
+        val failedFiles = state.files.filter { it.status == ProjectFileStatus.FAILED.name }
+        if (failedFiles.isNotEmpty()) {
+            appendLine("Не удалось создать файлы:")
+            failedFiles.forEach { record ->
+                appendLine("- ${record.path}: ${record.issues.joinToString("; ").ifBlank { "нет результата от модели" }}")
+            }
+        }
         val failedChecks = checks.filter { !it.ok }
         if (failedChecks.isNotEmpty()) {
             appendLine("Проверки с замечаниями:")

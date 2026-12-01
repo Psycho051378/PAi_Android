@@ -35,4 +35,13 @@ class ProjectCheckerTest {
         val result = ProjectChecker.check("app.js", "function x() { /* TODO */ return 1; }")
         assertFalse(result.ok)
     }
+
+    @Test
+    fun fakeProviderFallbackIsRejected() {
+        val result = ProjectChecker.check(
+            "style.css",
+            "Это временный ответ (реальный AI недоступен: timeout...). Реализация AI API в процессе."
+        )
+        assertFalse(result.ok)
+    }
 }
