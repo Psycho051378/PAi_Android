@@ -449,6 +449,7 @@ class AgentTaskRunner @Inject constructor(
     private fun publish(task: AgentTaskEntity, steps: List<AgentStepEntity>) {
         _activeTask.value = AgentTaskSnapshot(
             taskId = task.id,
+            chatId = task.chatId,
             goal = task.goal,
             status = parseTaskStatus(task.status),
             steps = steps.map { it.toSnapshot() },

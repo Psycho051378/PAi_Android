@@ -157,7 +157,10 @@ class ChatDetailViewModel @Inject constructor(
         agentTaskObserverJob?.cancel()
         agentTaskObserverJob = viewModelScope.launch {
             agentTaskRunner.activeTask.collect { task ->
-                _state.update { it.copy(agentTask = task) }
+                // Раннер — синглтон; показываем в этом чате только его задачу.
+                if (task == null || task.chatId == chatId) {
+                    _state.update { it.copy(agentTask = task) }
+                }
             }
         }
         approvalObserverJob?.cancel()

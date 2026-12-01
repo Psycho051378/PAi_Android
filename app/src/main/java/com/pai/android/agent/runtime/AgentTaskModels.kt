@@ -149,6 +149,7 @@ data class AgentStepSnapshot(
 
 data class AgentTaskSnapshot(
     val taskId: String,
+    val chatId: String,
     val goal: String,
     val status: AgentTaskStatus,
     val steps: List<AgentStepSnapshot>,
