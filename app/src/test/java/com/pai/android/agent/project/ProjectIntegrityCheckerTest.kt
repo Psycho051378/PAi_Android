@@ -131,6 +131,39 @@ class ProjectIntegrityCheckerTest {
     }
 
     @Test
+    fun missingRelativePythonImportIsReported() {
+        val files = mapOf(
+            "main.py" to "from .game import Board\nBoard().run()"
+        )
+        val issues = ProjectIntegrityChecker.check(spec("main.py", "game.py"), files)
+        assertTrue(
+            "Ожидалась ошибка импорта: $issues",
+            issues.any { it.path == "main.py" && it.message.contains("game") }
+        )
+    }
+
+    @Test
+    fun missingJsModuleImportIsReported() {
+        val files = mapOf(
+            "src/main.js" to "import { start } from './game.js';\nstart();"
+        )
+        val issues = ProjectIntegrityChecker.check(spec("src/main.js", "src/game.js"), files)
+        assertTrue(
+            "Ожидалась ошибка импорта: $issues",
+            issues.any { it.path == "src/main.js" && it.message.contains("game.js") }
+        )
+    }
+
+    @Test
+    fun javaPublicClassMustMatchFileName() {
+        val files = mapOf(
+            "com/example/Main.java" to "package com.example;\npublic class Game { }"
+        )
+        val issues = ProjectIntegrityChecker.check(spec("com/example/Main.java"), files)
+        assertTrue(issues.any { it.message.contains("Game.java") })
+    }
+
+    @Test
     fun cssUrlMissingAndTraversalAreReported() {
         val files = mapOf(
             "styles/main.css" to """

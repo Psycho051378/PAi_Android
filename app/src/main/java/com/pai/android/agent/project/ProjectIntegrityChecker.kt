@@ -35,6 +35,15 @@ object ProjectIntegrityChecker {
         """(?:fetch|new\s+Audio|new\s+Image)\s*\(\s*["']([^"']+)["']|\.src\s*=\s*["']([^"']+)["']"""
     )
     private val cssUrlRegex = Regex("""url\(\s*["']?([^"')]+)["']?\s*\)""")
+    private val pyImportRegex = Regex(
+        """(?m)^\s*(?:from\s+([.\w]+)\s+import|import\s+([.\w]+))"""
+    )
+    private val jsImportRegex = Regex(
+        """(?:import\s+[^'"]*from\s*|require\s*\(\s*|import\s*\(\s*)["'](\.[^"']+)["']"""
+    )
+    private val javaPublicTypeRegex = Regex(
+        """(?m)^\s*public\s+(?:final\s+|abstract\s+)?(?:class|interface|enum)\s+(\w+)"""
+    )
 
     fun check(spec: ProjectSpec, contents: Map<String, String>): List<Issue> {
         val issues = mutableListOf<Issue>()
@@ -46,8 +55,10 @@ object ProjectIntegrityChecker {
         }
 
         val htmlFiles = contents.filterKeys { it.extension() in setOf("html", "htm") }
-        val jsFiles = contents.filterKeys { it.extension() in setOf("js", "mjs") }
+        val jsFiles = contents.filterKeys { it.extension() in setOf("js", "mjs", "ts", "tsx") }
         val cssFiles = contents.filterKeys { it.extension() == "css" }
+        val pyFiles = contents.filterKeys { it.extension() == "py" }
+        val javaFiles = contents.filterKeys { it.extension() == "java" }
         val knownPaths = contents.keys
 
         val idsByHtml = mutableMapOf<String, Set<String>>()
@@ -76,9 +87,16 @@ object ProjectIntegrityChecker {
 
         for ((path, content) in jsFiles) {
             checkJs(path, content, knownPaths, allIds, htmlFiles.isNotEmpty(), issues)
+            checkJsImports(path, content, knownPaths, issues)
         }
         for ((path, content) in cssFiles) {
             checkCss(path, content, knownPaths, issues)
+        }
+        for ((path, content) in pyFiles) {
+            checkPythonImports(path, content, knownPaths, issues)
+        }
+        for ((path, content) in javaFiles) {
+            checkJavaStructure(path, content, issues)
         }
 
         if (htmlFiles.isNotEmpty() && cssFiles.isNotEmpty()) {
@@ -261,6 +279,91 @@ object ProjectIntegrityChecker {
     ) {
         for (match in cssUrlRegex.findAll(content)) {
             checkLocalReference(path, match.groupValues[1], knownPaths, issues, "CSS")
+        }
+    }
+
+    private fun checkJsImports(
+        path: String,
+        content: String,
+        knownPaths: Set<String>,
+        issues: MutableList<Issue>
+    ) {
+        for (match in jsImportRegex.findAll(content)) {
+            val reference = match.groupValues[1]
+            val resolved = resolve(path, reference) ?: continue
+            val candidates = listOf(
+                resolved,
+                "$resolved.js",
+                "$resolved.ts",
+                "$resolved.jsx",
+                "$resolved.tsx",
+                "$resolved.json",
+                "$resolved/index.js",
+                "$resolved/index.ts"
+            )
+            if (candidates.none { it in knownPaths }) {
+                issues += Issue(path, "JS-импорт указывает на отсутствующий файл: $reference")
+            }
+        }
+    }
+
+    private fun checkPythonImports(
+        path: String,
+        content: String,
+        knownPaths: Set<String>,
+        issues: MutableList<Issue>
+    ) {
+        val localRoots = knownPaths.mapNotNull { candidate ->
+            candidate.substringAfterLast('/')
+                .substringBeforeLast('.')
+                .takeIf { it.isNotBlank() && candidate.endsWith(".py") }
+        }.toSet()
+        val baseDir = path.substringBeforeLast('/', "")
+        for (match in pyImportRegex.findAll(content)) {
+            val module = match.groupValues[1].ifBlank { match.groupValues[2] }
+            if (module.isBlank() || module == ".") continue
+            val relative = module.startsWith(".")
+            val clean = module.trimStart('.')
+            if (clean.isBlank()) continue
+            val root = clean.substringBefore('.')
+            if (!relative && root !in localRoots) continue // внешняя библиотека
+            val modulePath = clean.replace('.', '/')
+            val dir = if (relative) baseDir else ""
+            val candidates = listOf(
+                "$dir/$modulePath.py".trimStart('/'),
+                "$dir/$modulePath/__init__.py".trimStart('/'),
+                "$modulePath.py",
+                "$modulePath/__init__.py"
+            )
+            if (candidates.none { it in knownPaths }) {
+                issues += Issue(path, "Python-импорт указывает на отсутствующий модуль: $module")
+            }
+        }
+    }
+
+    private fun checkJavaStructure(
+        path: String,
+        content: String,
+        issues: MutableList<Issue>
+    ) {
+        val baseName = path.substringAfterLast('/').substringBeforeLast('.')
+        val publicType = javaPublicTypeRegex.find(content)?.groupValues?.get(1)
+        if (publicType != null && publicType != baseName) {
+            issues += Issue(
+                path,
+                "Public-класс '$publicType' должен лежать в файле $publicType.java"
+            )
+        }
+        val packageName = Regex("""(?m)^\s*package\s+([\w.]+)\s*;""")
+            .find(content)?.groupValues?.get(1)
+        if (packageName != null) {
+            val expectedSuffix = packageName.replace('.', '/') + "/$baseName.java"
+            if (!path.replace('\\', '/').endsWith(expectedSuffix)) {
+                issues += Issue(
+                    path,
+                    "package $packageName не соответствует пути файла (ожидается .../$expectedSuffix)"
+                )
+            }
         }
     }
 

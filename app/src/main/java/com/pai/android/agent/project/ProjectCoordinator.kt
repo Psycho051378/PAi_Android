@@ -383,6 +383,7 @@ class ProjectCoordinator @Inject constructor(
                 appendLine("Остались замечания:")
                 acceptanceIssues.take(8).forEach { appendLine("- $it") }
             }
+            appendLine("Проверка: статическая; выполнение кода не производилось.")
             append("Статус: ${if (accepted) "принят" else "требует доработки"}.")
         }
         return ProjectBuildResult(
@@ -786,6 +787,7 @@ class ProjectCoordinator @Inject constructor(
             appendLine("Приёмка:")
             issues.forEach { appendLine("- $it") }
         }
+        appendLine("Проверка: статическая (файлы, синтаксис, связи); выполнение кода не производилось.")
         append("Открыть проект можно из workspace по пути $projectDir.")
     }
 
