@@ -100,7 +100,7 @@ cd 'D:\Claude sandbox\Pai_Android1'
 | 3b | Повторить и «Разрешить» | Письмо отправлено, шаг `подтверждён` | разрешённое действие + evidence |
 | 4 | Запустить read-only задачу, убить приложение из recents, открыть снова | Settings → «Задачи агента»: задача и шаги на месте; в logcat `Agent runtime resumed 1 read-only task(s)` при наличии незавершённой read-only задачи | durable journal и resume |
 | 5 | Settings → «Задачи агента» → любая задача | Список шагов, эффект/риск, observation, evidence, ошибки | журнал как источник правды |
-| 6 | «Создай навык, который переводит температуру из C в F» | Диалог подтверждения (риск `CRITICAL`), затем сообщение с путём `.../files/skills/<id>/manifest.json`; файл `manifest.json` содержит `sha256`, `main.py` проходит smoke | skill forge pipeline |
+| 6 | «Создай навык, который переводит температуру из C в F» | Диалог подтверждения (риск `CRITICAL`), затем сообщение с путём `.../workspace/skills/<id>.json`; манифест содержит `sha256`, скрипт `<id>.py` проходит smoke | skill forge pipeline |
 | 7 | После сценария 6: «Переведи 25 C в F» | Планировщик видит новый `ext_*` навык; перед исполнением снова спрашивает подтверждение | динамические навыки + fail-closed |
 
 Где смотреть:
@@ -109,7 +109,8 @@ cd 'D:\Claude sandbox\Pai_Android1'
 - **Settings → Задачи агента** — история из Room (переживает рестарт).
 - **Logcat** — `adb logcat -s SYSOUT | findstr agent:` (на Windows) или
   `adb logcat -s SYSOUT | grep agent:`; записи вида `[agent:<id>] ...`.
-- **Файлы навыков** — `run-as com.pai.android ls files/skills/` (debug build).
+- **Файлы навыков** — `adb shell ls /storage/emulated/0/Android/data/com.pai.android/files/workspace/skills`
+  (или `run-as com.pai.android ls files/workspace/skills`, если внешний каталог недоступен).
 
 ### 2.4 Проверка failure-пути
 

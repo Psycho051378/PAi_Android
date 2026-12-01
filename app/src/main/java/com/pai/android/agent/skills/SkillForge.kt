@@ -79,12 +79,14 @@ class SkillForge @Inject constructor(
             return@withContext ForgeOutcome(false, "Smoke-прогон: ${PythonVerifier.describe(smoke)}")
         }
 
-        val dir = File(File(context.filesDir, "skills"), id)
-        if (!dir.exists() && !dir.mkdirs()) {
-            return@withContext ForgeOutcome(false, "Не удалось создать каталог навыка")
+        // Тот же каталог, который сканирует ExternalSkillRepository при старте:
+        // манифест <id>.json и скрипт <id>.py лежат рядом.
+        val root = skillsRoot()
+        if (!root.exists() && !root.mkdirs()) {
+            return@withContext ForgeOutcome(false, "Не удалось создать каталог навыков")
         }
-        val scriptFile = File(dir, "main.py")
-        val manifestFile = File(dir, "manifest.json")
+        val scriptFile = File(root, "$id.py")
+        val manifestFile = File(root, "$id.json")
         scriptFile.writeText(code, Charsets.UTF_8)
 
         val manifest = SkillManifest(
@@ -95,7 +97,7 @@ class SkillForge @Inject constructor(
             author = "PAi self-forged",
             instructions = goal.take(2000),
             type = "python",
-            mainScript = "main.py",
+            mainScript = "$id.py",
             triggers = triggers,
             timeout = 30,
             enabled = true,
@@ -103,7 +105,7 @@ class SkillForge @Inject constructor(
         )
         manifestFile.writeText(manifestToJson(manifest).toString(2), Charsets.UTF_8)
 
-        val adapter = ExternalSkillAdapter(manifest, pythonSkill, dir.absolutePath)
+        val adapter = ExternalSkillAdapter(manifest, pythonSkill, root.absolutePath)
         skillRegistry.register(adapter)
 
         ForgeOutcome(
@@ -169,12 +171,19 @@ class SkillForge @Inject constructor(
         val withPrefix = if (cleaned.firstOrNull()?.isLetter() == true) cleaned else "forged_$cleaned"
         var candidate = withPrefix.take(40)
         var suffix = 2
-        while (File(File(context.filesDir, "skills"), candidate).exists()) {
+        while (File(skillsRoot(), "$candidate.json").exists() ||
+            File(skillsRoot(), "$candidate.py").exists()
+        ) {
             candidate = withPrefix.take(35) + "_" + suffix
             suffix++
         }
         return candidate
     }
+
+    private fun skillsRoot(): File = File(
+        context.getExternalFilesDir(null) ?: context.filesDir,
+        "workspace/skills"
+    )
 
     private fun extractJson(text: String): String? {
         val start = text.indexOf('{')
