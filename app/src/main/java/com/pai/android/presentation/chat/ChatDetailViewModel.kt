@@ -170,7 +170,13 @@ class ChatDetailViewModel @Inject constructor(
         approvalObserverJob?.cancel()
         approvalObserverJob = viewModelScope.launch {
             agentTaskRunner.pendingApproval.collect { request ->
-                _state.update { it.copy(pendingApproval = request) }
+                // Не показываем подтверждение чужой задачи в этом чате.
+                val task = agentTaskRunner.activeTask.value
+                val belongsHere = request == null ||
+                    (task != null && task.taskId == request.taskId && task.chatId == chatId)
+                _state.update {
+                    it.copy(pendingApproval = if (belongsHere) request else null)
+                }
             }
         }
     }
@@ -1537,10 +1543,10 @@ class ChatDetailViewModel @Inject constructor(
                     }
                     if (currentJob === sendMessageJob) clearWorkStatus()
 
-                    // В очередь: батч-извлечение, без блокировки ответа
-                    viewModelScope.launch {
-                        factExtractionService.enqueue(chatId, userMessage, aiMessage)
-                    }
+                    // В очередь: батч-извлечение, без блокировки ответа.
+                    // Вызов не привязан к viewModelScope: задача должна
+                    // завершиться, даже если пользователь уже ушёл из чата.
+                    factExtractionService.enqueue(chatId, userMessage, aiMessage)
                 }
                 is com.pai.android.agent.AgentResponse.Error -> {
                     if (currentJob === sendMessageJob) clearWorkStatus()
@@ -1696,7 +1702,9 @@ private fun guessMimeType(fileName: String): String {
     }
 
     override fun onCleared() {
-        sendJobScope.cancel()
+        // sendJobScope намеренно НЕ отменяется: уход из чата/переключение
+        // чата не должен убивать уже запущенную агентную задачу. Отмена —
+        // только явной кнопкой «стоп» (cancelSending).
         super.onCleared()
     }
 }
