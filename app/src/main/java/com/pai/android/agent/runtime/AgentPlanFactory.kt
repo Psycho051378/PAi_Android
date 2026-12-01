@@ -27,7 +27,11 @@ class AgentPlanFactory @Inject constructor(
                 risk = decision.risk,
                 verification = verificationFor(step, decision),
                 expectation = defaultExpectation(step, decision),
-                timeoutMs = if (decision.effect == StepEffect.READ) 90_000L else 120_000L,
+                timeoutMs = when {
+                    step.skillName == "project_build" -> 600_000L
+                    decision.effect == StepEffect.READ -> 90_000L
+                    else -> 120_000L
+                },
                 maxAttempts = if (decision.effect == StepEffect.READ) 2 else 1,
                 idempotent = decision.effect == StepEffect.READ
             )

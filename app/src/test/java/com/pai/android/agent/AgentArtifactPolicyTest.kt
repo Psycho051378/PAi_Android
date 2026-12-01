@@ -8,17 +8,17 @@ import org.junit.Test
 class AgentArtifactPolicyTest {
 
     @Test
-    fun tetrisHtmlQueryBecomesGenerateAndWritePlan() {
+    fun tetrisHtmlQueryBecomesUniversalProjectPlan() {
         val plan = AgentArtifactPolicy.fallbackPlan(
             "сделай игру тетрис с экранным управлением на html с красивой градиентной графикой"
         )
         requireNotNull(plan)
-        assertEquals(2, plan.steps.size)
-        assertEquals("ai_chat", plan.steps[0].skillName)
-        assertEquals("generated_code", plan.steps[0].outputVariable)
-        assertEquals("file_system", plan.steps[1].skillName)
-        assertEquals("generated/tetris.html", plan.steps[1].params["path"])
-        assertEquals("{generated_code}", plan.steps[1].params["content"])
+        assertEquals(1, plan.steps.size)
+        assertEquals("project_build", plan.steps[0].skillName)
+        assertEquals(
+            "сделай игру тетрис с экранным управлением на html с красивой градиентной графикой",
+            plan.steps[0].params["goal"]
+        )
     }
 
     @Test
@@ -28,11 +28,11 @@ class AgentArtifactPolicyTest {
     }
 
     @Test
-    fun pageGenerationUsesGenericPath() {
+    fun pageGenerationUsesUniversalProjectPlan() {
         val plan = requireNotNull(
             AgentArtifactPolicy.fallbackPlan("создай html страницу с градиентом")
         )
-        assertEquals("generated/index.html", plan.steps[1].params["path"])
-        assertTrue(plan.steps[0].params.containsKey("max_tokens"))
+        assertEquals("project_build", plan.steps[0].skillName)
+        assertTrue(plan.steps[0].params.containsKey("goal"))
     }
 }

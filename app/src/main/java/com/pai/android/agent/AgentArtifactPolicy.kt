@@ -22,40 +22,18 @@ object AgentArtifactPolicy {
 
     fun fallbackPlan(query: String): AgentPlan? {
         if (!isCodeArtifactQuery(query)) return null
-        val lower = query.lowercase()
-        val path = if (lower.contains("тетрис") || lower.contains("tetris")) {
-            "generated/tetris.html"
-        } else {
-            "generated/index.html"
-        }
+        // Даже fallback не угадывает язык и файлы: project_build сам строит
+        // спецификацию, граф файлов и проходит проверки/repair.
         return AgentPlan(
             requiresPlanning = true,
             steps = listOf(
                 PlannerStep(
-                    skillName = "ai_chat",
-                    params = mapOf(
-                        "query" to """
-                            Создай полноценный рабочий артефакт по запросу пользователя.
-                            Верни ТОЛЬКО код без markdown-обёрток, пояснений и заглушек.
-                            Весь HTML, CSS и JavaScript должны быть в одном файле.
-                            Запрос: $query
-                        """.trimIndent(),
-                        "max_tokens" to 4096
-                    ),
-                    outputVariable = "generated_code",
-                    description = "Генерация полного кода"
-                ),
-                PlannerStep(
-                    skillName = "file_system",
-                    params = mapOf(
-                        "command" to "write_file",
-                        "path" to path,
-                        "content" to "{generated_code}"
-                    ),
-                    description = "Сохранение кода в $path"
+                    skillName = "project_build",
+                    params = mapOf("goal" to query),
+                    description = "Создание проекта"
                 )
             ),
-            reasoning = "Fallback: кодовый артефакт → генерация + запись файла"
+            reasoning = "Fallback: проект → project_build"
         )
     }
 }

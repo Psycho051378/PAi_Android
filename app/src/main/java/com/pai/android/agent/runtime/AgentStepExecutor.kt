@@ -6,6 +6,7 @@ import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ToolRegistry
 import com.pai.android.agent.ToolSkillAdapter
+import com.pai.android.agent.project.ProjectCoordinator
 import com.pai.android.data.model.Message
 import com.pai.android.data.repository.AiRepository
 import kotlinx.coroutines.CancellationException
@@ -22,7 +23,8 @@ class AgentStepExecutor @Inject constructor(
     private val toolRegistry: ToolRegistry,
     private val aiRepository: AiRepository,
     private val decisionEngine: DecisionEngine,
-    private val hybridGateway: HybridModelGateway
+    private val hybridGateway: HybridModelGateway,
+    private val projectCoordinator: ProjectCoordinator
 ) {
 
     suspend fun execute(
@@ -37,6 +39,7 @@ class AgentStepExecutor @Inject constructor(
                 StepExecutor.CLOUD -> executeHybridCloud(step, params, request, results)
                 StepExecutor.SYNTHESIS -> executeHybridSynthesis(step, params, request, results)
                 StepExecutor.AUTO, StepExecutor.TOOL -> when (step.skill) {
+                    "project_build" -> executeProjectBuild(params, request)
                     "ai_chat" -> executeChat(params, request)
                     "agent_query" -> executeLegacy(params, request)
                     else -> executeSkill(step.skill, params)
@@ -51,6 +54,38 @@ class AgentStepExecutor @Inject constructor(
                 success = false,
                 output = "",
                 error = e.message ?: e.javaClass.simpleName
+            )
+        }
+    }
+
+    private suspend fun executeProjectBuild(
+        params: Map<String, Any>,
+        request: AgentRunRequest
+    ): StepExecution {
+        val goal = params["goal"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: params["query"]?.toString()?.takeIf { it.isNotBlank() }
+            ?: request.query
+        val result = projectCoordinator.build(goal, request.context)
+            ?: return StepExecution(
+                success = false,
+                output = "",
+                error = "Планировщик проекта не вернул спецификацию"
+            )
+        return if (result.writtenFiles.isEmpty()) {
+            StepExecution(
+                success = false,
+                output = "",
+                error = result.error ?: "Проект не создан"
+            )
+        } else {
+            StepExecution(
+                success = true,
+                output = result.summary,
+                data = mapOf(
+                    "project_path" to result.projectPath,
+                    "files" to result.writtenFiles,
+                    "accepted" to result.accepted
+                )
             )
         }
     }

@@ -54,6 +54,7 @@ class HybridPlanFactory @Inject constructor(
             toolRegistry.getAllTools().forEach { tool ->
                 if (tool.name != "ai_chat") add("- ${tool.name}: ${tool.description.take(160)}")
             }
+            add("- project_build: создать многофайловый проект (игра/сайт/приложение/скрипт) со спецификацией, файлами, проверками и repair")
         }.joinToString("\n")
 
         val prompt = buildString {
@@ -69,6 +70,7 @@ class HybridPlanFactory @Inject constructor(
             appendLine("- synthesis обязателен, зависит от всех остальных шагов; именно он собирает финальный ответ.")
             appendLine("- depends_on — массив id шагов, чьи результаты нужны на входе.")
             appendLine("- local_only=true только для приватных данных, которые нельзя отправлять в облако.")
+            appendLine("- Для игры, сайта, приложения, скрипта или проекта из нескольких файлов используй tool project_build с goal, а не один cloud-шаг.")
             appendLine("- Не выдумывай навыки, результаты и зависимости.")
             appendLine()
             appendLine("Доступные навыки и инструменты:")
@@ -101,7 +103,7 @@ class HybridPlanFactory @Inject constructor(
         val knownSkills = (
             skillRegistry.getAllSkills().map { it.name } +
                 toolRegistry.getAllTools().map { it.name } +
-                "ai_chat"
+                setOf("ai_chat", "project_build")
             ).toSet()
         val parsed = HybridPlanParser.parse(
             jsonText = text,
@@ -144,7 +146,11 @@ class HybridPlanFactory @Inject constructor(
                 risk = decision.risk,
                 verification = VerificationSpec.nonEmpty(),
                 expectation = draft.goal,
-                timeoutMs = if (executor == StepExecutor.LOCAL) 90_000L else 120_000L,
+                timeoutMs = when {
+                    draft.skill == "project_build" -> 600_000L
+                    executor == StepExecutor.LOCAL -> 90_000L
+                    else -> 120_000L
+                },
                 maxAttempts = 1,
                 idempotent = executor != StepExecutor.TOOL || decision.effect == StepEffect.READ,
                 executor = executor,

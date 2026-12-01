@@ -63,6 +63,7 @@ class AgentPlanner @Inject constructor(
             "memory" to "save and search facts in permanent memory. Use save_fact to store user info (name, address, phone, preferences). Use search_facts to look up saved info",
             "home" to "control smart home devices (router, lights, etc.)",
             "ai_chat" to "direct AI answer without tools",
+            "project_build" to "create a multi-file software project (game, website, app, script) in the workspace: builds a project spec, generates every file, checks and repairs it. Params: goal (original project request). Use this instead of one giant ai_chat for project/code creation",
             "skill_forge" to "create a new reusable Python skill from a natural-language goal (requires user confirmation)",
             "notif_listener" to "check if Android notification listener is active, check listener status, or open Android notification access settings. Use for 'status of notifications', 'notification access', 'notification listener' queries",
             "get_context" to "get full device context snapshot: current time, location, battery level, notification buffer status, proactive settings, active tasks",
@@ -223,7 +224,7 @@ RULES:
 24. When saving facts to memory, ALWAYS include an ai_chat step AFTER the memory step to format a friendly, personalized response to the user. The ai_chat query should summarize what was saved and respond warmly.
 25. IMPORTANT: For saving preferences/likes (music, series, food, hobbies), the ai_chat step is REQUIRED — the user expects an acknowledgment, not just a raw fact message.
 26. For maps.geocode: pass the FULL address from memory facts WITHOUT abbreviation. Example: if memory has "home_address = г.Петергоф, ул. Парковая д. 16, к. 5, стр. 1", pass the ENTIRE string as the query parameter. Do NOT strip building/corp/structure numbers. Use the address verbatim.
-27. For HTML/CSS/JS/game/page/code generation: first use ai_chat to generate the COMPLETE code, set result_as="generated_code"; then use file_system command="write_file" with path="generated/<name>.html" and content="{generated_code}". Do not return only a chat answer when the user asked to create an artifact.
+27. For creating games, websites, apps, scripts, or any multi-file project: use project_build with params {"goal": "<original user request>"}. project_build itself chooses the stack, generates files, checks and repairs them. Do NOT generate a whole project in one ai_chat step and do NOT hardcode HTML for non-HTML requests.
 
 EXAMPLES:
 {

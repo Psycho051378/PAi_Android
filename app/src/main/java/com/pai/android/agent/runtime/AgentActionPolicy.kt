@@ -29,6 +29,10 @@ class AgentActionPolicy @Inject constructor() {
             "get_context", "device_sensors", "notif_listener", "open_file", "maps" ->
                 decision(StepEffect.READ, RiskLevel.LOW, false, "чтение/ответ")
 
+            // Проект пишет только внутри workspace; внешних действий нет.
+            "project_build" ->
+                decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "создание файлов проекта")
+
             // Legacy-движок сам выполняет навыки и свои проверки. Не блокируем
             // обычный чат подтверждением на каждый запрос.
             "agent_query" ->
