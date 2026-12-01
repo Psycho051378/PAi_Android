@@ -256,6 +256,27 @@ class AgentStepExecutor @Inject constructor(
         fun clean(value: String): String =
             if (isCodeTask) stripCodeFences(value.trim()) else value.trim()
 
+        // Кодовые артефакты сначала пробуем явным облачным маршрутом:
+        // локальная модель часто обрезает или вовсе не отдаёт большой HTML.
+        if (isCodeTask && hybridGateway.cloudAvailable()) {
+            val cloudFirst = hybridGateway.runCloud(
+                prompt = buildString {
+                    appendLine(query)
+                    if (request.context.isNotBlank()) {
+                        appendLine()
+                        appendLine(request.context.take(3000))
+                    }
+                },
+                systemPrompt = baseSystem,
+                maxTokens = 4096
+            )
+            val cloudText = clean(cloudFirst.getOrNull().orEmpty())
+            if (cloudText.isNotBlank()) {
+                AgentMetrics.cloudStep()
+                return StepExecution(success = true, output = cloudText)
+            }
+        }
+
         var result = request(baseSystem)
         var text = clean(result.getOrNull()?.text.orEmpty())
         if (text.isBlank()) {
