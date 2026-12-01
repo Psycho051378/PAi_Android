@@ -24,6 +24,12 @@ class ProjectCoordinator @Inject constructor(
 
     private val gson = Gson()
 
+    private data class FileGeneration(
+        val attempts: Int,
+        val content: String?,
+        val error: String?
+    )
+
     companion object {
         private const val PROJECTS_DIR = "projects"
         private const val MAX_REPAIR_ATTEMPTS = 2
@@ -69,20 +75,24 @@ class ProjectCoordinator @Inject constructor(
                 delay(1_000L)
             }
             val generated = generateFile(spec, file, projectDir, context)
-            if (generated == null) {
+            val generatedContent = generated.content
+            if (generatedContent == null) {
                 currentState = updateFileState(
                     currentState,
                     file.path,
                     ProjectFileStatus.FAILED,
-                    MAX_REPAIR_ATTEMPTS + 1,
-                    listOf("Модель не вернула содержимое файла")
+                    generated.attempts,
+                    listOf(
+                        "Модель не вернула содержимое файла" +
+                            (generated.error?.takeIf { it.isNotBlank() }?.let { ": ${it.take(300)}" } ?: "")
+                    )
                 )
                 saveState(projectDir, currentState)
                 continue
             }
 
-            var content = generated.second
-            var attempts = generated.first
+            var content: String = generatedContent
+            var attempts = generated.attempts
             var issues = ProjectChecker.check(file.path, content).issues
             var checkAttempt = 0
             while (issues.isNotEmpty() && checkAttempt < MAX_REPAIR_ATTEMPTS) {
@@ -155,8 +165,9 @@ class ProjectCoordinator @Inject constructor(
                     file,
                     projectDir,
                     "$context\nСоздай отсутствующий файл, проект уже частично готов."
-                ) ?: continue
-                if (fileManager.writeFile("$projectDir/${file.path}", generated.second) &&
+                )
+                val generatedContent = generated.content ?: continue
+                if (fileManager.writeFile("$projectDir/${file.path}", generatedContent) &&
                     file.path !in written
                 ) {
                     written += file.path
@@ -185,7 +196,7 @@ class ProjectCoordinator @Inject constructor(
                         file,
                         projectDir,
                         "$context\nЗамечание приёмки: $issue"
-                    )?.second
+                    ).content
                 } else {
                     repairFile(spec, file, old, listOf(issue), projectDir, context)
                 } ?: continue
@@ -272,19 +283,23 @@ class ProjectCoordinator @Inject constructor(
                         if (choice.second.isNotBlank()) appendLine("Инструкция: ${choice.second}")
                     }
                 )
-                if (generated == null) {
+                val generatedContent = generated.content
+                if (generatedContent == null) {
                     state = updateFileState(
                         state,
                         file.path,
                         ProjectFileStatus.FAILED,
-                        1,
-                        listOf("Модель не вернула содержимое файла")
+                        generated.attempts,
+                        listOf(
+                            "Модель не вернула содержимое файла" +
+                                (generated.error?.takeIf { it.isNotBlank() }?.let { ": ${it.take(300)}" } ?: "")
+                        )
                     )
                     saveState(safePath, state)
                     continue
                 }
-                content = generated.second
-                attempts = generated.first
+                content = generatedContent
+                attempts = generated.attempts
                 changed = true
                 issues = ProjectChecker.check(file.path, content).issues
             }
@@ -491,11 +506,12 @@ class ProjectCoordinator @Inject constructor(
         file: ProjectFileSpec,
         projectDir: String,
         context: String
-    ): Pair<Int, String>? {
+    ): FileGeneration {
         val dependencies = dependencyContext(file, projectDir)
         val prompt = buildFilePrompt(spec, file, dependencies, context)
         val compactPrompt = buildCompactFilePrompt(spec, file, dependencies, context)
         val tokenBudgets = fileTokenBudgets(file)
+        var lastError: String? = null
         for (attempt in 1..MAX_FILE_ATTEMPTS) {
             val attemptPrompt = when (attempt) {
                 1 -> prompt
@@ -511,16 +527,16 @@ class ProjectCoordinator @Inject constructor(
                 thinkingEnabledOverride = false
             )
             val text = stripFences(result.getOrNull().orEmpty())
-            if (text.isNotBlank()) return attempt to text
+            if (text.isNotBlank()) return FileGeneration(attempt, text, null)
+            lastError = result.exceptionOrNull()?.message ?: "пустой ответ модели"
             println(
-                "[project] file ${file.path}, attempt $attempt (maxTokens=$maxTokens): " +
-                    (result.exceptionOrNull()?.message ?: "пустой ответ модели")
+                "[project] file ${file.path}, attempt $attempt (maxTokens=$maxTokens): $lastError"
             )
             if (attempt < MAX_FILE_ATTEMPTS) {
                 delay(if (attempt == 1) 2_000L else 5_000L)
             }
         }
-        return null
+        return FileGeneration(MAX_FILE_ATTEMPTS, null, lastError)
     }
 
     /**
