@@ -622,6 +622,17 @@ class ProjectCoordinator @Inject constructor(
                 appendLine(deps.take(MAX_DEPENDENCY_CHARS))
             }
             appendLine()
+            appendLine("Фрагменты остальных файлов (согласуй классы, id и вызовы):")
+            var snippetChars = 0
+            for (other in spec.files.filter { it.path != file.path }) {
+                if (snippetChars >= 7_000) break
+                val otherContent = fileManager.readFile("$projectDir/${other.path}") ?: continue
+                val part = otherContent.take(2_000)
+                appendLine("--- ${other.path} ---")
+                appendLine(part)
+                snippetChars += part.length
+            }
+            appendLine()
             appendLine("Проблемы, которые нужно исправить:")
             issues.take(8).forEach { appendLine("- $it") }
             appendLine()

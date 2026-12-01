@@ -93,6 +93,7 @@ object ProjectIntegrityChecker {
             for ((path, _) in htmlFiles) {
                 checkHtmlCssConsistency(
                     path,
+                    cssFiles.keys.firstOrNull(),
                     htmlElements,
                     cssClasses,
                     cssIds,
@@ -141,6 +142,7 @@ object ProjectIntegrityChecker {
 
     private fun checkHtmlCssConsistency(
         htmlPath: String,
+        cssPath: String?,
         elements: List<HtmlElement>,
         cssClasses: Set<String>,
         cssIds: Set<String>,
@@ -179,6 +181,13 @@ object ProjectIntegrityChecker {
             }
         }
         issues += Issue(htmlPath, message)
+        if (cssPath != null) {
+            issues += Issue(
+                cssPath,
+                "CSS не соответствует HTML. " +
+                    message.removePrefix("Разметка и CSS не согласованы. ")
+            )
+        }
     }
 
     private fun isDynamicClass(name: String): Boolean {
