@@ -19,8 +19,10 @@ import java.util.UUID
         Index(value = ["confidence"]),
         Index(value = ["scope"]),
         Index(value = ["tags"]),
-        Index(value = ["category", "key"], unique = true),
-        Index(value = ["scope", "category", "key"], unique = true)
+        Index(value = ["status"]),
+        // Не unique: нужна история кандидатов/конфликтов, одна активная версия на ключ.
+        Index(value = ["category", "key"]),
+        Index(value = ["scope", "category", "key"])
     ]
 )
 data class PermanentMemory(
@@ -80,7 +82,19 @@ data class PermanentMemory(
      * ID сообщения, из которого извлечён факт (если применимо).
      */
     val sourceMessageId: String? = null,
-    
+
+    /** confirmed / candidate / rejected / superseded. */
+    val status: String = STATUS_CONFIRMED,
+
+    /** ID факта, который эта запись заменяет или оспаривает. */
+    val supersedesId: String? = null,
+
+    /** Срок действия факта; null = бессрочно. */
+    val validUntil: Long? = null,
+
+    /** Версия экстрактора: llm-v2 / regex-v1 / agent / system. */
+    val extractorVersion: String? = null,
+
     /**
      * Время создания записи (timestamp).
      */
@@ -93,6 +107,11 @@ data class PermanentMemory(
 ) {
     
     companion object {
+        const val STATUS_CONFIRMED = "confirmed"
+        const val STATUS_CANDIDATE = "candidate"
+        const val STATUS_REJECTED = "rejected"
+        const val STATUS_SUPERSEDED = "superseded"
+
         /**
          * Создаёт факт с высокой уверенностью (подтверждённый пользователем).
          * Старая сигнатура для обратной совместимости.
@@ -153,7 +172,11 @@ data class PermanentMemory(
             tags: String? = null,
             metadata: Map<String, Any>? = null,
             sourceChatId: String? = null,
-            sourceMessageId: String? = null
+            sourceMessageId: String? = null,
+            status: String = STATUS_CONFIRMED,
+            extractorVersion: String? = null,
+            supersedesId: String? = null,
+            validUntil: Long? = null
         ): PermanentMemory {
             require(Scopes.isValid(scope)) { "Invalid scope: $scope. Must be one of: ${Scopes.ALL}" }
             return PermanentMemory(
@@ -165,7 +188,11 @@ data class PermanentMemory(
                 tags = tags,
                 metadata = metadata?.let { Gson().toJson(it) },
                 sourceChatId = sourceChatId,
-                sourceMessageId = sourceMessageId
+                sourceMessageId = sourceMessageId,
+                status = status,
+                supersedesId = supersedesId,
+                validUntil = validUntil,
+                extractorVersion = extractorVersion
             )
         }
         
@@ -181,7 +208,11 @@ data class PermanentMemory(
             tags: String? = null,
             metadata: Map<String, Any>? = null,
             sourceChatId: String? = null,
-            sourceMessageId: String? = null
+            sourceMessageId: String? = null,
+            status: String = STATUS_CONFIRMED,
+            extractorVersion: String? = null,
+            supersedesId: String? = null,
+            validUntil: Long? = null
         ): PermanentMemory {
             require(confidence in 0.0f..1.0f) { "Confidence must be between 0.0 and 1.0" }
             require(Scopes.isValid(scope)) { "Invalid scope: $scope. Must be one of: ${Scopes.ALL}" }
@@ -194,7 +225,11 @@ data class PermanentMemory(
                 tags = tags,
                 metadata = metadata?.let { Gson().toJson(it) },
                 sourceChatId = sourceChatId,
-                sourceMessageId = sourceMessageId
+                sourceMessageId = sourceMessageId,
+                status = status,
+                supersedesId = supersedesId,
+                validUntil = validUntil,
+                extractorVersion = extractorVersion
             )
         }
         
@@ -285,10 +320,15 @@ data class PermanentMemory(
     fun updateValue(newValue: String, newConfidence: Float? = null): PermanentMemory {
         return this.copy(
             value = newValue,
-            confidence = newConfidence ?: confidence,
+            // Уверенность монотонна: подтверждённый факт нельзя «размыть» слабым.
+            confidence = newConfidence?.let { maxOf(confidence, it) } ?: confidence,
             updatedAt = System.currentTimeMillis()
         )
     }
+
+    /** Активен ли факт для выдачи в промпт. */
+    fun isActive(now: Long = System.currentTimeMillis()): Boolean =
+        status == STATUS_CONFIRMED && (validUntil == null || validUntil > now)
     
     /**
      * Увеличивает уверенность в факте.

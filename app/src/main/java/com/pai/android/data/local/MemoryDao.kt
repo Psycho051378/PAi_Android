@@ -118,6 +118,46 @@ interface MemoryDao {
     
     @Query("SELECT * FROM permanent_memory WHERE category = :category AND key = :key")
     suspend fun getByCategoryAndKey(category: String, key: String): PermanentMemory?
+
+    @Query("""
+        SELECT * FROM permanent_memory
+        WHERE scope = :scope AND category = :category AND key = :key
+          AND status IN ('confirmed', 'candidate')
+        ORDER BY updatedAt DESC
+    """)
+    suspend fun getCurrentByScopeCategoryKey(
+        scope: String,
+        category: String,
+        key: String
+    ): List<PermanentMemory>
+
+    @Query("SELECT * FROM permanent_memory WHERE status = :status ORDER BY updatedAt DESC")
+    suspend fun getByStatus(status: String): List<PermanentMemory>
+
+    @Query("SELECT * FROM permanent_memory WHERE status = :status ORDER BY updatedAt DESC")
+    fun observeByStatus(status: String): Flow<List<PermanentMemory>>
+
+    @Query("""
+        UPDATE permanent_memory
+        SET status = :status, value = :value, confidence = :confidence,
+            supersedesId = :supersedesId, updatedAt = :updatedAt
+        WHERE id = :id
+    """)
+    suspend fun updateFactVersion(
+        id: String,
+        status: String,
+        value: String,
+        confidence: Float,
+        supersedesId: String?,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query("UPDATE permanent_memory SET status = :status, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setFactStatus(
+        id: String,
+        status: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
     
     @Query("SELECT * FROM permanent_memory WHERE category = :category AND key = :key")
     fun observeByCategoryAndKey(category: String, key: String): Flow<PermanentMemory?>
@@ -172,12 +212,14 @@ interface MemoryDao {
      * Возвращает наиболее релевантные факты (высокая уверенность + свежие).
      */
     @Query("""
-        SELECT * FROM permanent_memory 
-        WHERE confidence >= 0.7 AND scope != 'project' 
-        ORDER BY confidence DESC, updatedAt DESC 
+        SELECT * FROM permanent_memory
+        WHERE confidence >= 0.7 AND scope != 'project'
+          AND status = 'confirmed'
+          AND (validUntil IS NULL OR validUntil > :now)
+        ORDER BY confidence DESC, updatedAt DESC
         LIMIT :limit
     """)
-    suspend fun getFactsForPrompt(limit: Int = 25): List<PermanentMemory>
+    suspend fun getFactsForPrompt(limit: Int, now: Long): List<PermanentMemory>
     
     /**
      * Увеличивает уверенность факта.
@@ -278,9 +320,11 @@ interface MemoryDao {
      * Приоритет: факты AI (scope='ai'), затем пользовательские (scope='user'), затем глобальные (scope='global').
      */
     @Query("""
-        SELECT * FROM permanent_memory 
+        SELECT * FROM permanent_memory
         WHERE confidence >= 0.7 AND scope != 'project'
-        ORDER BY 
+          AND status = 'confirmed'
+          AND (validUntil IS NULL OR validUntil > :now)
+        ORDER BY
             CASE scope
                 WHEN 'ai' THEN 1
                 WHEN 'user' THEN 2
@@ -291,7 +335,7 @@ interface MemoryDao {
             updatedAt DESC
         LIMIT :limit
     """)
-    suspend fun getFactsForPromptWithScope(limit: Int = 30): List<PermanentMemory>
+    suspend fun getFactsForPromptWithScope(limit: Int, now: Long): List<PermanentMemory>
     
     /**
      * Получает уникальные теги из всех фактов.
@@ -379,8 +423,15 @@ suspend fun updateQueryAnalysisLastUsed(query: String, timestamp: Long = System.
  * Получает факты с высокой уверенностью по scope.
  * Используется для общих запросов типа "что знаешь обо мне".
  */
-@Query("SELECT * FROM permanent_memory WHERE scope = :scope AND confidence >= 0.8 ORDER BY confidence DESC, updatedAt DESC LIMIT :limit")
-suspend fun getHighConfidenceFactsByScope(scope: String, limit: Int = 10): List<PermanentMemory>
+@Query("""
+    SELECT * FROM permanent_memory
+    WHERE scope = :scope AND confidence >= 0.8
+      AND status = 'confirmed'
+      AND (validUntil IS NULL OR validUntil > :now)
+    ORDER BY confidence DESC, updatedAt DESC
+    LIMIT :limit
+""")
+suspend fun getHighConfidenceFactsByScope(scope: String, limit: Int, now: Long): List<PermanentMemory>
     
     // ==================== РАСШИРЕННЫЕ МЕТОДЫ ДЛЯ УПРАВЛЕНИЯ ПАМЯТЬЮ ====================
     

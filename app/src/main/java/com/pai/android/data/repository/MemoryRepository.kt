@@ -3,6 +3,7 @@ package com.pai.android.data.repository
 import android.content.Context
 import com.google.gson.Gson
 import com.pai.android.data.local.MemoryDao
+import com.pai.android.data.local.MemorySupportDao
 import com.pai.android.data.model.DailyMemory
 import com.pai.android.data.model.PermanentMemory
 import com.pai.android.data.model.PermanentMemory.Companion.Scopes
@@ -21,6 +22,7 @@ import java.util.Date
  */
 class MemoryRepository(
     private val memoryDao: MemoryDao,
+    private val memorySupportDao: MemorySupportDao,
     private val queryAnalyzer: QueryAnalyzer,
     private val dailyMemorySearchService: DailyMemorySearchService
 ) {
@@ -245,7 +247,7 @@ class MemoryRepository(
             }
         }
         // Иначе возвращаем факты с высокой уверенностью
-        return memoryDao.getFactsForPrompt(limit)
+        return memoryDao.getFactsForPrompt(limit, System.currentTimeMillis())
     }
     
     /**
@@ -459,7 +461,7 @@ class MemoryRepository(
             }
         }
         // Иначе возвращаем факты с учётом scope приоритета
-        return memoryDao.getFactsForPromptWithScope(limit)
+        return memoryDao.getFactsForPromptWithScope(limit, System.currentTimeMillis())
     }
     
     /**
@@ -861,7 +863,7 @@ class MemoryRepository(
         when {
             keywords.contains("user_info") -> {
                 println("🎯 Запрос на общую информацию о пользователе")
-                val userFacts = memoryDao.getHighConfidenceFactsByScope("user", limit)
+                val userFacts = memoryDao.getHighConfidenceFactsByScope("user", limit, System.currentTimeMillis())
                 if (userFacts.isNotEmpty()) {
                     println("✅ Возвращаю ${userFacts.size} фактов о пользователе")
                     return userFacts
@@ -869,7 +871,7 @@ class MemoryRepository(
             }
             keywords.contains("ai_capabilities") -> {
                 println("🎯 Запрос на информацию об AI")
-                val aiFacts = memoryDao.getHighConfidenceFactsByScope("ai", limit)
+                val aiFacts = memoryDao.getHighConfidenceFactsByScope("ai", limit, System.currentTimeMillis())
                 if (aiFacts.isNotEmpty()) {
                     println("✅ Возвращаю ${aiFacts.size} фактов об AI")
                     return aiFacts
@@ -1110,7 +1112,11 @@ class MemoryRepository(
         // 7. Если нашли мало фактов, добавляем факты по scope
         val scopeMatches = mutableListOf<PermanentMemory>()
         if (foundFacts.size < limit / 2) {
-            val scopeFacts = memoryDao.getHighConfidenceFactsByScope(analysis.suggestedScope, limit = limit - foundFacts.size)
+            val scopeFacts = memoryDao.getHighConfidenceFactsByScope(
+                analysis.suggestedScope,
+                limit = limit - foundFacts.size,
+                now = System.currentTimeMillis()
+            )
             for (fact in scopeFacts) {
                 if (foundFacts.size >= limit) break
                 if (fact.id !in foundIds) {

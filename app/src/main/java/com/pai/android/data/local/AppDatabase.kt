@@ -10,6 +10,9 @@ import com.pai.android.data.model.AgentTaskEntity
 import com.pai.android.data.model.Attachment
 import com.pai.android.data.model.Chat
 import com.pai.android.data.model.DailyMemory
+import com.pai.android.data.model.DailyMemoryTermEntity
+import com.pai.android.data.model.FactExtractionJobEntity
+import com.pai.android.data.model.MemoryTermEntity
 import com.pai.android.data.model.Message
 import com.pai.android.data.model.PermanentMemory
 import com.pai.android.data.model.ProviderSettings
@@ -42,9 +45,12 @@ import com.pai.android.data.model.SmartHomeNetwork
         SmartHomeDevice::class,
         ManufacturerAuth::class,
         AgentTaskEntity::class,
-        AgentStepEntity::class
+        AgentStepEntity::class,
+        MemoryTermEntity::class,
+        DailyMemoryTermEntity::class,
+        FactExtractionJobEntity::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -73,6 +79,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun manufacturerAuthDao(): ManufacturerAuthDao
 
     abstract fun agentTaskDao(): AgentTaskDao
+
+    abstract fun memorySupportDao(): MemorySupportDao
 
     companion object {
         const val DATABASE_NAME = "pai_database"
@@ -499,6 +507,68 @@ internal val MIGRATION_21_22 = object : Migration(21, 22) {
 // Миграция 22 → 23 — удалена, т.к. вызывала расхождение identity hash в Room.
 // База пересоздаётся через fallbackToDestructiveMigration при переходе 22→24.
 // Новая база создаётся Room'ом напрямую из @Entity аннотаций.
+
+// Миграция 26 → 27: статусы/история фактов, токен-индексы и очередь извлечения
+internal val MIGRATION_26_27 = object : Migration(26, 27) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        println("🔄 MIGRATION_26_27: Расширяем память (status/history/index/queue)")
+
+        database.execSQL("ALTER TABLE permanent_memory ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmed'")
+        database.execSQL("ALTER TABLE permanent_memory ADD COLUMN supersedesId TEXT")
+        database.execSQL("ALTER TABLE permanent_memory ADD COLUMN validUntil INTEGER")
+        database.execSQL("ALTER TABLE permanent_memory ADD COLUMN extractorVersion TEXT")
+
+        database.execSQL("DROP INDEX IF EXISTS index_permanent_memory_category_key")
+        database.execSQL("DROP INDEX IF EXISTS index_permanent_memory_scope_category_key")
+        database.execSQL("CREATE INDEX IF NOT EXISTS index_permanent_memory_category_key ON permanent_memory(category, key)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS index_permanent_memory_scope_category_key ON permanent_memory(scope, category, key)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS index_permanent_memory_status ON permanent_memory(status)")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `memory_terms` (
+                `factId` TEXT NOT NULL,
+                `term` TEXT NOT NULL,
+                PRIMARY KEY(`factId`, `term`),
+                FOREIGN KEY(`factId`) REFERENCES `permanent_memory`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_terms_term` ON `memory_terms` (`term`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_memory_terms_factId` ON `memory_terms` (`factId`)")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `daily_memory_terms` (
+                `dailyId` TEXT NOT NULL,
+                `term` TEXT NOT NULL,
+                PRIMARY KEY(`dailyId`, `term`),
+                FOREIGN KEY(`dailyId`) REFERENCES `daily_memory`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_memory_terms_term` ON `daily_memory_terms` (`term`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_daily_memory_terms_dailyId` ON `daily_memory_terms` (`dailyId`)")
+
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `fact_extraction_jobs` (
+                `id` TEXT NOT NULL,
+                `chatId` TEXT NOT NULL,
+                `userMessageId` TEXT NOT NULL,
+                `assistantMessageId` TEXT NOT NULL,
+                `userText` TEXT NOT NULL,
+                `assistantText` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `attempts` INTEGER NOT NULL,
+                `error` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_fact_extraction_jobs_status` ON `fact_extraction_jobs` (`status`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_fact_extraction_jobs_chatId` ON `fact_extraction_jobs` (`chatId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_fact_extraction_jobs_createdAt` ON `fact_extraction_jobs` (`createdAt`)")
+
+        println("✅ MIGRATION_26_27: Память обновлена")
+    }
+}
 
 // Миграция 25 → 26: журнал агентных задач и шагов
 internal val MIGRATION_25_26 = object : Migration(25, 26) {
