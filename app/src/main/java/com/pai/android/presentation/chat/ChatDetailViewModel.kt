@@ -30,13 +30,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.json.JSONArray
 import com.google.gson.Gson
@@ -125,9 +125,11 @@ class ChatDetailViewModel @Inject constructor(
             // Синхронизируем UI-метаданные (Smart Router, модель) с DecisionEngine
             refreshUiMeta()
             // Проверяем отложенные уведомления от планировщика (фоновые задачи)
-            deliverPendingNotification()
-            // Наблюдаем за новыми отложенными уведомлениями в реальном времени
-            observePendingNotifications()
+            // и только после этого подписываемся на новые — без блокировки в init.
+            viewModelScope.launch {
+                deliverPendingNotification()
+                observePendingNotifications()
+            }
             // Следим за голосовой обработкой (для кнопки стоп)
             observeVoiceProcessing()
         }
@@ -174,9 +176,9 @@ class ChatDetailViewModel @Inject constructor(
         }
     }
 
-    private fun deliverPendingNotification() {
+    private suspend fun deliverPendingNotification() {
         // Only deliver in existing chats (skip new chats)
-        val existingCount = try { kotlinx.coroutines.runBlocking { chatRepository.getMessages(chatId).size } } catch (e: Exception) { 0 }
+        val existingCount = try { chatRepository.getMessageCount(chatId) } catch (e: Exception) { 0 }
         if (existingCount < 2) {
             com.pai.android.agent.DecisionEngine.pendingNotificationResult = null
             return
@@ -189,35 +191,35 @@ class ChatDetailViewModel @Inject constructor(
             return
         }
         // Direct PC read via memoryRepository (for when chat opens without prior processQuery)
-        viewModelScope.launch {
-            try {
-                val fact = memoryRepository.getFactByCategoryAndKey("agent_state", "agent_state") ?: return@launch
-                val parts = fact.value.split("|", limit = 12).toMutableList()
-                if (parts.size >= 9 && parts[8].isNotBlank()) {
-                    val notif = parts[8]
-                    parts[8] = ""
-                    memoryRepository.savePermanentFactFull(
-                        category = "agent_state", key = "agent_state",
-                        value = parts.joinToString("|"),
-                        confidence = 0.5f, scope = "user", tags = null
-                    )
-                    sendNotificationToChat(notif)
-                }
-            } catch (e: Exception) {
-                println("❌ PC read error: ${e.message}")
+        try {
+            val fact = memoryRepository.getFactByCategoryAndKey("agent_state", "agent_state") ?: return
+            val parts = fact.value.split("|", limit = 12).toMutableList()
+            if (parts.size >= 9 && parts[8].isNotBlank()) {
+                val notif = parts[8]
+                parts[8] = ""
+                memoryRepository.savePermanentFactFull(
+                    category = "agent_state", key = "agent_state",
+                    value = parts.joinToString("|"),
+                    confidence = 0.5f, scope = "user", tags = null
+                )
+                sendNotificationToChat(notif)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("❌ PC read error: ${e.message}")
         }
     }
 
-    private fun sendNotificationToChat(text: String) {
-        viewModelScope.launch {
-            try {
-                val msg = Message.createAssistantMessage(chatId = chatId, content = text)
-                chatRepository.addMessage(msg)
-                println("📨 Отложенное уведомление scheduler добавлено в чат $chatId")
-            } catch (e: Exception) {
-                println("❌ Ошибка доставки отложенного уведомления: ${e.message}")
-            }
+    private suspend fun sendNotificationToChat(text: String) {
+        try {
+            val msg = Message.createAssistantMessage(chatId = chatId, content = text)
+            chatRepository.addMessage(msg)
+            println("📨 Отложенное уведомление scheduler добавлено в чат $chatId")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("❌ Ошибка доставки отложенного уведомления: ${e.message}")
         }
     }
 
