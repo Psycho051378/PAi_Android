@@ -292,6 +292,13 @@ class AgentTaskRunner @Inject constructor(
             publish(currentTask, steps)
         }
 
+        currentTask = currentTask.copy(
+            status = AgentTaskStatus.VERIFYING.name,
+            updatedAt = System.currentTimeMillis()
+        )
+        repository.saveTask(currentTask)
+        publish(currentTask, steps)
+
         val answer = buildAnswer(outputs, paths)
         if (answer.isBlank()) {
             return fail(currentTask, "Проверка не пройдена: пустой итоговый ответ", steps)

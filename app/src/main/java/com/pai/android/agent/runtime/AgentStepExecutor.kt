@@ -52,11 +52,22 @@ class AgentStepExecutor @Inject constructor(
         request: AgentRunRequest
     ): StepExecution {
         val query = params["query"]?.toString()?.takeIf { it.isNotBlank() } ?: request.query
-        val result = aiRepository.sendMessage(
-            messages = listOf(Message.createUserMessage("agent_step", query)),
-            systemPrompt = "Ты выполняешь шаг задачи агента. Ответь по делу и не выдумывай результат.",
-            memoryContext = request.context
-        )
+        val messages = listOf(Message.createUserMessage("agent_step", query))
+        val systemPrompt = "Ты выполняешь шаг задачи агента. Ответь по делу и не выдумывай результат."
+        val result = if (request.attachments.isNotEmpty()) {
+            aiRepository.sendMessageWithAttachments(
+                messages = messages,
+                attachments = request.attachments,
+                systemPrompt = systemPrompt,
+                memoryContext = request.context
+            )
+        } else {
+            aiRepository.sendMessage(
+                messages = messages,
+                systemPrompt = systemPrompt,
+                memoryContext = request.context
+            )
+        }
         return if (result.isSuccess) {
             StepExecution(success = true, output = result.getOrThrow().text)
         } else {
