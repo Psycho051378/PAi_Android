@@ -122,6 +122,12 @@ class AgentTaskRunner @Inject constructor(
             val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())
             publish(task, steps)
             throw e
+        } catch (e: LinkageError) {
+            // Class/static init errors не являются Exception; изолируем их,
+            // иначе задача роняет весь процесс.
+            println("[agent:${task.id}] linkage error: ${e.message}")
+            val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())
+            fail(task, "Ошибка инициализации компонента: ${e.message ?: e.javaClass.simpleName}", steps)
         } catch (e: Exception) {
             println("[agent:$taskId] fatal: ${e.message}")
             val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())

@@ -88,7 +88,9 @@ class PaiApplication : Application(), Configuration.Provider {
                 if (resumed > 0) {
                     android.util.Log.i("PaiApp", "Agent runtime resumed $resumed read-only task(s)")
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Авторезюм необязателен: любая его ошибка не должна мешать
+                // приложению открыться.
                 android.util.Log.e("PaiApp", "Agent runtime resume error", e)
             }
         }

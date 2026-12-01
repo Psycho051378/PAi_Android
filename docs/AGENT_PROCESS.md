@@ -80,6 +80,16 @@ cd 'D:\Claude sandbox\Pai_Android1'
   `AgentPlanValidatorTest`, `AgentVerificationTest`, `AgentVariableResolverTest`,
   `AgentPlanSerializationTest`).
 
+Отдельно есть Android-регрессия для ICU-регулярок (JVM-тест её не ловит):
+
+```powershell
+.\gradlew.bat :app:connectedDebugAndroidTest `
+  "-Pandroid.testInstrumentationRunnerArguments.class=com.pai.android.agent.runtime.AgentVariableResolverAndroidTest"
+```
+
+Ожидание: 1 тест, 0 падений. Именно этот тест ловит `PatternSyntaxException`
+на Android, из-за которой ранее падал первый запрос (`AgentVariableResolver`).
+
 ### 2.2 Установка на устройство
 
 ```powershell

@@ -38,7 +38,9 @@ class AgentStepExecutor @Inject constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Ошибка одного шага (включая LinkageError из неудачной статической
+            // инициализации) не должна ронять процесс: задача станет FAILED.
             StepExecution(
                 success = false,
                 output = "",

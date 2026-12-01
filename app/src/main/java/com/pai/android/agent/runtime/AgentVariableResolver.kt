@@ -6,7 +6,9 @@ package com.pai.android.agent.runtime
  */
 object AgentVariableResolver {
 
-    private val token = Regex("""\{([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?}""")
+    // Оба фигурных символа заданы через [..]: Android ICU строго разбирает
+    // скобки, и неэкранированная закрывающая `}` валит статическую инициализацию.
+    private val token = Regex("""[{]([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?[}]""")
 
     fun resolve(
         params: Map<String, Any>,
