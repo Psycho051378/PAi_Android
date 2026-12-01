@@ -42,5 +42,14 @@ class AgentTaskRepository @Inject constructor(
 
     fun observeSteps(taskId: String): Flow<List<AgentStepEntity>> = dao.observeSteps(taskId)
 
-    suspend fun deleteTask(taskId: String) = dao.deleteTask(taskId)
+    suspend fun deleteTask(taskId: String) {
+        dao.deleteSteps(taskId)
+        dao.deleteTask(taskId)
+    }
+
+    /** Удаляет завершённые задачи вместе с шагами. Возвращает число задач. */
+    suspend fun deleteFinishedTasks(): Int {
+        dao.deleteFinishedSteps()
+        return dao.deleteFinishedTasks()
+    }
 }

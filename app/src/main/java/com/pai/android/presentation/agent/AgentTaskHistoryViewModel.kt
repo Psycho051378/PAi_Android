@@ -56,4 +56,19 @@ class AgentTaskHistoryViewModel @Inject constructor(
         stepsJob = null
         _state.update { it.copy(selected = null, steps = emptyList()) }
     }
+
+    fun delete(task: AgentTaskEntity) {
+        viewModelScope.launch {
+            repository.deleteTask(task.id)
+            if (_state.value.selected?.id == task.id) clearSelection()
+        }
+    }
+
+    /** Удаляет COMPLETED/FAILED/CANCELLED; активные задачи остаются. */
+    fun deleteFinished() {
+        viewModelScope.launch {
+            repository.deleteFinishedTasks()
+            clearSelection()
+        }
+    }
 }

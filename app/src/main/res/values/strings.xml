@@ -134,6 +134,11 @@
     <string name="settings_log_terminal_desc">Просмотр логов агента</string>
     <string name="settings_agent_tasks">Задачи агента</string>
     <string name="settings_agent_tasks_desc">План, шаги и проверка результатов</string>
+    <string name="agent_tasks_empty">Записей пока нет</string>
+    <string name="agent_tasks_clear_finished">Очистить завершённые</string>
+    <string name="agent_tasks_clear_finished_confirm">Удалить все завершённые задачи (%1$d)? Активные задачи останутся.</string>
+    <string name="agent_tasks_delete">Удалить задачу</string>
+    <string name="agent_tasks_delete_confirm">Удалить запись задачи «%1$s» и её шаги?</string>
     <string name="settings_about">О приложении</string>
     <string name="settings_about_desc">Разработано PygmalionAi Разумные боты</string>
     <string name="settings_navigate">Перейти</string>

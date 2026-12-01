@@ -2,8 +2,10 @@ package com.pai.android.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,13 +31,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.pai.android.R
 import com.pai.android.data.model.AgentStepEntity
 import com.pai.android.data.model.AgentTaskEntity
 import com.pai.android.presentation.agent.AgentTaskHistoryViewModel
@@ -52,28 +63,63 @@ fun AgentTaskHistoryScreen(
     viewModel: AgentTaskHistoryViewModel = hiltViewModel()
 ) {
     val state = viewModel.state.collectAsState().value
+    var deleteTarget by remember { mutableStateOf<AgentTaskEntity?>(null) }
+    var showClearDialog by remember { mutableStateOf(false) }
+    val finishedCount = state.tasks.count { it.status in FINISHED_STATUSES }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Задачи агента", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.settings_agent_tasks), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { navController?.navigateUp() }) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Назад")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = { showClearDialog = true },
+                        enabled = finishedCount > 0
+                    ) {
+                        Icon(
+                            Icons.Default.DeleteSweep,
+                            contentDescription = stringResource(R.string.agent_tasks_clear_finished)
+                        )
                     }
                 }
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(state.tasks, key = { it.id }) { task ->
-                AgentTaskCard(task = task, onClick = { viewModel.select(task) })
+        if (state.tasks.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                Text(
+                    text = stringResource(R.string.agent_tasks_empty),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp),
+                    color = Color.Gray,
+                    fontSize = 16.sp
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(state.tasks, key = { it.id }) { task ->
+                    AgentTaskCard(
+                        task = task,
+                        onClick = { viewModel.select(task) },
+                        onDelete = { deleteTarget = task }
+                    )
+                }
             }
         }
     }
@@ -103,7 +149,57 @@ fun AgentTaskHistoryScreen(
             },
             confirmButton = {
                 TextButton(onClick = { viewModel.clearSelection() }) {
-                    Text("Закрыть")
+                    Text(stringResource(R.string.close))
+                }
+            }
+        )
+    }
+
+    deleteTarget?.let { task ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.agent_tasks_delete)) },
+            text = { Text(stringResource(R.string.agent_tasks_delete_confirm, task.goal)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete(task)
+                        deleteTarget = null
+                    }
+                ) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text(stringResource(R.string.agent_tasks_clear_finished)) },
+            text = {
+                Text(
+                    stringResource(R.string.agent_tasks_clear_finished_confirm, finishedCount)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteFinished()
+                        showClearDialog = false
+                    }
+                ) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -111,27 +207,46 @@ fun AgentTaskHistoryScreen(
 }
 
 @Composable
-private fun AgentTaskCard(task: AgentTaskEntity, onClick: () -> Unit) {
+private fun AgentTaskCard(
+    task: AgentTaskEntity,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(task.goal, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
-            Text(
-                text = "${task.status} · ${formatTime(task.createdAt)}",
-                fontSize = 11.sp,
-                color = statusColor(task.status)
-            )
-            task.answer?.takeIf { it.isNotBlank() }?.let {
-                Text(it.take(180), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(task.goal, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+                Text(
+                    text = "${task.status} · ${formatTime(task.createdAt)}",
+                    fontSize = 11.sp,
+                    color = statusColor(task.status)
+                )
+                task.answer?.takeIf { it.isNotBlank() }?.let {
+                    Text(it.take(180), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                task.error?.takeIf { it.isNotBlank() }?.let {
+                    Text(it.take(180), fontSize = 11.sp, color = Color(0xFFE53935))
+                }
+                Text("taskId: ${task.id.take(8)}…  нажми для шагов", fontSize = 10.sp, color = Color.Gray)
             }
-            task.error?.takeIf { it.isNotBlank() }?.let {
-                Text(it.take(180), fontSize = 11.sp, color = Color(0xFFE53935))
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.agent_tasks_delete),
+                    tint = MaterialTheme.colorScheme.error
+                )
             }
-            Text("taskId: ${task.id.take(8)}…  нажми для шагов", fontSize = 10.sp, color = Color.Gray)
         }
     }
 }
@@ -157,6 +272,8 @@ private fun StepRow(step: AgentStepEntity) {
         }
     }
 }
+
+private val FINISHED_STATUSES = setOf("COMPLETED", "FAILED", "CANCELLED")
 
 private fun statusColor(status: String): Color = when (status) {
     "COMPLETED" -> Color(0xFF43A047)

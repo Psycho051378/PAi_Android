@@ -44,4 +44,17 @@ interface AgentTaskDao {
 
     @Query("DELETE FROM agent_tasks WHERE id = :taskId")
     suspend fun deleteTask(taskId: String)
+
+    @Query("DELETE FROM agent_steps WHERE taskId = :taskId")
+    suspend fun deleteSteps(taskId: String)
+
+    /** Чистит только завершённые задачи; активные и ждущие подтверждения не трогаем. */
+    @Query(
+        "DELETE FROM agent_steps WHERE taskId IN (" +
+            "SELECT id FROM agent_tasks WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED'))"
+    )
+    suspend fun deleteFinishedSteps()
+
+    @Query("DELETE FROM agent_tasks WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
+    suspend fun deleteFinishedTasks(): Int
 }

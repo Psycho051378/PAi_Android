@@ -132,6 +132,9 @@ cd 'D:\Claude sandbox\Pai_Android1'
   склейка строк. Старая ветка `AiRepository.handleHybrid` больше не
   запускается из чата.
 - **Settings → Задачи агента** — история из Room (переживает рестарт).
+  Завершённые задачи можно удалить по одной или очистить все сразу; активные
+  (`PLANNING`, `RUNNING`, `AWAITING_APPROVAL`, `VERIFYING`) при очистке остаются
+  в журнале для resume. Удаление записи удаляет и её шаги.
 - **Logcat** — `adb logcat -s SYSOUT | findstr agent:` (на Windows) или
   `adb logcat -s SYSOUT | grep agent:`; записи вида `[agent:<id>] ...`.
 - **Файлы навыков** — `adb shell ls /storage/emulated/0/Android/data/com.pai.android/files/workspace/skills`
