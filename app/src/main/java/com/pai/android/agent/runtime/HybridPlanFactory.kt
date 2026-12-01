@@ -2,6 +2,7 @@ package com.pai.android.agent.runtime
 
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
+import com.pai.android.data.memory.MemorySafety
 import com.pai.android.data.repository.SmartRouterRepository
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +26,12 @@ class HybridPlanFactory @Inject constructor(
         val config = routerRepository.get()
         if (!config.enabled || !config.enableHybrid) return false
         if (request.query.isBlank() || request.query.length < 20) return false
+        // Планировщик гибрида облачный: не отправляем туда явные секреты.
+        if (MemorySafety.looksLikeSecret(request.query) ||
+            MemorySafety.looksLikeSecret(request.context)
+        ) {
+            return false
+        }
         val lower = request.query.trim().lowercase()
         if (lower.startsWith("привет") || lower.startsWith("hello") ||
             lower.startsWith("hi") || lower == "ок" || lower == "ok"
