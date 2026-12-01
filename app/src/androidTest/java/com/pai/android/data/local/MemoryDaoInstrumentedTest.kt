@@ -3,8 +3,10 @@ package com.pai.android.data.local
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pai.android.data.memory.MemorySafety
 import com.pai.android.data.model.MemoryTermEntity
 import com.pai.android.data.model.PermanentMemory
+import com.pai.android.data.util.MemoryTokenizer
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,6 +38,13 @@ class MemoryDaoInstrumentedTest {
     @After
     fun tearDown() {
         db.close()
+    }
+
+    @Test
+    fun memoryRegexesWorkOnAndroidIcu() {
+        assertTrue(MemorySafety.looksLikeSecret("мой пароль от почты qwerty"))
+        assertTrue(MemorySafety.looksLikeSecret("card 1234 5678 9012 3456"))
+        assertTrue(MemoryTokenizer.tokens("Ёжик живёт в Москве").contains("ежик"))
     }
 
     @Test
