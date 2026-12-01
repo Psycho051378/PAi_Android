@@ -179,6 +179,14 @@ fun SettingsScreen(
             color = Color(0xFF8BC34A)
         ),
         SettingsItem(
+            id = "projects",
+            title = stringResource(R.string.settings_projects),
+            description = stringResource(R.string.settings_projects_desc),
+            icon = Icons.Default.Code,
+            route = Screen.Projects.route,
+            color = Color(0xFF009688)
+        ),
+        SettingsItem(
             id = "scheduler_tasks",
             title = stringResource(R.string.settings_scheduler_tasks),
             description = stringResource(R.string.settings_scheduler_tasks_desc),
@@ -274,6 +282,7 @@ fun SettingsScreen(
                                 Screen.PermissionsSettings.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
+                                Screen.Projects.route,
                                 Screen.SchedulerTasks.route,
                                 Screen.AgentTasks.route,
                                 Screen.SkillStore.route,

@@ -99,6 +99,13 @@
     <string name="settings_proactive_desc">Автоматические подсказки: батарея, календарь, уведомления</string>
     <string name="settings_memory_management">Управление памятью</string>
     <string name="settings_memory_management_desc">Факты, связи и дневные записи</string>
+    <string name="settings_projects">Проекты</string>
+    <string name="settings_projects_desc">Созданные игры, сайты, приложения и скрипты</string>
+    <string name="projects_title">Проекты</string>
+    <string name="projects_empty">Проектов пока нет</string>
+    <string name="projects_refresh">Обновить</string>
+    <string name="projects_path">Путь:</string>
+    <string name="projects_files">Файлы:</string>
     <string name="settings_scheduler_tasks">Запланированные задачи</string>
     <string name="settings_scheduler_tasks_desc">Просмотр и управление задачами</string>
     <string name="settings_skill_store">Магазин навыков</string>

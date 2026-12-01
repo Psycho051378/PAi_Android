@@ -16,6 +16,7 @@ import com.pai.android.ui.screens.ChatDetailScreen
 import com.pai.android.ui.screens.ChatListScreen
 import com.pai.android.ui.screens.MemoryManagementScreen
 import com.pai.android.ui.screens.PermissionsScreen
+import com.pai.android.ui.screens.ProjectListScreen
 import com.pai.android.ui.screens.SchedulerTasksScreen
 import com.pai.android.ui.screens.SkillStoreScreen
 import com.pai.android.ui.screens.ProviderSettingsScreen
@@ -87,6 +88,7 @@ sealed class Screen(val route: String) {
     object About : Screen("about")
     object LogTerminal : Screen("log_terminal")
     object MemoryManagement : Screen("memory_management")
+    object Projects : Screen("projects")
     object SchedulerTasks : Screen("scheduler_tasks")
     object AgentTasks : Screen("agent_tasks")
     object SkillStore : Screen("skill_store")
@@ -227,6 +229,14 @@ fun PaiNavigation(
         }
         
         // Экран управления памятью - fade анимация
+        composable(
+            route = Screen.Projects.route,
+            enterTransition = { NavigationAnimations.fadeInAnim },
+            exitTransition = { NavigationAnimations.fadeOutAnim }
+        ) {
+            ProjectListScreen(navController = navController)
+        }
+
         composable(
             route = Screen.MemoryManagement.route,
             enterTransition = { NavigationAnimations.fadeInAnim },

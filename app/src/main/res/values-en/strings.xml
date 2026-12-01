@@ -99,6 +99,13 @@
     <string name="settings_proactive_desc">Auto-suggestions: battery, calendar, notifications</string>
     <string name="settings_memory_management">Memory Management</string>
     <string name="settings_memory_management_desc">Facts, relations and daily entries</string>
+    <string name="settings_projects">Projects</string>
+    <string name="settings_projects_desc">Generated games, sites, apps and scripts</string>
+    <string name="projects_title">Projects</string>
+    <string name="projects_empty">No projects yet</string>
+    <string name="projects_refresh">Refresh</string>
+    <string name="projects_path">Path:</string>
+    <string name="projects_files">Files:</string>
     <string name="settings_scheduler_tasks">Scheduled Tasks</string>
     <string name="settings_scheduler_tasks_desc">View and manage tasks</string>
     <string name="settings_skill_store">Skill Store</string>
