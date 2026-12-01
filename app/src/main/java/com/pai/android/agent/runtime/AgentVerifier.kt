@@ -17,9 +17,13 @@ class AgentVerifier @Inject constructor(
 
     private val workspaceRoots: List<File> by lazy {
         buildList {
+            add(context.filesDir)
             add(File(context.filesDir, "workspace"))
-            context.getExternalFilesDir(null)?.let { add(File(it, "workspace")) }
-            add(File(context.filesDir, "skills"))
+            context.getExternalFilesDir(null)?.let {
+                add(it)
+                add(File(it, "workspace"))
+                add(File(it, "workspace/skills"))
+            }
         }
     }
 

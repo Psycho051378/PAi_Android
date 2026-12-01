@@ -45,6 +45,28 @@ class AgentPlanFactory @Inject constructor(
      * один шаг legacy-движка (внутри него остаются его собственные проверки).
      */
     /**
+     * Явный запрос на создание навыка не отдаём на волю планировщика:
+     * фиксируем шаг skill_forge и обязательное подтверждение.
+     */
+    fun forge(goal: String): TaskPlan = TaskPlan(
+        goal = goal,
+        steps = listOf(
+            TaskStepSpec(
+                index = 0,
+                title = "Создать навык",
+                skill = "skill_forge",
+                params = mapOf("goal" to goal),
+                effect = StepEffect.IRREVERSIBLE,
+                risk = RiskLevel.CRITICAL,
+                verification = VerificationSpec.always("Навык создан, подписан и зарегистрирован"),
+                expectation = "Манифест и скрипт навыка записаны",
+                maxAttempts = 1
+            )
+        ),
+        reasoning = "Self-forged skill"
+    )
+
+    /**
      * Тривиальный чат: не тратим отдельный вызов LLM на планирование.
      */
     fun chatOnly(goal: String, query: String): TaskPlan = TaskPlan(
