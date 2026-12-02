@@ -49,6 +49,7 @@ class AgentTaskRunner @Inject constructor(
     private val hybridPlanFactory: HybridPlanFactory,
     private val stepRepairPlanner: StepRepairPlanner,
     private val replanPlanner: ReplanPlanner,
+    private val retryIntentResolver: RetryIntentResolver,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
 
@@ -532,7 +533,7 @@ class AgentTaskRunner @Inject constructor(
      * а не к случайному активному проекту. Повторяем исходную формулировку.
      */
     private suspend fun resolveRetryRequest(request: AgentRunRequest): AgentRunRequest {
-        if (request.chatId.isBlank() || !RetryIntent.matches(request.query)) return request
+        if (request.chatId.isBlank()) return request
         val previous = repository.getLatestForChat(request.chatId) ?: return request
         if (previous.status !in setOf(
                 AgentTaskStatus.FAILED.name,
@@ -542,17 +543,36 @@ class AgentTaskRunner @Inject constructor(
             return request
         }
         if (previous.query.isBlank() || RetryIntent.matches(previous.query)) return request
+        val deterministic = RetryIntent.analyze(request.query)
+        val semantic = if (!deterministic.isRetry) {
+            retryIntentResolver.isRetry(request.query, previous.query, previous.error)
+        } else {
+            false
+        }
+        if (!deterministic.isRetry && !semantic) return request
         println("[agent] retry intent: reusing query from task ${previous.id.take(8)}")
+        val clarification = deterministic.residualInstruction.ifBlank {
+            if (semantic) request.query else ""
+        }
+        val effectiveQuery = if (clarification.isBlank()) {
+            previous.query
+        } else {
+            previous.query + "\nУточнение пользователя: " + clarification.take(800)
+        }
         val retryContext = buildString {
             append(request.context)
             appendLine()
             appendLine("[ПОВТОР] Пользователь просит повторить предыдущую задачу этого чата.")
+            appendLine("Исходная задача: ${previous.query.take(1200)}")
+            if (clarification.isNotBlank()) {
+                appendLine("Уточнение: ${clarification.take(800)}")
+            }
             previous.error?.takeIf { it.isNotBlank() }?.let {
                 appendLine("Предыдущая ошибка: ${it.take(600)}")
             }
             appendLine("Не переключайся на другие проекты или чаты.")
         }.take(12_000)
-        return request.copy(query = previous.query, context = retryContext)
+        return request.copy(query = effectiveQuery, context = retryContext)
     }
 
     private fun availableSkills(): Set<String> {
