@@ -78,6 +78,15 @@ baseline.json
 # Local test probe (kept on disk, never committed)
 /tools/
 
+# Archify working sources and browser evidence (generated locally)
+.archify/
+
 # Local service material (never published)
 /smart_home_test_server.py
 /CHANGES_*.md
+
+# Internal development documents (kept locally, not published)
+/REPORT.md
+/AUDIT.md
+/OPENCLAW_HANDOFF.md
+/docs/*.md
