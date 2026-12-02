@@ -1,6 +1,6 @@
 package com.pai.android.agent.skills.home.identity
 
-import com.pai.android.agent.skills.home.net.LanNetwork
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -29,7 +29,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class YeelightIdentityProbe @Inject constructor(
-    private val lanNetwork: LanNetwork
+    private val transport: LocalNetworkTransport
 ) : IdentityProbe {
 
     override val protocol: String = "YEELIGHT"
@@ -52,12 +52,8 @@ class YeelightIdentityProbe @Inject constructor(
         val hits = LinkedHashMap<String, IdentityHit>()
         var socket: DatagramSocket? = null
         try {
-            socket = DatagramSocket().apply {
-                broadcast = true
-                soTimeout = timeoutMs.coerceAtLeast(100)
-            }
             // Без привязки к Wi-Fi multicast уходит в VPN-туннель
-            lanNetwork.bind(socket)
+            socket = transport.openUdp(timeoutMs) ?: return@withContext emptyList()
             val request = (
                 "M-SEARCH * HTTP/1.1\r\n" +
                 "HOST: 239.255.255.250:1982\r\n" +
@@ -113,11 +109,7 @@ class YeelightIdentityProbe @Inject constructor(
         val hits = LinkedHashMap<String, IdentityHit>()
         var socket: DatagramSocket? = null
         try {
-            socket = DatagramSocket().apply {
-                broadcast = true
-                soTimeout = 120
-            }
-            lanNetwork.bind(socket)
+            socket = transport.openUdp(120) ?: return@withContext emptyList()
 
             val request = (
                 "M-SEARCH * HTTP/1.1\r\n" +
@@ -169,9 +161,7 @@ class YeelightIdentityProbe @Inject constructor(
     suspend fun tcpProbe(ip: String, timeoutMs: Int = 800): IdentityHit? = withContext(Dispatchers.IO) {
         var socket: Socket? = null
         try {
-            socket = Socket()
-            lanNetwork.bind(socket)
-            socket.connect(InetSocketAddress(ip, TCP_PORT), timeoutMs)
+            socket = transport.openTcp(ip, TCP_PORT, timeoutMs) ?: return@withContext null
             socket.soTimeout = timeoutMs
 
             val request = "{\"id\":1,\"method\":\"get_prop\",\"params\":$PROPS}\r\n"

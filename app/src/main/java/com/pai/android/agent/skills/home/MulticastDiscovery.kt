@@ -1,11 +1,11 @@
 package com.pai.android.agent.skills.home
 
 import android.util.Log
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 
 /**
@@ -74,6 +74,7 @@ object MulticastDiscovery {
      */
     fun discover(
         timeoutMs: Long = TIMEOUT_MS,
+        transport: LocalNetworkTransport? = null,
         network: android.net.Network? = null
     ): List<DiscoveredDevice> {
         val results = mutableMapOf<String, DiscoveredDevice>()  // key = IP
@@ -82,7 +83,7 @@ object MulticastDiscovery {
         // mDNS
         threads.add(Thread {
             try {
-                val mdnsDevices = discoverMdns(timeoutMs, network)
+                val mdnsDevices = discoverMdns(timeoutMs, transport, network)
                 synchronized(results) {
                     for (d in mdnsDevices) {
                         // Если IP уже есть — заменяем только если новое лучше (есть serviceType)
@@ -100,7 +101,7 @@ object MulticastDiscovery {
         // SSDP
         threads.add(Thread {
             try {
-                val ssdpDevices = discoverSsdp(timeoutMs, network)
+                val ssdpDevices = discoverSsdp(timeoutMs, transport, network)
                 synchronized(results) {
                     for (d in ssdpDevices) {
                         // Если IP уже есть — заменяем только если новое лучше (есть serviceType)
@@ -126,73 +127,36 @@ object MulticastDiscovery {
      * mDNS discovery: отправляет PTR запрос _services._dns-sd._udp.local
      * и слушает ответы от всех mDNS-совместимых устройств.
      */
-    private fun discoverMdns(timeoutMs: Long, network: android.net.Network? = null): List<DiscoveredDevice> {
+    private fun discoverMdns(
+        timeoutMs: Long,
+        transport: LocalNetworkTransport?,
+        network: android.net.Network? = null
+    ): List<DiscoveredDevice> {
         val result = mutableListOf<DiscoveredDevice>()
-        val socket = DatagramSocket(null)
-
+        val socket = transport?.openMulticast(MDNS_PORT, MDNS_ADDR, timeoutMs.toInt())
+            ?: return emptyList()
         try {
-            // Привязка к Wi-Fi: иначе multicast уходит в VPN-туннель
-            try { network?.bindSocket(socket) } catch (_: Exception) { }
-            socket.broadcast = true
-            socket.reuseAddress = true
-            socket.soTimeout = timeoutMs.toInt()
-            socket.bind(InetSocketAddress(MDNS_PORT))
-            
-            // Присоединяемся к mDNS multicast группе на wlan0
-            val wifiIface = findWifiInterface()
-            if (wifiIface != null) {
-                // Создаём НЕсвязанный сокет: Network.bindSocket() работает только
-                // до bind(). Иначе при VPN multicast уходит в туннель.
-                val membership = java.net.MulticastSocket(null as java.net.SocketAddress?).apply {
-                    try { network?.bindSocket(this) } catch (_: Exception) { }
-                    reuseAddress = true
-                    bind(InetSocketAddress(MDNS_PORT))
-                    setInterface(wifiIface)
-                    joinGroup(InetAddress.getByName(MDNS_ADDR))
-                    soTimeout = timeoutMs.toInt()
+            val query = buildMdnsQuery()
+            socket.send(DatagramPacket(query, query.size, InetAddress.getByName(MDNS_ADDR), MDNS_PORT))
+            val buf = ByteArray(4096)
+            while (true) {
+                try {
+                    val packet = DatagramPacket(buf, buf.size)
+                    socket.receive(packet)
+                    val data = packet.data.copyOf(packet.length)
+                    parseMdnsResponse(data, packet.address.hostAddress ?: "")?.let { result.add(it) }
+                } catch (e: SocketTimeoutException) {
+                    break
                 }
-                
-                // Запрос PTR для всех сервисов
-                val query = buildMdnsQuery()
-                membership.send(DatagramPacket(query, query.size, InetAddress.getByName(MDNS_ADDR), MDNS_PORT))
-                
-                // Слушаем ответы
-                val buf = ByteArray(4096)
-                while (true) {
-                    try {
-                        val packet = DatagramPacket(buf, buf.size)
-                        membership.receive(packet)
-                        val data = packet.data.copyOf(packet.length)
-                        val device = parseMdnsResponse(data, packet.address.hostAddress ?: "")
-                        if (device != null) {
-                            result.add(device)
-                        }
-                    } catch (e: SocketTimeoutException) {
-                        break
-                    }
-                }
-                
-                try { membership.leaveGroup(InetAddress.getByName(MDNS_ADDR)) } catch (_: Exception) {}
-                membership.close()
             }
         } catch (e: Exception) {
             Log.w(TAG, "mDNS discover error: ${e.message}")
         } finally {
+            try { socket.leaveGroup(InetAddress.getByName(MDNS_ADDR)) } catch (_: Exception) {}
             try { socket.close() } catch (_: Exception) {}
         }
-        
         return result.groupBy { it.ip }.map { (_, devices) ->
-            devices.maxByOrNull { d ->
-                when (d.serviceType) {
-                    null -> 0
-                    "router" -> 1
-                    "ip_camera" -> 2
-                    "smart_light" -> 3
-                    "smart_tv" -> 4
-                    "yandex_station" -> 5
-                    else -> 6
-                }
-            } ?: devices.first()
+            devices.maxByOrNull { d -> serviceRank(d.serviceType) } ?: devices.first()
         }
     }
 
@@ -200,29 +164,31 @@ object MulticastDiscovery {
      * SSDP discovery: отправляет M-SEARCH запрос
      * и слушает ответы от всех UPnP устройств.
      */
-    private fun discoverSsdp(timeoutMs: Long, network: android.net.Network? = null): List<DiscoveredDevice> {
+    private fun discoverSsdp(
+        timeoutMs: Long,
+        transport: LocalNetworkTransport?,
+        network: android.net.Network? = null
+    ): List<DiscoveredDevice> {
         val result = mutableListOf<DiscoveredDevice>()
-        val socket = DatagramSocket()
-
+        val socket = transport?.openUdp(timeoutMs.toInt())
+            ?: DatagramSocket().apply {
+                broadcast = true
+                soTimeout = timeoutMs.toInt()
+                try { network?.bindSocket(this) } catch (_: Exception) {}
+            }
         try {
-            try { network?.bindSocket(socket) } catch (_: Exception) { }
-            socket.broadcast = true
-            socket.soTimeout = timeoutMs.toInt()
-            
-            // M-SEARCH запрос — ищем все UPnP устройства
-            val searchMsg = (
-                "M-SEARCH * HTTP/1.1\r\n" +
-                "HOST: 239.255.255.250:1900\r\n" +
-                "MAN: \"ssdp:discover\"\r\n" +
-                "MX: 2\r\n" +
-                "ST: ssdp:all\r\n" +
-                "\r\n"
-            ).toByteArray(Charsets.UTF_8)
-            
+            val crlf = 13.toChar().toString() + 10.toChar().toString()
+            val searchMsg = listOf(
+                "M-SEARCH * HTTP/1.1",
+                "HOST: 239.255.255.250:1900",
+                "MAN: \"ssdp:discover\"",
+                "MX: 2",
+                "ST: ssdp:all",
+                "",
+                ""
+            ).joinToString(crlf).toByteArray(Charsets.UTF_8)
             val ssdpAddr = InetAddress.getByName(SSDP_ADDR)
             socket.send(DatagramPacket(searchMsg, searchMsg.size, ssdpAddr, SSDP_PORT))
-            
-            // Слушаем ответы
             val buf = ByteArray(4096)
             while (true) {
                 try {
@@ -230,10 +196,7 @@ object MulticastDiscovery {
                     socket.receive(packet)
                     val response = String(packet.data, 0, packet.length, Charsets.UTF_8)
                     val ip = packet.address.hostAddress ?: ""
-                    val device = parseSsdpResponse(response, ip)
-                    if (device != null) {
-                        result.add(device)
-                    }
+                    parseSsdpResponse(response, ip)?.let { result.add(it) }
                 } catch (e: SocketTimeoutException) {
                     break
                 }
@@ -243,20 +206,19 @@ object MulticastDiscovery {
         } finally {
             try { socket.close() } catch (_: Exception) {}
         }
-        
         return result.groupBy { it.ip }.map { (_, devices) ->
-            devices.maxByOrNull { d ->
-                when (d.serviceType) {
-                    null -> 0
-                    "router" -> 1
-                    "ip_camera" -> 2
-                    "smart_light" -> 3
-                    "smart_tv" -> 4
-                    "yandex_station" -> 5
-                    else -> 6
-                }
-            } ?: devices.first()
+            devices.maxByOrNull { d -> serviceRank(d.serviceType) } ?: devices.first()
         }
+    }
+
+    private fun serviceRank(type: String?): Int = when (type) {
+        null -> 0
+        "router" -> 1
+        "ip_camera" -> 2
+        "smart_light" -> 3
+        "smart_tv" -> 4
+        "yandex_station" -> 5
+        else -> 6
     }
 
     /**
@@ -516,24 +478,4 @@ object MulticastDiscovery {
         }
     }
 
-    /**
-     * Находит Wi-Fi сетевой интерфейс.
-     */
-    private fun findWifiInterface(): InetAddress? {
-        return try {
-            val interfaces = java.util.Collections.list(
-                java.net.NetworkInterface.getNetworkInterfaces()
-            )
-            for (ni in interfaces) {
-                if (!ni.isUp || ni.isLoopback || ni.name.contains("rmnet") || ni.name.contains("p2p")) continue
-                val addrs = java.util.Collections.list(ni.inetAddresses)
-                for (addr in addrs) {
-                    if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) {
-                        return addr
-                    }
-                }
-            }
-            null
-        } catch (e: Exception) { null }
-    }
 }

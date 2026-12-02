@@ -3,9 +3,8 @@ package com.pai.android.agent.skills.home.device
 import com.pai.android.agent.skills.home.TcpScanner
 import com.pai.android.agent.skills.home.identity.IdentityHit
 import com.pai.android.agent.skills.home.identity.IdentityRegistry
-import com.pai.android.agent.skills.home.net.LanNetwork
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.Socket
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,7 +38,7 @@ class BlindDispatcher @Inject constructor(
     private val tpLinkKasaController: TpLinkKasaController,
     private val identityRegistry: IdentityRegistry,
     private val deviceRouter: DeviceControllerRouter,
-    private val lanNetwork: LanNetwork
+    private val transport: LocalNetworkTransport
 ) {
     private val TAG = "BlindDispatcher"
 
@@ -291,8 +290,8 @@ class BlindDispatcher @Inject constructor(
 
         var socket: Socket? = null
         return try {
-            socket = Socket()
-            socket.connect(InetSocketAddress(ip, YEELIGHT_PORT), YEELIGHT_TIMEOUT_MS)
+            socket = transport.openTcp(ip, YEELIGHT_PORT, YEELIGHT_TIMEOUT_MS)
+                ?: return ControlResult(false, error = "Нет соединения")
             socket.soTimeout = 1000
 
             val request = "$jsonRpc\r\n"
@@ -340,8 +339,8 @@ class BlindDispatcher @Inject constructor(
 
         var socket: Socket? = null
         return try {
-            socket = Socket()
-            socket.connect(InetSocketAddress(ip, YEELIGHT_PORT), YEELIGHT_TIMEOUT_MS)
+            socket = transport.openTcp(ip, YEELIGHT_PORT, YEELIGHT_TIMEOUT_MS)
+                ?: return ControlResult(false, error = "Нет соединения")
             socket.soTimeout = 1000
 
             val request = "$jsonRpc\r\n"
@@ -692,7 +691,7 @@ class BlindDispatcher @Inject constructor(
         val parts = subnet.split(".")
         if (parts.size < 3) return emptyList()
         val ips = (1..MAX_PING_SWEEP).map { "${parts[0]}.${parts[1]}.${parts[2]}.$it" }
-        val alive = TcpScanner.aliveHosts(ips, network = lanNetwork.wifiNetwork())
+        val alive = TcpScanner.aliveHosts(ips, transport = transport)
         println("BlindDispatcher: TCP liveness — ${alive.size} hosts из ${ips.size}")
         return alive
     }
@@ -709,8 +708,7 @@ class BlindDispatcher @Inject constructor(
         val found = mutableListOf<String>()
         for (ip in ips) {
             try {
-                val socket = Socket()
-                socket.connect(InetSocketAddress(ip, port), 300)
+                val socket = transport.openTcp(ip, port, 300) ?: continue
                 socket.close()
                 found.add(ip)
             } catch (_: Exception) {}
@@ -732,8 +730,7 @@ class BlindDispatcher @Inject constructor(
             val ip = "$subnet.$i"
             val t = Thread {
                 try {
-                    val socket = java.net.Socket()
-                    socket.connect(java.net.InetSocketAddress(ip, HTTP_PORT), timeoutMs)
+                    val socket = transport.openTcp(ip, HTTP_PORT, timeoutMs) ?: return@Thread
                     socket.close()
                     synchronized(found) { found.add(ip) }
                 } catch (_: Exception) {}

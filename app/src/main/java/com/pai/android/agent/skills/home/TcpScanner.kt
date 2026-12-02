@@ -1,6 +1,7 @@
 package com.pai.android.agent.skills.home
 
 import android.util.Log
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.Callable
@@ -65,7 +66,8 @@ object TcpScanner {
         ips: Collection<String>,
         ports: List<Int> = FAST_PORTS,
         timeoutMs: Int = CONNECT_TIMEOUT_MS,
-        network: android.net.Network? = null
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
     ): Map<String, List<Int>> {
         if (ips.isEmpty() || ports.isEmpty()) return emptyMap()
 
@@ -75,7 +77,7 @@ object TcpScanner {
         for (ip in ips) {
             for (port in ports) {
                 tasks.add(Callable {
-                    if (isPortOpen(ip, port, timeoutMs, network)) {
+                    if (isPortOpen(ip, port, timeoutMs, network, transport)) {
                         found.computeIfAbsent(ip) { java.util.Collections.synchronizedList(mutableListOf()) }
                             .add(port)
                     }
@@ -113,8 +115,9 @@ object TcpScanner {
         ips: Collection<String>,
         ports: List<Int> = listOf(80, 443, 55443, 8080),
         timeoutMs: Int = CONNECT_TIMEOUT_MS,
-        network: android.net.Network? = null
-    ): List<String> = scanPorts(ips, ports, timeoutMs, network).keys.toList()
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
+    ): List<String> = scanPorts(ips, ports, timeoutMs, network, transport).keys.toList()
 
     /**
      * Проверяет, открыт ли порт на указанном IP.
@@ -123,8 +126,14 @@ object TcpScanner {
         ip: String,
         port: Int,
         timeoutMs: Int = CONNECT_TIMEOUT_MS,
-        network: android.net.Network? = null
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
     ): Boolean {
+        if (transport != null) {
+            val socket = transport.openTcp(ip, port, timeoutMs) ?: return false
+            try { socket.close() } catch (_: Exception) { }
+            return true
+        }
         return try {
             Socket().use { socket ->
                 // Привязка к Wi-Fi: при активном VPN TCP к локальным адресам может уйти в туннель

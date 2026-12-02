@@ -158,3 +158,12 @@ capability-команды и валидация: `power`, `brightness`, `color_t
   только активное сканирование.
 - mDNS/SSDP могут блокироваться AP (IGMP snooping), поэтому нужен fallback
   по TCP/UDP.
+
+## Обновление 02.12.2026: LocalNetworkTransport
+
+Добавлен единый `LocalNetworkTransport` (Wi-Fi bind для TCP/UDP/HTTP).
+На него переведены сканеры, UDP-пробники, mDNS/SSDP, HTTP-пробники
+идентичности, пробники Shelly/Tasmota и `BlindDispatcher`.
+
+Ещё не переведены: `UpnpRouterClient` (HttpURLConnection), Python-контроллеры
+MiIO/Kasa и роутерный Python-скрипт. Следующий шаг — `NsdManager` для mDNS.

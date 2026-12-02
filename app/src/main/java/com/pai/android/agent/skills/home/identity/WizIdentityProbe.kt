@@ -1,6 +1,6 @@
 package com.pai.android.agent.skills.home.identity
 
-import com.pai.android.agent.skills.home.net.LanNetwork
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -22,7 +22,7 @@ import javax.inject.Singleton
  */
 @Singleton
 class WizIdentityProbe @Inject constructor(
-    private val lanNetwork: LanNetwork
+    private val transport: LocalNetworkTransport
 ) : IdentityProbe {
 
     override val protocol: String = "WIZ"
@@ -47,15 +47,11 @@ class WizIdentityProbe @Inject constructor(
         val hits = LinkedHashMap<String, IdentityHit>()
         var socket: DatagramSocket? = null
         try {
-            socket = DatagramSocket().apply {
-                broadcast = true
-                soTimeout = timeoutMs.coerceAtLeast(100)
-            }
             // Привязка к Wi-Fi обязательна: при активном VPN broadcast уходит в туннель
-            lanNetwork.bind(socket)
+            socket = transport.openUdp(timeoutMs) ?: return@withContext emptyList()
             val payload = GET_PILOT.toByteArray(Charsets.UTF_8)
             // Broadcast подсети надёжнее глобального 255.255.255.255
-            val targets = listOfNotNull(lanNetwork.broadcastAddress(), BROADCAST_ADDR).distinct()
+            val targets = listOfNotNull(transport.broadcastAddress(), BROADCAST_ADDR).distinct()
             for (target in targets) {
                 try {
                     socket.send(DatagramPacket(payload, payload.size, InetAddress.getByName(target), PORT))
@@ -112,8 +108,7 @@ class WizIdentityProbe @Inject constructor(
     private fun sendAndReceive(ip: String, payload: String, timeoutMs: Int): String? {
         var socket: DatagramSocket? = null
         return try {
-            socket = DatagramSocket().apply { soTimeout = timeoutMs }
-            lanNetwork.bind(socket)
+            socket = transport.openUdp(timeoutMs) ?: return null
             val data = payload.toByteArray(Charsets.UTF_8)
             socket.send(DatagramPacket(data, data.size, InetAddress.getByName(ip), PORT))
             val buffer = ByteArray(MAX_PACKET)

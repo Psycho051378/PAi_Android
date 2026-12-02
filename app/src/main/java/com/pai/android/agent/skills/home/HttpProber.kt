@@ -2,6 +2,7 @@ package com.pai.android.agent.skills.home
 
 import android.net.Network
 import android.util.Log
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.security.SecureRandom
@@ -15,7 +16,8 @@ import javax.net.ssl.X509TrustManager
  * HTTP-опрос устройств: GET /, парсинг title + Server + fingerprint.
  */
 class HttpProber(
-    private val client: OkHttpClient
+    private val client: OkHttpClient,
+    private val transport: LocalNetworkTransport? = null
 ) {
     private val TAG = "HttpProber"
     
@@ -51,20 +53,20 @@ class HttpProber(
         openPorts: Map<String, List<Int>>,
         network: Network? = null
     ): Map<String, HttpInfo> {
-        val base = if (network != null) {
-            client.newBuilder().socketFactory(network.socketFactory).build()
-        } else {
-            client
+        val base = when {
+            transport != null -> transport.httpClient(client)
+            network != null -> client.newBuilder().socketFactory(network.socketFactory).build()
+            else -> client
         }
         val probeClient = base.newBuilder()
             .connectTimeout(500, TimeUnit.MILLISECONDS)
             .readTimeout(900, TimeUnit.MILLISECONDS)
             .callTimeout(1200, TimeUnit.MILLISECONDS)
             .build()
-        val secureClient = if (network != null) {
-            trustAllClient.newBuilder().socketFactory(network.socketFactory).build()
-        } else {
-            trustAllClient
+        val secureClient = when {
+            transport != null -> transport.httpClient(trustAllClient)
+            network != null -> trustAllClient.newBuilder().socketFactory(network.socketFactory).build()
+            else -> trustAllClient
         }.newBuilder()
             .connectTimeout(500, TimeUnit.MILLISECONDS)
             .readTimeout(900, TimeUnit.MILLISECONDS)

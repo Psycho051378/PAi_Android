@@ -17,7 +17,9 @@ import javax.inject.Singleton
  * - StatusSTS.POWER/Dimmer/CT/Color — состояние
  */
 @Singleton
-class TasmotaIdentityProbe @Inject constructor() : IdentityProbe {
+class TasmotaIdentityProbe @Inject constructor(
+    private val http: ProbeHttp
+) : IdentityProbe {
 
     override val protocol: String = "TASMOTA"
 
@@ -30,7 +32,7 @@ class TasmotaIdentityProbe @Inject constructor() : IdentityProbe {
 
     suspend fun probe(ip: String, port: Int = DEFAULT_PORT): IdentityHit? = withContext(Dispatchers.IO) {
         val effectivePort = if (port > 0) port else DEFAULT_PORT
-        val body = ProbeHttp.get("http://$ip:$effectivePort/cm?cmnd=Status%200") ?: return@withContext null
+        val body = http.get("http://$ip:$effectivePort/cm?cmnd=Status%200") ?: return@withContext null
 
         // Отсекаем чужие JSON-ответы: Tasmota всегда возвращает один из этих блоков
         val looksLikeTasmota = body.contains("StatusFWR", ignoreCase = true) ||

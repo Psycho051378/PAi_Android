@@ -15,7 +15,9 @@ import javax.inject.Singleton
  * Оба ответа содержат MAC — именно это и нужно, чтобы не зависеть от роутера.
  */
 @Singleton
-class ShellyIdentityProbe @Inject constructor() : IdentityProbe {
+class ShellyIdentityProbe @Inject constructor(
+    private val http: ProbeHttp
+) : IdentityProbe {
 
     override val protocol: String = "SHELLY"
 
@@ -30,7 +32,7 @@ class ShellyIdentityProbe @Inject constructor() : IdentityProbe {
         val effectivePort = if (port > 0) port else DEFAULT_PORT
 
         // ── Gen2/Gen3 ──
-        val gen2 = ProbeHttp.getJson("http://$ip:$effectivePort/rpc/Shelly.GetDeviceInfo")
+        val gen2 = http.getJson("http://$ip:$effectivePort/rpc/Shelly.GetDeviceInfo")
         if (gen2 != null) {
             val info = gen2.optJSONObject("result") ?: gen2
             val app = info.optString("app", "")
@@ -56,7 +58,7 @@ class ShellyIdentityProbe @Inject constructor() : IdentityProbe {
         }
 
         // ── Gen1 ──
-        val gen1 = ProbeHttp.getJson("http://$ip:$effectivePort/shelly")
+        val gen1 = http.getJson("http://$ip:$effectivePort/shelly")
         if (gen1 != null) {
             val type = gen1.optString("type", "")
             val mac = MacUtil.normalize(gen1.optString("mac", null))
@@ -68,7 +70,7 @@ class ShellyIdentityProbe @Inject constructor() : IdentityProbe {
                     mac = mac,
                     model = type,
                     firmware = gen1.optString("fw", null)?.takeIf { it.isNotBlank() },
-                    name = ProbeHttp.getJson("http://$ip:$effectivePort/settings")
+                    name = http.getJson("http://$ip:$effectivePort/settings")
                         ?.optString("name", null)?.takeIf { it.isNotBlank() },
                     capabilities = listOf("on_off", "brightness", "status"),
                     source = "shelly-gen1"

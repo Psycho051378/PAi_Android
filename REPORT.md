@@ -556,3 +556,19 @@ fallback-плана, запрет кода в `executeLegacy` и проверк�
 выключенным Smart Router и поддельным провайдером: typed-план, code-envelope
 отклонён для TEXT, raw Python отклонён для TEXT, retry вернул текст,
 семантический классификатор ответил TEXT, файл создан.
+
+## 20. Home Network: LocalNetworkTransport (02.12.2026)
+
+Добавлен `LocalNetworkTransport` — единый слой TCP/UDP/HTTP для домашней
+сети. Он привязывает сокеты и OkHttp к Wi-Fi, поэтому при VPN запросы не
+уходят в туннель.
+
+Переведены на него: `TcpScanner`, `UdpProber` (WiZ/MiIO/Yeelight/NetBIOS/MQTT),
+`HttpProber`, `ProbeHttp` для Shelly/Tasmota, `WizIdentityProbe`,
+`YeelightIdentityProbe`, `MulticastDiscovery` (mDNS/SSDP), `BlindDispatcher`.
+`HomeSkill` получает транспорт и передаёт его во все этапы сканирования.
+
+Осталось: HTTP-клиенты роутеров (`UpnpRouterClient` использует
+`HttpURLConnection`), Python-контроллеры MiIO/Kasa и роутерный Python-скрипт
+по-прежнему используют сеть по умолчанию. Следующий этап — mDNS через
+`NsdManager` вместо самописного парсера.

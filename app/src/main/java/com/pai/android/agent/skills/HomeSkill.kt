@@ -30,6 +30,7 @@ import com.pai.android.agent.skills.home.FingerprintDb
 import com.pai.android.agent.skills.home.identity.IdentityHit
 import com.pai.android.agent.skills.home.identity.IdentityRegistry
 import com.pai.android.agent.skills.home.net.LanNetwork
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import com.pai.android.agent.skills.home.router.RouterScanner
 import com.pai.android.agent.skills.home.router.RouterScannerPython
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -56,6 +57,7 @@ class HomeSkill @Inject constructor(
     private val blindDispatcher: BlindDispatcher,
     private val identityRegistry: IdentityRegistry,
     private val lanNetwork: LanNetwork,
+    private val transport: LocalNetworkTransport,
     private val aiRepository: AiRepository,
     private val okHttpClient: OkHttpClient,
     private var routerScanner: RouterScanner? = null,
@@ -277,7 +279,7 @@ class HomeSkill @Inject constructor(
 
     private suspend fun doScan(): SkillResult {
         println("HomeSkill: doScan started")
-        val httpProber = HttpProber(okHttpClient)
+        val httpProber = HttpProber(okHttpClient, transport)
         val ssid = currentNetworkKey()
         val gatewayIp = getGatewayIp()
         val gatewayMac = if (gatewayIp != null) getGatewayMac(gatewayIp) else null
@@ -302,7 +304,7 @@ class HomeSkill @Inject constructor(
         val (aliveHosts, mdnsDevices, broadcastHits) = coroutineScope {
             val ping = async(Dispatchers.IO) { pingSweep(subnet) }
             val mdns = async(Dispatchers.IO) {
-                withMulticastLock { MulticastDiscovery.discover(MDNS_TIMEOUT_MS, wifiNetwork) }
+                withMulticastLock { MulticastDiscovery.discover(MDNS_TIMEOUT_MS, transport, wifiNetwork) }
             }
             val identity = async(Dispatchers.IO) {
                 withMulticastLock {
@@ -324,7 +326,7 @@ class HomeSkill @Inject constructor(
         // 2) найденные хосты — по полному быстрому набору портов.
         val allSubnetIps = subnetHosts(subnet)
         val firstPassPorts = listOf(80, 443, 55443)
-        val firstPass = TcpScanner.scanPorts(allSubnetIps, firstPassPorts, network = wifiNetwork)
+        val firstPass = TcpScanner.scanPorts(allSubnetIps, firstPassPorts, network = wifiNetwork, transport = transport)
         println("HomeSkill: 1-й проход TCP — ${firstPass.size} хостов из ${allSubnetIps.size}")
 
         val candidates = (arpEntries.keys + aliveHosts + mdnsDevices.map { it.ip } +
@@ -338,13 +340,13 @@ class HomeSkill @Inject constructor(
         val extraPorts = TcpScanner.FAST_PORTS.filter { it !in firstPassPorts }
         val deepTargets = candidates.filter { it !in openPorts }
         if (deepTargets.isNotEmpty()) {
-            TcpScanner.scanPorts(deepTargets, extraPorts, network = wifiNetwork).forEach { (ip, ports) ->
+            TcpScanner.scanPorts(deepTargets, extraPorts, network = wifiNetwork, transport = transport).forEach { (ip, ports) ->
                 openPorts[ip] = ((openPorts[ip] ?: emptyList()) + ports).distinct().sorted()
             }
         }
         val knownTargets = firstPass.keys.filter { it in candidates }
         if (knownTargets.isNotEmpty()) {
-            TcpScanner.scanPorts(knownTargets, extraPorts, network = wifiNetwork).forEach { (ip, ports) ->
+            TcpScanner.scanPorts(knownTargets, extraPorts, network = wifiNetwork, transport = transport).forEach { (ip, ports) ->
                 openPorts[ip] = ((openPorts[ip] ?: emptyList()) + ports).distinct().sorted()
             }
         }
@@ -356,11 +358,12 @@ class HomeSkill @Inject constructor(
             candidates,
             includeWiz = false,
             includeYeelight = false,
-            network = wifiNetwork
+            network = wifiNetwork,
+            transport = transport
         )
 
         // ── NetBIOS только там, где нет ни идентичности, ни ARP-MAC ──
-        val netbiosMacs = probeNetbiosMacs(candidates, arpEntries, broadcastHits, wifiNetwork)
+        val netbiosMacs = probeNetbiosMacs(candidates, arpEntries, broadcastHits, wifiNetwork, transport)
 
         // ── Адресная идентификация (Shelly / Tasmota / Yeelight по TCP) ──
         val hostPorts = candidates.associateWith { openPorts[it] ?: emptyList() }
@@ -659,7 +662,8 @@ class HomeSkill @Inject constructor(
         candidates: Set<String>,
         arp: Map<String, String>,
         hits: List<IdentityHit>,
-        network: android.net.Network? = null
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
     ): Map<String, String> {
         val known = (arp.keys + hits.map { it.ip }).toSet()
         val targets = candidates.filter { it !in known }
@@ -670,7 +674,7 @@ class HomeSkill @Inject constructor(
         try {
             val tasks = targets.map { ip ->
                 java.util.concurrent.Callable {
-                    val mac = UdpProber.discoverNetbios(ip, NETBIOS_TIMEOUT_MS, network)
+                    val mac = UdpProber.discoverNetbios(ip, NETBIOS_TIMEOUT_MS, network, transport)
                     if (mac != null) result[ip] = mac
                 }
             }
@@ -1026,7 +1030,8 @@ class HomeSkill @Inject constructor(
             val firstPass = TcpScanner.scanPorts(
                 subnetIps,
                 listOf(80, 443, 55443),
-                network = wifiNetwork
+                network = wifiNetwork,
+                transport = transport
             )
             if (firstPass.isNotEmpty()) {
                 hits = identityRegistry.identify(

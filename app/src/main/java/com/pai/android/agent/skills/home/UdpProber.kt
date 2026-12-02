@@ -1,6 +1,9 @@
 package com.pai.android.agent.skills.home
 
 import android.util.Log
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.DatagramPacket
@@ -8,6 +11,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.Socket
 import java.net.InetSocketAddress
+import java.util.concurrent.TimeUnit
 
 /**
  * UDP/TCP обнаружение устройств в локальной сети.
@@ -28,6 +32,44 @@ object UdpProber {
         val mac: String? = null
     )
 
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(1500, TimeUnit.MILLISECONDS)
+        .readTimeout(1500, TimeUnit.MILLISECONDS)
+        .callTimeout(2000, TimeUnit.MILLISECONDS)
+        .retryOnConnectionFailure(false)
+        .build()
+
+    private fun udpSocket(
+        transport: LocalNetworkTransport?,
+        timeoutMs: Int,
+        network: android.net.Network?
+    ): DatagramSocket {
+        transport?.openUdp(timeoutMs)?.let { return it }
+        return DatagramSocket().apply {
+            broadcast = true
+            soTimeout = timeoutMs.coerceAtLeast(100)
+            try { network?.bindSocket(this) } catch (_: Exception) { }
+        }
+    }
+
+    private fun tcpSocket(
+        transport: LocalNetworkTransport?,
+        ip: String,
+        port: Int,
+        timeoutMs: Int,
+        network: android.net.Network?
+    ): Socket? {
+        transport?.openTcp(ip, port, timeoutMs)?.let { return it }
+        return try {
+            Socket().apply {
+                try { network?.bindSocket(this) } catch (_: Exception) { }
+                connect(InetSocketAddress(ip, port), timeoutMs)
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /**
      * @param includeWiz false, если WiZ уже опрошен слоем идентичности
      *        (IdentityRegistry даёт MAC + состояние одним пакетом, здесь — только MAC)
@@ -37,13 +79,14 @@ object UdpProber {
         ips: Collection<String>,
         includeWiz: Boolean = true,
         includeYeelight: Boolean = true,
-        network: android.net.Network? = null
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
     ): Map<String, ProbeResult> {
         val results = mutableMapOf<String, ProbeResult>()
 
         // 1. WiZ broadcast (UDP 38899)
         if (includeWiz) {
-            val wizDevices = discoverWizBroadcast(network)
+            val wizDevices = discoverWizBroadcast(network, transport)
             for ((ip, pr) in wizDevices) {
                 results[ip] = pr
                 Log.d(TAG, "WiZ found: $ip mac=${pr.mac}")
@@ -51,7 +94,7 @@ object UdpProber {
         }
 
         // 2. MiIO broadcast (UDP 54321) — Xiaomi умный дом
-        val miioDevices = discoverMiioBroadcast(network)
+        val miioDevices = discoverMiioBroadcast(network, transport)
         for ((ip, pr) in miioDevices) {
             if (ip !in results) {
                 results[ip] = pr
@@ -61,7 +104,7 @@ object UdpProber {
 
         // 3. Yeelight SSDP (UDP 1982) — порт исправлен с 4321
         if (includeYeelight) {
-            val yeelightDevices = discoverYeelightMulticast(network)
+            val yeelightDevices = discoverYeelightMulticast(network, transport)
             for ((ip, pr) in yeelightDevices) {
                 if (ip !in results) {
                     results[ip] = pr
@@ -73,7 +116,7 @@ object UdpProber {
         // 4. MQTT probe (TCP 1883/8883)
         for (ip in ips) {
             if (ip in results) continue
-            val mqttFp = checkMqtt(ip)
+            val mqttFp = checkMqtt(ip, network, transport)
             if (mqttFp != null) results[ip] = mqttFp
         }
 
@@ -85,17 +128,20 @@ object UdpProber {
      * WiZ broadcast discovery на порт 38899.
      * Все WiZ лампы в сети отвечают на один broadcast.
      */
-    private fun discoverWizBroadcast(network: android.net.Network? = null): Map<String, ProbeResult> {
+    private fun discoverWizBroadcast(
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
+    ): Map<String, ProbeResult> {
         val result = mutableMapOf<String, ProbeResult>()
         try {
-            val socket = DatagramSocket()
-            try { network?.bindSocket(socket) } catch (_: Exception) { }
-            socket.broadcast = true
-            socket.soTimeout = 1500
+            val socket = udpSocket(transport, 1500, network)
 
             val json = "{\"method\":\"registration\",\"params\":{\"phoneMac\":\"AAAAAAAAAAAA\",\"register\":false,\"phoneIp\":\"1.2.3.4\",\"id\":\"1\"}}"
             val data = json.toByteArray(Charsets.UTF_8)
-            socket.send(DatagramPacket(data, data.size, InetAddress.getByName("255.255.255.255"), 38899))
+            val targets = listOfNotNull(transport?.broadcastAddress(), "255.255.255.255").distinct()
+            for (target in targets) {
+                socket.send(DatagramPacket(data, data.size, InetAddress.getByName(target), 38899))
+            }
 
             val buf = ByteArray(2048)
             val endTime = System.currentTimeMillis() + 5000
@@ -139,13 +185,13 @@ object UdpProber {
      * Типичный ответ от Roborock/Xiaomi увлажнителя:
      * {"result":{"life":1234,"mac":"aa:bb:cc:dd:ee:ff","model":"roborock.vacuum.s5e","fw_ver":"3.5.8","ip":"192.168.0.50"}}
      */
-    private fun discoverMiioBroadcast(network: android.net.Network? = null): Map<String, ProbeResult> {
+    private fun discoverMiioBroadcast(
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
+    ): Map<String, ProbeResult> {
         val result = mutableMapOf<String, ProbeResult>()
         try {
-            val socket = DatagramSocket()
-            try { network?.bindSocket(socket) } catch (_: Exception) { }
-            socket.broadcast = true
-            socket.soTimeout = 2000
+            val socket = udpSocket(transport, 2000, network)
 
             // MiIO handshake — БИНАРНЫЙ пакет, а не JSON.
             // 32 байта: magic 21 31 00 20 + 28 байт 0xFF.
@@ -160,7 +206,10 @@ object UdpProber {
                 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
                 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte()
             )
-            socket.send(DatagramPacket(data, data.size, InetAddress.getByName("255.255.255.255"), 54321))
+            val targets = listOfNotNull(transport?.broadcastAddress(), "255.255.255.255").distinct()
+            for (target in targets) {
+                socket.send(DatagramPacket(data, data.size, InetAddress.getByName(target), 54321))
+            }
 
             val buf = ByteArray(2048)
             val endTime = System.currentTimeMillis() + 3000
@@ -261,15 +310,14 @@ object UdpProber {
      * Yeelight не отдают MAC в самом M-SEARCH ответе, поэтому после получения Location
      * делаем HTTP GET по Location и парсим MAC из XML или JSON описания.
      */
-    private fun discoverYeelightMulticast(network: android.net.Network? = null): Map<String, ProbeResult> {
+    private fun discoverYeelightMulticast(
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
+    ): Map<String, ProbeResult> {
         val result = mutableMapOf<String, ProbeResult>()
-        val socket = DatagramSocket()
+        val socket = udpSocket(transport, 1500, network)
 
         try {
-            try { network?.bindSocket(socket) } catch (_: Exception) { }
-            socket.broadcast = true
-            socket.soTimeout = 1500
-
             val searchMsg = (
                 "M-SEARCH * HTTP/1.1\r\n" +
                 "HOST: 239.255.255.250:1982\r\n" +
@@ -295,7 +343,7 @@ object UdpProber {
                     val location = extractLocation(response)
                     if (location != null) {
                         // Пробуем получить информацию через HTTP API (порт 55443)
-                        val mac = fetchYeelightMac(ip, location)
+                        val mac = fetchYeelightMac(ip, location, transport)
                         result[ip] = ProbeResult(
                             protocol = "yeelight",
                             fingerprint = "yeelight",
@@ -320,24 +368,23 @@ object UdpProber {
      * Пробует получить MAC Yeelight лампы через HTTP API.
      * Yeelight HTTP API (порт 55443): POST /...
      */
-    private fun fetchYeelightMac(ip: String, location: String): String? {
+    private fun fetchYeelightMac(
+        ip: String,
+        location: String,
+        transport: LocalNetworkTransport?
+    ): String? {
         // Сначала пробуем Yeelight HTTP API (порт 55443)
         try {
-            val url = java.net.URL("http://$ip:55443/")
-            val conn = url.openConnection() as java.net.HttpURLConnection
-            conn.connectTimeout = 1500
-            conn.readTimeout = 1500
-            conn.requestMethod = "GET"
-
-            if (conn.responseCode == 200) {
-                val body = conn.inputStream.bufferedReader().readText()
-                conn.disconnect()
-
-                // Ищем MAC в JSON или HTML ответе
-                val macPattern = Regex("""([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}""")
-                val macMatch = macPattern.find(body)
-                if (macMatch != null) {
-                    return macMatch.value.lowercase()
+            val client = transport?.httpClient(httpClient) ?: httpClient
+            val request = Request.Builder().url("http://$ip:55443/").build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    val macPattern = Regex("""([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}""")
+                    val macMatch = macPattern.find(body)
+                    if (macMatch != null) {
+                        return macMatch.value.lowercase()
+                    }
                 }
             }
         } catch (_: Exception) {}
@@ -358,11 +405,14 @@ object UdpProber {
      * Последние 6 байт ответа = MAC-адрес устройства.
      * Работает для Windows, Samba, некоторых ТВ и Linux.
      */
-    fun discoverNetbios(ip: String, timeoutMs: Int = 1500, network: android.net.Network? = null): String? {
+    fun discoverNetbios(
+        ip: String,
+        timeoutMs: Int = 1500,
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
+    ): String? {
         return try {
-            val socket = DatagramSocket()
-            try { network?.bindSocket(socket) } catch (_: Exception) { }
-            socket.soTimeout = timeoutMs
+            val socket = udpSocket(transport, timeoutMs, network)
 
             // NetBIOS Node Status Request (RFC 1002)
             val request = byteArrayOf(
@@ -408,11 +458,14 @@ object UdpProber {
     /**
      * MQTT probe: подключается к TCP порту 1883/8883.
      */
-    private fun checkMqtt(ip: String): ProbeResult? {
+    private fun checkMqtt(
+        ip: String,
+        network: android.net.Network? = null,
+        transport: LocalNetworkTransport? = null
+    ): ProbeResult? {
         for (port in listOf(1883, 8883)) {
             try {
-                val socket = Socket()
-                socket.connect(InetSocketAddress(ip, port), 1000)
+                val socket = tcpSocket(transport, ip, port, 1000, network) ?: continue
 
                 // MQTT CONNECT packet
                 val connect = byteArrayOf(
