@@ -6,6 +6,7 @@ import android.net.LinkAddress
 import android.net.Network
 import android.net.NetworkCapabilities
 import dagger.hilt.android.qualifiers.ApplicationContext
+import okhttp3.OkHttpClient
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.Socket
@@ -49,7 +50,7 @@ class LanNetwork @Inject constructor(
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
             }
         } catch (e: Exception) {
-            println("LanNetwork: wifiNetwork error — \${e.message}")
+            println("LanNetwork: wifiNetwork error — ${e.message}")
             null
         }
     }
@@ -74,10 +75,46 @@ class LanNetwork @Inject constructor(
      * отбрасывают глобальный broadcast, но пропускают broadcast своей подсети.
      */
     fun broadcastAddress(): String? {
-        val ip = wifiIpv4() ?: return null
-        val parts = ip.split(".")
-        if (parts.size != 4) return null
-        return "\${parts[0]}.\${parts[1]}.\${parts[2]}.255"
+        return try {
+            val cm = connectivity ?: return broadcastAddressFor(wifiIpv4() ?: return null)
+            val network = wifiNetwork() ?: return broadcastAddressFor(wifiIpv4() ?: return null)
+            val link = cm.getLinkProperties(network) ?: return broadcastAddressFor(wifiIpv4() ?: return null)
+            val linkAddress = link.linkAddresses.firstOrNull { it.address is Inet4Address }
+                ?: return broadcastAddressFor(wifiIpv4() ?: return null)
+            subnetBroadcast(linkAddress.address.hostAddress, linkAddress.prefixLength)
+                ?: broadcastAddressFor(linkAddress.address.hostAddress)
+        } catch (e: Exception) {
+            println("LanNetwork: broadcastAddress error — ${e.message}")
+            null
+        }
+    }
+
+    companion object {
+        /**
+         * Чистая функция для тестов: 192.168.1.42 → 192.168.1.255.
+         * Без маски считается домашняя /24.
+         */
+        fun broadcastAddressFor(ip: String): String? = subnetBroadcast(ip, 24)
+
+        /** Broadcast с учётом реальной длины префикса (например, /16 или /20). */
+        fun subnetBroadcast(ip: String, prefixLength: Int): String? {
+            if (prefixLength !in 0..32) return null
+            val octets = ip.trim().split(".")
+            if (octets.size != 4) return null
+            var value = 0L
+            for (part in octets) {
+                val octet = part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null
+                value = (value shl 8) or octet.toLong()
+            }
+            val mask = if (prefixLength == 0) 0L else (0xFFFFFFFFL shl (32 - prefixLength)) and 0xFFFFFFFFL
+            val broadcast = (value or (mask.inv() and 0xFFFFFFFFL)) and 0xFFFFFFFFL
+            return listOf(
+                (broadcast shr 24) and 0xFF,
+                (broadcast shr 16) and 0xFF,
+                (broadcast shr 8) and 0xFF,
+                broadcast and 0xFF
+            ).joinToString(".")
+        }
     }
 
     /** Привязать UDP-сокет к Wi-Fi. Возвращает true, если привязка удалась. */
@@ -87,7 +124,7 @@ class LanNetwork @Inject constructor(
             network.bindSocket(socket)
             true
         } catch (e: Exception) {
-            println("LanNetwork: bind(DatagramSocket) error — \${e.message}")
+            println("LanNetwork: bind(DatagramSocket) error — ${e.message}")
             false
         }
     }
@@ -99,8 +136,31 @@ class LanNetwork @Inject constructor(
             network.bindSocket(socket)
             true
         } catch (e: Exception) {
-            println("LanNetwork: bind(Socket) error — \${e.message}")
+            println("LanNetwork: bind(Socket) error — ${e.message}")
             false
         }
     }
+
+    /**
+     * HTTP-клиент, привязанный к Wi-Fi. Без этого при VPN запросы к
+     * локальным устройствам уходят в туннель и выглядят как «устройство offline».
+     */
+    fun boundHttpClient(base: OkHttpClient): OkHttpClient {
+        val network = wifiNetwork() ?: return base
+        val cached = httpClientCache
+        if (httpClientNetwork === network && cached != null) return cached
+        return base.newBuilder()
+            .socketFactory(network.socketFactory)
+            .build()
+            .also {
+                httpClientNetwork = network
+                httpClientCache = it
+            }
+    }
+
+    @Volatile
+    private var httpClientNetwork: Network? = null
+
+    @Volatile
+    private var httpClientCache: OkHttpClient? = null
 }

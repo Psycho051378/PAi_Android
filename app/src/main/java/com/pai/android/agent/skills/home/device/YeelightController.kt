@@ -1,6 +1,7 @@
 package com.pai.android.agent.skills.home.device
 
 import com.pai.android.agent.skills.home.identity.DeviceState
+import com.pai.android.agent.skills.home.net.LanNetwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -25,7 +26,9 @@ import javax.inject.Singleton
  * Yeelight поддерживает до 4 одновременных соединений — этого достаточно.
  */
 @Singleton
-class YeelightController @Inject constructor() : StatefulController {
+class YeelightController @Inject constructor(
+    private val lanNetwork: LanNetwork
+) : StatefulController {
 
     override val protocol: String = "YEELIGHT"
 
@@ -103,6 +106,7 @@ class YeelightController @Inject constructor() : StatefulController {
         var socket: Socket? = null
         return try {
             socket = Socket()
+            lanNetwork.bind(socket)
             socket.connect(InetSocketAddress(ip, effectivePort), TIMEOUT_MS)
             socket.soTimeout = TIMEOUT_MS
 
@@ -174,6 +178,7 @@ class YeelightController @Inject constructor() : StatefulController {
         var socket: Socket? = null
         return try {
             socket = Socket()
+            lanNetwork.bind(socket)
             socket.connect(InetSocketAddress(ip, effectivePort), TIMEOUT_MS)
             socket.soTimeout = TIMEOUT_MS
 

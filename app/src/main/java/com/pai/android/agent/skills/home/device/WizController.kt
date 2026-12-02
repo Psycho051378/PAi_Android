@@ -59,9 +59,15 @@ class WizController @Inject constructor(
     }
 
     override suspend fun setColorTemp(ip: String, port: Int, temp: Int): ControlResult {
-        // WiZ: temp in range 0-100 (0=cold, 100=warm)
-        val clamped = temp.coerceIn(0, 100)
-        return sendCommand(ip, port, """{"method":"setPilot","params":{"state":true,"temp":$clamped}}""")
+        // DeviceController принимает Кельвины; WiZ setPilot — 0..100 (0=холодный).
+        val wizTemp = toWizTemp(temp)
+        return sendCommand(ip, port, """{"method":"setPilot","params":{"state":true,"temp":$wizTemp}}""")
+    }
+
+    private fun toWizTemp(temp: Int): Int {
+        if (temp in 0..100) return temp
+        val kelvin = temp.coerceIn(2200, 6500)
+        return ((6500 - kelvin) * 100 / (6500 - 2200)).coerceIn(0, 100)
     }
 
     override suspend fun setRGB(ip: String, port: Int, r: Int, g: Int, b: Int): ControlResult {
@@ -126,8 +132,8 @@ class WizController @Inject constructor(
      * Установить цветовую температуру всего света (broadcast).
      */
     suspend fun broadcastColorTemp(temp: Int): ControlResult {
-        val clamped = temp.coerceIn(0, 100)
-        return sendBroadcast("""{"method":"setPilot","params":{"state":true,"temp":$clamped}}""")
+        val wizTemp = toWizTemp(temp)
+        return sendBroadcast("""{"method":"setPilot","params":{"state":true,"temp":$wizTemp}}""")
     }
 
     /**
@@ -149,8 +155,9 @@ class WizController @Inject constructor(
                 """{"method":"setPilot","params":{"state":${level > 0},"dimming":$level}}"""
             }
             "set_color_temp" -> {
-                val temp = (params["temp"] as? Number)?.toInt()?.coerceIn(0, 100) ?: 50
-                """{"method":"setPilot","params":{"state":true,"temp":$temp}}"""
+                val temp = (params["temp"] as? Number)?.toInt() ?: 3500
+                val wizTemp = toWizTemp(temp)
+                """{"method":"setPilot","params":{"state":true,"temp":$wizTemp}}"""
             }
             "set_rgb" -> {
                 val r = (params["r"] as? Number)?.toInt()?.coerceIn(0, 255) ?: 255
@@ -213,6 +220,7 @@ class WizController @Inject constructor(
     private suspend fun sendCommand(ip: String, port: Int, payload: String): ControlResult {
         return try {
             val socket = DatagramSocket()
+            lanNetwork.bind(socket)
             socket.soTimeout = TIMEOUT_MS
 
             val addr = InetAddress.getByName(ip)

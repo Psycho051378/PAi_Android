@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills.home.device
 
+import com.pai.android.agent.skills.home.net.LanNetwork
 import com.pai.android.agent.skills.home.identity.DeviceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,7 +36,7 @@ import javax.inject.Singleton
  * Все методы thread-safe (каждый вызов создаёт свой HTTP-запрос).
  */
 @Singleton
-class ShellyController @Inject constructor() : StatefulController {
+class ShellyController @Inject constructor(private val lanNetwork: LanNetwork) : StatefulController {
 
     override val protocol: String = "SHELLY"
 
@@ -106,7 +107,7 @@ class ShellyController @Inject constructor() : StatefulController {
                 .url("http://$ip:$effectivePort/rpc")
                 .post(body)
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val bodyStr = response.body?.string() ?: ""
             response.close()
 
@@ -117,7 +118,7 @@ class ShellyController @Inject constructor() : StatefulController {
                 val fallbackRequest = Request.Builder()
                     .url("http://$ip:$effectivePort/roller/$channel?go=$action")
                     .build()
-                val fallbackResp = httpClient.newCall(fallbackRequest).execute()
+                val fallbackResp = lanNetwork.boundHttpClient(httpClient).newCall(fallbackRequest).execute()
                 val fallbackBody = fallbackResp.body?.string() ?: ""
                 fallbackResp.close()
 
@@ -143,7 +144,7 @@ class ShellyController @Inject constructor() : StatefulController {
             val gen2Req = Request.Builder()
                 .url("http://$ip:$effectivePort/rpc/Shelly.GetDeviceInfo")
                 .build()
-            val gen2Resp = httpClient.newCall(gen2Req).execute()
+            val gen2Resp = lanNetwork.boundHttpClient(httpClient).newCall(gen2Req).execute()
             val gen2Body = gen2Resp.body?.string() ?: ""
             gen2Resp.close()
 
@@ -157,7 +158,7 @@ class ShellyController @Inject constructor() : StatefulController {
             val gen1Req = Request.Builder()
                 .url("http://$ip:$effectivePort/settings")
                 .build()
-            val gen1Resp = httpClient.newCall(gen1Req).execute()
+            val gen1Resp = lanNetwork.boundHttpClient(httpClient).newCall(gen1Req).execute()
             val gen1Body = gen1Resp.body?.string() ?: ""
             gen1Resp.close()
 
@@ -292,7 +293,7 @@ class ShellyController @Inject constructor() : StatefulController {
                 .url("http://$ip:$port/rpc")
                 .post(body)
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val bodyStr = response.body?.string() ?: ""
             val success = response.isSuccessful
             response.close()
@@ -320,7 +321,7 @@ class ShellyController @Inject constructor() : StatefulController {
             val request = Request.Builder()
                 .url("http://$ip:$port$path")
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val bodyStr = response.body?.string() ?: ""
             val success = response.isSuccessful
             response.close()
@@ -401,7 +402,7 @@ class ShellyController @Inject constructor() : StatefulController {
 
     private fun fetchJson(url: String): JSONObject? {
         return try {
-            val response = httpClient.newCall(Request.Builder().url(url).build()).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(Request.Builder().url(url).build()).execute()
             val body = response.body?.string() ?: ""
             response.close()
             if (body.isBlank()) null else JSONObject(body)

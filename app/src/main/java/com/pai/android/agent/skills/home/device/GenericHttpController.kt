@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills.home.device
 
+import com.pai.android.agent.skills.home.net.LanNetwork
 import com.pai.android.agent.skills.home.identity.DeviceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,7 +37,7 @@ import javax.inject.Singleton
  * ```
  */
 @Singleton
-class GenericHttpController @Inject constructor() : StatefulController {
+class GenericHttpController @Inject constructor(private val lanNetwork: LanNetwork) : StatefulController {
 
     override val protocol: String = "GENERIC_HTTP"
 
@@ -122,7 +123,7 @@ class GenericHttpController @Inject constructor() : StatefulController {
             val request = Request.Builder()
                 .url("http://$ip:$effectivePort/json/info")
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val body = response.body?.string() ?: ""
             response.close()
 
@@ -142,7 +143,7 @@ class GenericHttpController @Inject constructor() : StatefulController {
             val request = Request.Builder()
                 .url("http://$ip:$effectivePort/json/info")
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val body = response.body?.string() ?: ""
             response.close()
 
@@ -163,7 +164,7 @@ class GenericHttpController @Inject constructor() : StatefulController {
             val request = Request.Builder()
                 .url("http://$ip:$effectivePort/json/state")
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val body = response.body?.string() ?: ""
             response.close()
 
@@ -234,7 +235,7 @@ class GenericHttpController @Inject constructor() : StatefulController {
             val request = Request.Builder()
                 .url(url)
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val success = response.isSuccessful
             val body = response.body?.string() ?: ""
             response.close()

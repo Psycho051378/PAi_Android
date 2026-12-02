@@ -278,7 +278,7 @@ class HomeSkill @Inject constructor(
     private suspend fun doScan(): SkillResult {
         println("HomeSkill: doScan started")
         val httpProber = HttpProber(okHttpClient)
-        val ssid = getSsid()
+        val ssid = currentNetworkKey()
         val gatewayIp = getGatewayIp()
         val gatewayMac = if (gatewayIp != null) getGatewayMac(gatewayIp) else null
         val subnet = getSubnet()
@@ -287,7 +287,7 @@ class HomeSkill @Inject constructor(
 
         if (ssid == null) {
             return SkillResult.Success(
-                message = "⚠️ Не удалось определить сеть. Проверьте подключение к Wi-Fi.",
+                message = "⚠️ Не удалось определить сеть. Проверьте подключение к Wi-Fi и разрешение «Устройства поблизости».",
                 responseType = ResponseType.TEXT
             )
         }
@@ -295,7 +295,7 @@ class HomeSkill @Inject constructor(
         // Сеть Wi-Fi: все сокеты сканирования привязываются к ней, иначе при
         // активном VPN broadcast/multicast уходят в туннель и сеть «пустая».
         val wifiNetwork = lanNetwork.wifiNetwork()
-        println("HomeSkill: wifi network = \${wifiNetwork != null}, ip = \${lanNetwork.wifiIpv4()}, bcast = \${lanNetwork.broadcastAddress()}")
+        println("HomeSkill: wifi network = ${wifiNetwork != null}, ip = ${lanNetwork.wifiIpv4()}, bcast = ${lanNetwork.broadcastAddress()}")
 
         // ── Параллельный сбор сигналов: ping, mDNS/SSDP, broadcast-идентификация ──
         val startedAt = System.currentTimeMillis()
@@ -348,7 +348,7 @@ class HomeSkill @Inject constructor(
                 openPorts[ip] = ((openPorts[ip] ?: emptyList()) + ports).distinct().sorted()
             }
         }
-        val httpInfo = httpProber.probeAll(openPorts)
+        val httpInfo = httpProber.probeAll(openPorts, wifiNetwork)
         val httpHints = httpInfo.mapValues { it.value.fingerprint ?: "" }
 
         // ── UDP: MiIO-инвентарь и MQTT. WiZ/Yeelight уже опрошены слоем идентичности ──
@@ -488,7 +488,26 @@ class HomeSkill @Inject constructor(
         }
 
         println("HomeSkill: doScan done за ${System.currentTimeMillis() - startedAt} мс")
-        return SkillResult.Success(message = sb.toString(), responseType = ResponseType.TEXT)
+        return SkillResult.Success(
+            message = sb.toString(),
+            data = mapOf(
+                "network" to ssid,
+                "gateway" to (gatewayIp ?: ""),
+                "subnet" to subnet,
+                "devices" to deviceEntries.map { entry ->
+                    mapOf(
+                        "identity" to entry.identity,
+                        "ip" to entry.ip,
+                        "mac" to entry.mac,
+                        "hostname" to entry.hostname,
+                        "type" to entry.deviceTypeName,
+                        "protocol" to entry.protocolName,
+                        "port" to entry.port
+                    )
+                }
+            ),
+            responseType = ResponseType.TEXT
+        )
     }
 
     /** Элемент результата сканирования, ещё не записанный в БД. */
@@ -930,10 +949,10 @@ class HomeSkill @Inject constructor(
     }
 
     private suspend fun doControl(query: String): SkillResult {
-        val ssid = getSsid()
+        val ssid = currentNetworkKey()
         if (ssid == null) {
             return SkillResult.Success(
-                message = "❌ Не удалось определить текущую сеть.",
+                message = "❌ Не удалось определить текущую сеть. Проверьте Wi-Fi.",
                 responseType = ResponseType.TEXT
             )
         }
@@ -1185,8 +1204,19 @@ class HomeSkill @Inject constructor(
             val wm = context.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return null
             val info = wm.connectionInfo ?: return null
             val ssid = info.ssid ?: return null
-            ssid.removeSurrounding("\"").ifBlank { null }
+            ssid.removeSurrounding("\"")
+                .takeIf { it.isNotBlank() && !it.contains("unknown", ignoreCase = true) && it != "0x" }
         } catch (e: Exception) { null }
+    }
+
+    /**
+     * Ключ сети для БД. SSID на Android 13+ может быть скрыт без NEARBY_WIFI_DEVICES;
+     * тогда используем подсеть, но только если Wi-Fi действительно подключён.
+     */
+    private fun currentNetworkKey(): String? {
+        getSsid()?.let { return it }
+        if (lanNetwork.wifiNetwork() == null) return null
+        return "wifi-${getSubnet().substringBefore('/')}"
     }
 
     private fun getMyIp(): String {

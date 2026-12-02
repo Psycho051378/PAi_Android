@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills.home.device
 
+import com.pai.android.agent.skills.home.net.LanNetwork
 import com.pai.android.agent.skills.home.identity.DeviceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,7 +28,7 @@ import javax.inject.Singleton
  * Tasmota возвращает JSON: {"POWER":"ON"}, {"Dimmer":50}, {"Color":"00FF00"}
  */
 @Singleton
-class TasmotaController @Inject constructor() : StatefulController {
+class TasmotaController @Inject constructor(private val lanNetwork: LanNetwork) : StatefulController {
 
     override val protocol: String = "TASMOTA"
 
@@ -123,7 +124,7 @@ class TasmotaController @Inject constructor() : StatefulController {
             val request = Request.Builder()
                 .url("http://$ip:$effectivePort/cm?cmnd=Status%200")
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val body = response.body?.string() ?: ""
             response.close()
 
@@ -145,7 +146,7 @@ class TasmotaController @Inject constructor() : StatefulController {
             val request = Request.Builder()
                 .url("http://$ip:$effectivePort/cm?cmnd=$cmnd")
                 .build()
-            val response = httpClient.newCall(request).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(request).execute()
             val bodyStr = response.body?.string() ?: ""
             val success = response.isSuccessful
             response.close()
@@ -230,7 +231,7 @@ class TasmotaController @Inject constructor() : StatefulController {
 
     private fun fetchJson(url: String): JSONObject? {
         return try {
-            val response = httpClient.newCall(Request.Builder().url(url).build()).execute()
+            val response = lanNetwork.boundHttpClient(httpClient).newCall(Request.Builder().url(url).build()).execute()
             val body = response.body?.string() ?: ""
             response.close()
             if (body.isBlank()) null else JSONObject(body)

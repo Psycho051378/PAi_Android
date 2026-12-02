@@ -60,7 +60,7 @@ class WizIdentityProbe @Inject constructor(
                 try {
                     socket.send(DatagramPacket(payload, payload.size, InetAddress.getByName(target), PORT))
                 } catch (e: Exception) {
-                    println("WizIdentityProbe: broadcast to \$target failed — \${e.message}")
+                    println("WizIdentityProbe: broadcast to $target failed — ${e.message}")
                 }
             }
 

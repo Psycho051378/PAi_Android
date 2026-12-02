@@ -155,11 +155,11 @@ class YeelightIdentityProbe @Inject constructor(
                 }
             }
         } catch (e: Exception) {
-            println("YeelightIdentityProbe: unicast sweep error — \${e.message}")
+            println("YeelightIdentityProbe: unicast sweep error — ${e.message}")
         } finally {
             try { socket?.close() } catch (_: Exception) { }
         }
-        println("YeelightIdentityProbe: unicast sweep found \${hits.size} lamps")
+        println("YeelightIdentityProbe: unicast sweep found ${hits.size} lamps")
         hits.values.toList()
     }
 

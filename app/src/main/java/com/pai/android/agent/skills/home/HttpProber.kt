@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills.home
 
+import android.net.Network
 import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,7 +47,30 @@ class HttpProber(
     /**
      * Опрашивает все IP с открытыми портами.
      */
-    fun probeAll(openPorts: Map<String, List<Int>>): Map<String, HttpInfo> {
+    fun probeAll(
+        openPorts: Map<String, List<Int>>,
+        network: Network? = null
+    ): Map<String, HttpInfo> {
+        val base = if (network != null) {
+            client.newBuilder().socketFactory(network.socketFactory).build()
+        } else {
+            client
+        }
+        val probeClient = base.newBuilder()
+            .connectTimeout(500, TimeUnit.MILLISECONDS)
+            .readTimeout(900, TimeUnit.MILLISECONDS)
+            .callTimeout(1200, TimeUnit.MILLISECONDS)
+            .build()
+        val secureClient = if (network != null) {
+            trustAllClient.newBuilder().socketFactory(network.socketFactory).build()
+        } else {
+            trustAllClient
+        }.newBuilder()
+            .connectTimeout(500, TimeUnit.MILLISECONDS)
+            .readTimeout(900, TimeUnit.MILLISECONDS)
+            .callTimeout(1200, TimeUnit.MILLISECONDS)
+            .build()
+
         val result = mutableMapOf<String, HttpInfo>()
         for ((ip, ports) in openPorts) {
             var identified = false
@@ -65,7 +89,8 @@ class HttpProber(
                     break
                 }
                 if (port in PROBE_PORTS) {
-                    val info = probe(ip, port)
+                    val isSecure = port == 443 || port == 8443 || port == 8883
+                    val info = probe(ip, port, if (isSecure) secureClient else probeClient)
                     if (info != null) {
                         result[ip] = info
                         identified = true
@@ -86,10 +111,9 @@ class HttpProber(
     /**
      * Делает HTTP GET запрос на {ip}:{port}/ и парсит ответ.
      */
-    private fun probe(ip: String, port: Int): HttpInfo? {
+    private fun probe(ip: String, port: Int, httpClient: OkHttpClient): HttpInfo? {
         val isSecure = port == 443 || port == 8443 || port == 8883
-        val httpClient = if (isSecure) trustAllClient else client
-        
+
         return try {
             val url = if (isSecure) "https://$ip:$port/" else "http://$ip:$port/"
             val request = Request.Builder()

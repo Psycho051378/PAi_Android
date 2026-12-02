@@ -67,6 +67,12 @@ class SmartHomeRepository @Inject constructor(
      */
     suspend fun updateFromScan(networkId: String, rawDevices: List<SmartHomeDevice>) {
         println("🔍 updateFromScan: network=$networkId, scanFound=${rawDevices.size} devices")
+        if (rawDevices.isEmpty()) {
+            // Пустой скан — скорее всего сбой Wi-Fi/разрешений, а не реальное
+            // исчезновение всех устройств. Не помечаем всю сеть absent.
+            println("🔍 updateFromScan: empty scan, keeping existing devices")
+            return
+        }
 
         // 1. Все устройства сети → absent
         dao.markAllAbsent(networkId)
