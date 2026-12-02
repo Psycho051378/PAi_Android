@@ -572,3 +572,20 @@ fallback-плана, запрет кода в `executeLegacy` и проверк�
 `HttpURLConnection`), Python-контроллеры MiIO/Kasa и роутерный Python-скрипт
 по-прежнему используют сеть по умолчанию. Следующий этап — mDNS через
 `NsdManager` вместо самописного парсера.
+
+## 21. Home Network: mDNS через NsdManager (02.12.2026)
+
+Добавлен `NsdDiscovery` на системном `NsdManager`: 14 типов сервисов
+(`_http`, `_googlecast`, `_hap`, `_homekit`, `_miio`, `_yeelight`,
+`_shelly`, `_esphomelib`, `_airplay`, `_raop`, `_ipp`, `_printer`, `_mqtt`,
+`_matter`). Системный resolver сам разбирает сжатые DNS-имена, SRV/TXT и
+IPv4; результат сливается с legacy-парсером по IP, более полная запись
+побеждает.
+
+Legacy mDNS оставлен как fallback: он привязан к Wi-Fi и работает при VPN,
+где NsdManager может уйти в туннель. `HomeSkill` запускает оба поиска
+параллельно под multicast lock.
+
+Проверено: 174 unit-теста, 13 instrumented-тестов (добавлен тест
+`NsdDiscovery` — discovery завершается без падения на пустой сети),
+`:app:assembleDebug`, запуск приложения.

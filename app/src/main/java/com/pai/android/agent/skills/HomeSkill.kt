@@ -25,6 +25,7 @@ import com.pai.android.data.model.Message
 import com.pai.android.agent.skills.home.TcpScanner
 import com.pai.android.agent.skills.home.HttpProber
 import com.pai.android.agent.skills.home.MulticastDiscovery
+import com.pai.android.agent.skills.home.NsdDiscovery
 import com.pai.android.agent.skills.home.UdpProber
 import com.pai.android.agent.skills.home.FingerprintDb
 import com.pai.android.agent.skills.home.identity.IdentityHit
@@ -58,6 +59,7 @@ class HomeSkill @Inject constructor(
     private val identityRegistry: IdentityRegistry,
     private val lanNetwork: LanNetwork,
     private val transport: LocalNetworkTransport,
+    private val nsdDiscovery: NsdDiscovery,
     private val aiRepository: AiRepository,
     private val okHttpClient: OkHttpClient,
     private var routerScanner: RouterScanner? = null,
@@ -306,12 +308,15 @@ class HomeSkill @Inject constructor(
             val mdns = async(Dispatchers.IO) {
                 withMulticastLock { MulticastDiscovery.discover(MDNS_TIMEOUT_MS, transport, wifiNetwork) }
             }
+            val nsd = async(Dispatchers.IO) {
+                withMulticastLock { nsdDiscovery.discover(MDNS_TIMEOUT_MS) }
+            }
             val identity = async(Dispatchers.IO) {
                 withMulticastLock {
                     identityRegistry.broadcastScan(BROADCAST_SCAN_MS, subnetHosts(subnet))
                 }
             }
-            Triple(ping.await(), mdns.await(), identity.await())
+            Triple(ping.await(), mergeMdns(mdns.await(), nsd.await()), identity.await())
         }
         println(
             "HomeSkill: discovery — ping=${aliveHosts.size} mdns=${mdnsDevices.size} " +
@@ -658,6 +663,23 @@ class HomeSkill @Inject constructor(
      * MAC через NetBIOS (UDP 137) — только для хостов, про которые ещё ничего не известно.
      * Последовательный обход с таймаутом 1.5 с на IP растягивал скан на минуты.
      */
+    /** Системный NsdManager дополняет legacy-парсер: берём более полную запись. */
+    private fun mergeMdns(
+        legacy: List<MulticastDiscovery.DiscoveredDevice>,
+        nsd: List<MulticastDiscovery.DiscoveredDevice>
+    ): List<MulticastDiscovery.DiscoveredDevice> {
+        return (legacy + nsd)
+            .groupBy { it.ip }
+            .map { (_, devices) ->
+                devices.maxByOrNull { device ->
+                    (if (device.mac != null) 4 else 0) +
+                        (if (device.serviceType != null) 2 else 0) +
+                        (if (device.friendlyName != null) 1 else 0) +
+                        (if (device.source == "nsd") 1 else 0)
+                } ?: devices.first()
+            }
+    }
+
     private fun probeNetbiosMacs(
         candidates: Set<String>,
         arp: Map<String, String>,

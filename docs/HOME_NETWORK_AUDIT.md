@@ -167,3 +167,9 @@ capability-команды и валидация: `power`, `brightness`, `color_t
 
 Ещё не переведены: `UpnpRouterClient` (HttpURLConnection), Python-контроллеры
 MiIO/Kasa и роутерный Python-скрипт. Следующий шаг — `NsdManager` для mDNS.
+
+## Обновление 02.12.2026: NsdManager
+
+Добавлен `NsdDiscovery` (системный mDNS): 14 service types, resolve SRV/TXT,
+IPv4. Результаты сливаются с legacy mDNS; legacy остаётся fallback'ом для
+VPN/IGMP-сценариев. `HomeSkill` запускает оба источника параллельно.
