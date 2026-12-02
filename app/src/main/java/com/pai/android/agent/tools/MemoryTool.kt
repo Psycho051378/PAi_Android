@@ -136,21 +136,20 @@ class MemoryTool constructor(
         val limit = params["limit"] as? Int ?: 10
         
         val scopeFilter = scope.takeIf { it != "all" }
-        val broad = com.pai.android.data.memory.MemoryRecallIntent.aboutUser(query) ||
-            com.pai.android.data.memory.MemoryRecallIntent.aboutAssistant(query)
-        var facts = if (broad) {
-            memoryRepository.recallFacts(query, scope = scopeFilter, limit = maxOf(limit, 24))
-        } else {
-            memoryRepository.searchActiveFacts(
-                query = query,
-                scope = scopeFilter,
-                limit = limit
-            )
-        }
+        var facts = memoryRepository.searchActiveFacts(
+            query = query,
+            scope = scopeFilter,
+            limit = limit
+        )
 
-        // Если токен-поиск не нашёл — общий активный контекст
+        // Токен-поиск не нашёл конкретных совпадений — это может быть
+        // широкий вопрос («что ты знаешь обо мне»). Отдаём профиль,
+        // не проверяя формулировку по списку фраз.
         if (facts.isEmpty()) {
-            facts = memoryRepository.getFactsForPromptWithScope(query, limit = 20)
+            facts = memoryRepository.getProfileFacts(
+                scope = scopeFilter,
+                limit = maxOf(limit, 24)
+            )
         }
         
         return if (facts.isNotEmpty()) {

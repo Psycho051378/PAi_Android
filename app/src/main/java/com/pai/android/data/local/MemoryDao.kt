@@ -364,7 +364,6 @@ interface MemoryDao {
         SELECT * FROM permanent_memory
         WHERE scope IN ('user', 'global')
           AND status = 'confirmed'
-          AND confidence >= 0.7
           AND (validUntil IS NULL OR validUntil > :now)
         ORDER BY
             CASE scope WHEN 'user' THEN 1 ELSE 2 END,

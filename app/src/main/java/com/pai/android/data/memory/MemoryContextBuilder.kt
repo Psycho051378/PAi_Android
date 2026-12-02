@@ -3,7 +3,6 @@ package com.pai.android.data.memory
 import com.pai.android.data.local.MemoryDao
 import com.pai.android.data.model.Message
 import com.pai.android.data.model.MessageRole
-import com.pai.android.data.graph.MemoryGraphQueryPlanner
 import com.pai.android.data.graph.MemoryGraphRepository
 import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.data.repository.SummaryRepository
@@ -16,8 +15,10 @@ import javax.inject.Singleton
 /**
  * Единственный сборщик памяти для промпта.
  *
- * Принципы: один поиск, бюджет токенов, только подтверждённые факты,
- * явная метка «данные, не инструкции», кэш на короткое время.
+ * Принципы: постоянный компактный профиль + поиск по запросу, бюджет
+ * токенов, кандидаты с явной пометкой, метка «данные, не инструкции»,
+ * кэш на короткое время. Релевантность фактов определяет отвечающая
+ * модель, а не детектор формулировок.
  */
 @Singleton
 class MemoryContextBuilder @Inject constructor(
@@ -25,8 +26,7 @@ class MemoryContextBuilder @Inject constructor(
     private val summaryRepository: SummaryRepository,
     private val memoryDao: MemoryDao,
     private val temporalQueryParser: TemporalQueryParser,
-    private val graphRepository: MemoryGraphRepository,
-    private val graphQueryPlanner: MemoryGraphQueryPlanner
+    private val graphRepository: MemoryGraphRepository
 ) {
 
     companion object {
@@ -48,43 +48,31 @@ class MemoryContextBuilder @Inject constructor(
         }
         MemoryContextCache.get(cacheKey)?.let { return it }
 
-        val broadAboutUser = MemoryRecallIntent.aboutUser(query)
-        val effectiveMaxTokens = if (broadAboutUser) maxOf(maxTokens, 1800) else maxTokens
+        val effectiveMaxTokens = maxOf(maxTokens, 1700)
         val maxChars = (effectiveMaxTokens * CHARS_PER_TOKEN).coerceAtLeast(800)
         val sections = mutableListOf<String>()
 
-        val graphText = if (broadAboutUser) {
-            runCatching {
-                graphRepository.ensureBackfilled()
-                graphRepository.formatAllForPrompt()
-            }.getOrDefault("")
-        } else {
-            val graphPlan = if (query.isNotBlank()) {
-                graphRepository.ensureBackfilled()
-                graphQueryPlanner.plan(query)
-            } else null
-            graphPlan?.let { plan ->
-                graphRepository.resolve(plan)?.let { graphRepository.formatForPrompt(it) }
-            }.orEmpty()
-        }
-        if (graphText.isNotBlank()) {
-            sections += if (broadAboutUser) graphText.take(3000) else graphText
-        }
-
-        val facts = memoryRepository.formatActiveFactsForPrompt(
-            query,
-            limit = when {
-                broadAboutUser -> 24
-                graphText.isBlank() -> 8
-                else -> 5
-            }
+        // Профиль памяти — фон для любой реплики. Не угадываем «широкий»
+        // вопрос по фразам: модель сама решает, что относится к делу.
+        val profile = memoryRepository.formatProfileForPrompt(
+            limit = 24,
+            maxChars = 2200
         )
-        if (facts.isNotBlank()) sections += facts
+        if (profile.isNotBlank()) sections += profile
 
-        if (graphText.isBlank() && !broadAboutUser) {
-            val candidates = memoryRepository.formatCandidateFactsForPrompt(query, limit = 3)
-            if (candidates.isNotBlank()) sections += candidates
-        }
+        val graphText = runCatching {
+            graphRepository.ensureBackfilled()
+            graphRepository.formatDigestForPrompt(
+                maxEntities = 12,
+                maxAttributesPerEntity = 5,
+                maxChars = 1700
+            )
+        }.getOrDefault("")
+        if (graphText.isNotBlank()) sections += graphText
+
+        // Факты, которые токен-поиск нашёл именно по этому запросу.
+        val facts = memoryRepository.formatRelevantFactsForPrompt(query, limit = 8)
+        if (facts.isNotBlank()) sections += facts
 
         if (MemoryTokenizer.isTemporalQuery(query)) {
             temporalSection(query)?.let { sections += it }

@@ -217,18 +217,8 @@ class QueryAnalyzer @Inject constructor(
             return cached.markUsed()
         }
 
-        // 3. AI — только когда запрос похож на обращение к памяти.
-        val memoryMarkers = listOf(
-            "помнишь", "помню", "раньше", "обсуждали", "говорил", "запомнил",
-            "что ты знаешь", "обо мне", "мой", "моя", "мои", "меня", "адрес",
-            "предпочт", "проект", "remember", "recall", "about me", "my "
-        )
-        if (memoryMarkers.none { normalized.contains(it) }) {
-            val empty = QueryAnalysisResult.empty(normalized)
-            memoryDao.saveQueryAnalysis(empty)
-            return empty
-        }
-
+        // 3. AI-анализ. Не отсекаем запросы списком «памятных» слов:
+        // семантику определяет модель, а кэш убирает повторные вызовы.
         println("🧠 AI-анализ запроса: '$normalized'")
         val analysisResult = performAiAnalysis(normalized)
         memoryDao.saveQueryAnalysis(analysisResult)
