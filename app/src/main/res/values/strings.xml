@@ -93,8 +93,6 @@
     <string name="settings_ai_roles_desc">Управление ролями и системными промптами</string>
     <string name="settings_web_search">Веб-поиск</string>
     <string name="settings_web_search_desc">Настройки поиска в интернете</string>
-    <string name="settings_home_network">Дом и сеть</string>
-    <string name="settings_home_network_desc">Сканирование сети, устройства, Home Assistant</string>
     <string name="settings_appearance">Внешний вид</string>
     <string name="settings_appearance_desc">Тема, цвета, шрифты</string>
     <string name="settings_proactive">Проактивный режим</string>

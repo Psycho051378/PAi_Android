@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.DevicesOther
 import androidx.compose.material.icons.filled.Notifications
 
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,14 +117,6 @@ fun SettingsScreen(
             icon = Icons.Default.Search,
             route = Screen.WebSearchSettings.route,
             color = Color(0xFF4CAF50)
-        ),
-        SettingsItem(
-            id = "home_network",
-            title = stringResource(R.string.settings_home_network),
-            description = stringResource(R.string.settings_home_network_desc),
-            icon = Icons.Default.Wifi,
-            route = Screen.RouterSettings.route,
-            color = Color(0xFF2196F3)
         ),
         SettingsItem(
             id = "appearance",
@@ -286,7 +277,6 @@ fun SettingsScreen(
                                 Screen.ProviderSettings.route,
                                 Screen.RoleList.route,
                                 Screen.WebSearchSettings.route,
-                                Screen.RouterSettings.route,
                                 Screen.AppearanceSettings.route,
                                 Screen.PermissionsSettings.route,
                                 Screen.ProactiveSettings.route,
