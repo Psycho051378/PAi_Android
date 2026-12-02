@@ -47,6 +47,11 @@ object ToolCommandAliases {
         "remember" to "save_fact",
         "store" to "save_fact",
         "add" to "save_fact",
+        "update" to "update_fact",
+        "edit" to "update_fact",
+        "forget" to "delete_fact",
+        "delete" to "delete_fact",
+        "remove" to "delete_fact",
         "get" to "get_fact",
         "lookup" to "get_fact"
     )

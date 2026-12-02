@@ -67,7 +67,7 @@ class ReplanPlanner @Inject constructor(
             appendLine("- id шагов начинай с r${replanNumber}_;")
             appendLine("- file_system: только list_files, read_file, write_file, append_file, create_folder,")
             appendLine("  delete, move, rename, copy, get_file_info, edit_file;")
-            appendLine("- memory: только save_fact, search_facts, get_fact;")
+            appendLine("- memory: только save_fact, search_facts, get_fact, update_fact, delete_fact;")
             appendLine("- для путей используй точные значения из результатов или {имя.path};")
             appendLine("- заверши план шагом synthesis, который собирает ответ пользователю;")
             appendLine("- если не хватает данных/подтверждения, synthesis должен прямо спросить пользователя;")

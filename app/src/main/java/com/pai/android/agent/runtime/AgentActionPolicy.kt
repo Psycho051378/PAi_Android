@@ -53,7 +53,15 @@ class AgentActionPolicy @Inject constructor() {
                 decision(StepEffect.READ, RiskLevel.MEDIUM, false, "legacy-движок с внутренними проверками")
 
             "memory" -> when {
-                command == "save_fact" || command == "memory" || command.isBlank() ->
+                command in setOf("delete_fact", "delete", "forget", "remove") ->
+                    decision(
+                        StepEffect.IRREVERSIBLE,
+                        RiskLevel.HIGH,
+                        true,
+                        "удаление факта из памяти"
+                    )
+                command in setOf("save_fact", "save", "update_fact", "update", "edit", "memory") ||
+                    command.isBlank() ->
                     decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "локальная память")
                 else -> decision(StepEffect.READ, RiskLevel.LOW, false, "поиск в памяти")
             }

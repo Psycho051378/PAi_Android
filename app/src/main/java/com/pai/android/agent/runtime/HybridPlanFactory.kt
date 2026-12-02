@@ -80,7 +80,7 @@ class HybridPlanFactory @Inject constructor(
             appendLine("- Не выдумывай навыки, результаты и зависимости.")
             appendLine("- file_system: используй только команды list_files, read_file, write_file, append_file,")
             appendLine("  create_folder, delete, move, rename, copy, get_file_info, edit_file. Не пиши read/list/write/save.")
-            appendLine("- memory: используй только save_fact, search_facts, get_fact. Не пиши search/save/get.")
+            appendLine("- memory: используй только save_fact, search_facts, get_fact, update_fact, delete_fact. Не пиши search/save/get.")
             appendLine("- list_files возвращает {s1.path} (и {s1.primary_path}), если найден ровно один файл.")
             appendLine("  Для read_file передавай {s1.path}, а не {s1}: иначе в path попадёт весь текст списка.")
             appendLine("- Если шаг зависит от файла из предыдущего шага, используй точный путь из data, а не пересказ.")

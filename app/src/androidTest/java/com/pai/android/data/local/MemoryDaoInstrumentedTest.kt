@@ -144,4 +144,27 @@ class MemoryDaoInstrumentedTest {
             dao.getPermanentById("f2")?.status
         )
     }
+
+    @Test
+    fun broadRecallReturnsUserAndGlobalButNotAiOrCandidates() = runBlocking {
+        val now = System.currentTimeMillis()
+        fun fact(id: String, scope: String, status: String, key: String) = PermanentMemory(
+            id = id,
+            category = "personal_info",
+            key = key,
+            value = "value-$id",
+            confidence = 1f,
+            scope = scope,
+            status = status,
+            updatedAt = now
+        )
+        dao.insertPermanent(fact("u1", "user", PermanentMemory.STATUS_CONFIRMED, "name"))
+        dao.insertPermanent(fact("u2", "user", PermanentMemory.STATUS_CANDIDATE, "wife_name"))
+        dao.insertPermanent(fact("g1", "global", PermanentMemory.STATUS_CONFIRMED, "home_address"))
+        dao.insertPermanent(fact("a1", "ai", PermanentMemory.STATUS_CONFIRMED, "role"))
+
+        val confirmed = dao.getRecallFacts(10, now)
+        assertEquals(listOf("u1", "g1"), confirmed.map { it.id })
+        assertEquals(listOf("u2"), dao.getRecallCandidates(10, now).map { it.id })
+    }
 }

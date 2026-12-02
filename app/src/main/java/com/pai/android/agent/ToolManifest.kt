@@ -54,11 +54,14 @@ ${buildAppLaunchCommands()}
 🧠 ПАМЯТЬ (memory):
   Команды (ТОЛЬКО эти):
   - save_fact      → сохранить факт. Параметры: key (ключ), value (значение), category (категория)
-  - search_facts   → поиск фактов. Параметры: query (запрос)
-  - get_fact       → получить факт. Параметры: key (ключ)
-  
+  - search_facts   → поиск фактов. Параметры: query (запрос); для «что ты знаешь обо мне» — без сужения
+  - get_fact       → получить факт. Параметры: category, key
+  - update_fact    → исправить факт. Параметры: id или category+key, value или new_key
+  - delete_fact    → удалить факт. Параметры: id или category+key (требует подтверждения)
+
   Пример:
-  save_fact(key="любимый_цвет", value="синий", category="personal")
+  save_fact(key="любимый_цвет", value="синий", category="preferences")
+  update_fact(category="personal_info", key="wife_name", value="Анна")
 """.trimIndent()
 
     private fun buildDocumentAnalysisCommands(): String = """

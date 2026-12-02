@@ -8,6 +8,7 @@ import com.pai.android.data.memory.FactMerge
 import com.pai.android.data.memory.MemoryContextCache
 import com.pai.android.data.memory.MemoryFactPolicy
 import com.pai.android.data.memory.MemoryIndexer
+import com.pai.android.data.memory.MemoryRecallIntent
 import com.pai.android.data.memory.MemorySafety
 import com.pai.android.data.graph.MemoryGraphRepository
 import com.pai.android.data.model.DailyMemory
@@ -447,15 +448,23 @@ class MemoryRepository(
         value: String? = null,
         confidence: Float? = null,
         scope: String? = null,
-        tags: String? = null
+        tags: String? = null,
+        status: String? = null
     ) {
         val fact = memoryDao.getPermanentById(id) ?: return
+        val newConfidence = confidence ?: fact.confidence
         val updated = fact.copy(
             key = key ?: fact.key,
             value = value ?: fact.value,
-            confidence = confidence ?: fact.confidence,
+            confidence = newConfidence,
             scope = scope ?: fact.scope,
             tags = tags ?: fact.tags,
+            status = status ?: when {
+                // Явное подтверждение/правка через UI или агентом: факт
+                // перестаёт быть кандидатом и снова попадает в промпт.
+                newConfidence >= 1.0f && fact.status == STATUS_CANDIDATE -> STATUS_CONFIRMED
+                else -> fact.status
+            },
             updatedAt = System.currentTimeMillis()
         )
         memoryDao.updatePermanent(updated)
@@ -632,6 +641,14 @@ class MemoryRepository(
      * Приоритет: AI факты → пользовательские факты → глобальные факты.
      */
     suspend fun getFactsForPromptWithScope(context: String = "", limit: Int = 30): List<PermanentMemory> {
+        // Общий вопрос «что ты знаешь обо мне» не должен сужаться до одного
+        // случайного ключа: отдаём всё досье, а кандидатов — с пометкой.
+        if (context.isNotBlank() && MemoryRecallIntent.aboutUser(context)) {
+            return recallFacts(context, scope = null, limit = limit)
+        }
+        if (context.isNotBlank() && MemoryRecallIntent.aboutAssistant(context)) {
+            return recallFacts(context, scope = Scopes.AI, limit = limit)
+        }
         // Если есть контекст, ищем связанные факты
         if (context.isNotBlank()) {
             val relatedFacts = memoryDao.findRelatedFacts(context, limit).filter { it.isActive() }
@@ -642,10 +659,42 @@ class MemoryRepository(
         // Иначе возвращаем факты с учётом scope приоритета
         return memoryDao.getFactsForPromptWithScope(limit, System.currentTimeMillis())
     }
+
+    /**
+     * Широкий ответ на вопрос о пользователе/ассистенте: подтверждённые
+     * факты + кандидаты с тем же ключом, чтобы модель могла отделить
+     * известное от предположений.
+     */
+    suspend fun recallFacts(
+        query: String,
+        scope: String? = null,
+        limit: Int = 30
+    ): List<PermanentMemory> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val result = LinkedHashMap<String, PermanentMemory>()
+        val effectiveLimit = limit.coerceIn(1, 60)
+
+        if (MemoryRecallIntent.aboutAssistant(query) || scope == Scopes.AI) {
+            memoryDao.getHighConfidenceFactsByScope(Scopes.AI, effectiveLimit, now)
+                .forEach { result[it.id] = it }
+        }
+        if (MemoryRecallIntent.aboutUser(query) || scope == Scopes.USER || scope == Scopes.GLOBAL) {
+            memoryDao.getRecallFacts(effectiveLimit, now)
+                .filter { scope == null || it.scope == scope }
+                .forEach { result[it.id] = it }
+            memoryDao.getRecallCandidates((effectiveLimit / 2).coerceAtLeast(4), now)
+                .filter { scope == null || it.scope == scope }
+                .forEach { result.putIfAbsent(it.id, it) }
+        }
+        result.values.toList()
+    }
     
     /**
      * Форматирует факты для промпта с учётом scope.
      */
+    private fun candidateMark(fact: PermanentMemory): String =
+        if (fact.status == STATUS_CANDIDATE) " [кандидат, ждёт подтверждения]" else ""
+
     suspend fun formatFactsForPromptWithScope(context: String = ""): String {
         val facts = getFactsForPromptWithScope(context)
         if (facts.isEmpty()) return ""
@@ -659,7 +708,7 @@ class MemoryRepository(
             groupedByScope[Scopes.AI]?.let { aiFacts ->
                 append("\n**AI info:**\n")
                 aiFacts.forEach { fact ->
-                    append("- ${fact.key}: ${fact.value}\n")
+                    append("- ${fact.key}: ${fact.value}${candidateMark(fact)}\n")
                 }
             }
             
@@ -667,7 +716,7 @@ class MemoryRepository(
             groupedByScope[Scopes.USER]?.let { userFacts ->
                 append("\n**User data (addresses, contacts, preferences):**\n")
                 userFacts.forEach { fact ->
-                    append("- ${fact.key}: ${fact.value} (confidence ${(fact.confidence * 100).toInt()}%)\n")
+                    append("- ${fact.key}: ${fact.value} (confidence ${(fact.confidence * 100).toInt()}%)${candidateMark(fact)}\n")
                 }
             }
             
@@ -675,7 +724,7 @@ class MemoryRepository(
             groupedByScope[Scopes.GLOBAL]?.let { globalFacts ->
                 append("\n**My addresses and settings (IMPORTANT: use for routes and answers):**\n")
                 globalFacts.forEach { fact ->
-                    append("- ${fact.key}: ${fact.value}\n")
+                    append("- ${fact.key}: ${fact.value}${candidateMark(fact)}\n")
                 }
             }
         }
@@ -1594,6 +1643,21 @@ class MemoryRepository(
     suspend fun getFactByCategoryAndKey(category: String, key: String): PermanentMemory? {
         return memoryDao.getByCategoryAndKey(category, key)
     }
+
+    /** Активная версия факта для правки: scope необязателен. */
+    suspend fun findFactForEdit(
+        category: String,
+        key: String,
+        scope: String? = null
+    ): PermanentMemory? {
+        if (category.isBlank() || key.isBlank()) return null
+        return if (scope != null) {
+            memoryDao.getCurrentByScopeCategoryKey(scope, category, key)
+                .firstOrNull { it.status == STATUS_CONFIRMED || it.status == STATUS_CANDIDATE }
+        } else {
+            memoryDao.getCurrentByCategoryKey(category, key)
+        }
+    }
     
     /**
      * Вставляет факт в постоянную память (для импорта).
@@ -1732,7 +1796,11 @@ class MemoryRepository(
         query: String,
         limit: Int = 8
     ): String {
-        val facts = if (query.isBlank()) {
+        val broad = MemoryRecallIntent.aboutUser(query) ||
+            MemoryRecallIntent.aboutAssistant(query)
+        val facts = if (broad) {
+            recallFacts(query, limit = maxOf(limit, 24))
+        } else if (query.isBlank()) {
             memoryDao.getFactsForPromptWithScope(limit, System.currentTimeMillis())
         } else {
             searchActiveFacts(query, limit = limit).ifEmpty {
@@ -1745,7 +1813,12 @@ class MemoryRepository(
             facts.groupBy { it.scope }.forEach { (scope, group) ->
                 appendLine("[${scope}]")
                 group.forEach { fact ->
-                    val confidence = if (fact.confidence < 1f) " (${(fact.confidence * 100).toInt()}%)" else ""
+                    val confidence = when {
+                        fact.status == STATUS_CANDIDATE ->
+                            " (кандидат, ${(fact.confidence * 100).toInt()}%, ждёт подтверждения)"
+                        fact.confidence < 1f -> " (${(fact.confidence * 100).toInt()}%)"
+                        else -> ""
+                    }
                     appendLine("- ${fact.key}: ${fact.value}$confidence")
                 }
             }

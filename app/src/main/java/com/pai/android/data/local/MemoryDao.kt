@@ -355,7 +355,48 @@ interface MemoryDao {
         LIMIT :limit
     """)
     suspend fun getFactsForPromptWithScope(limit: Int, now: Long): List<PermanentMemory>
-    
+
+    /**
+     * Широкий ответ на «что ты знаешь обо мне»: все активные факты
+     * о пользователе и общий контекст, без сужения по одному ключу.
+     */
+    @Query("""
+        SELECT * FROM permanent_memory
+        WHERE scope IN ('user', 'global')
+          AND status = 'confirmed'
+          AND confidence >= 0.7
+          AND (validUntil IS NULL OR validUntil > :now)
+        ORDER BY
+            CASE scope WHEN 'user' THEN 1 ELSE 2 END,
+            confidence DESC,
+            updatedAt DESC
+        LIMIT :limit
+    """)
+    suspend fun getRecallFacts(limit: Int, now: Long): List<PermanentMemory>
+
+    /** Кандидаты, которые тоже нужно показать в общем досье с пометкой. */
+    @Query("""
+        SELECT * FROM permanent_memory
+        WHERE scope IN ('user', 'global')
+          AND status = 'candidate'
+          AND (validUntil IS NULL OR validUntil > :now)
+        ORDER BY confidence DESC, updatedAt DESC
+        LIMIT :limit
+    """)
+    suspend fun getRecallCandidates(limit: Int, now: Long): List<PermanentMemory>
+
+    /**
+     * Активная версия факта по категории и ключу, независимо от scope.
+     */
+    @Query("""
+        SELECT * FROM permanent_memory
+        WHERE category = :category AND key = :key
+          AND status IN ('confirmed', 'candidate')
+        ORDER BY updatedAt DESC
+        LIMIT 1
+    """)
+    suspend fun getCurrentByCategoryKey(category: String, key: String): PermanentMemory?
+
     /**
      * Получает уникальные теги из всех фактов.
      */

@@ -40,6 +40,32 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `memory update is a local write`() {
+        val decision = policy.classify(
+            "memory",
+            mapOf("command" to "update_fact", "category" to "personal_info", "key" to "name")
+        )
+        assertEquals(StepEffect.LOCAL_WRITE, decision.effect)
+        assertFalse(decision.requiresApproval)
+    }
+
+    @Test
+    fun `memory delete requires approval`() {
+        val decision = policy.classify(
+            "memory",
+            mapOf("command" to "delete_fact", "category" to "personal_info", "key" to "name")
+        )
+        assertEquals(StepEffect.IRREVERSIBLE, decision.effect)
+        assertEquals(RiskLevel.HIGH, decision.risk)
+        assertTrue(decision.requiresApproval)
+
+        // Planner может написать алиас «delete»; он тоже должен требовать подтверждения.
+        val alias = policy.classify("memory", mapOf("command" to "delete"))
+        assertEquals(StepEffect.IRREVERSIBLE, alias.effect)
+        assertTrue(alias.requiresApproval)
+    }
+
+    @Test
     fun `skill forge is critical`() {
         val decision = policy.classify("skill_forge", mapOf("goal" to "do something"))
         assertEquals(StepEffect.IRREVERSIBLE, decision.effect)

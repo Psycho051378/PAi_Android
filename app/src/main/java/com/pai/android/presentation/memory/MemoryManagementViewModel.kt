@@ -348,7 +348,8 @@ class MemoryManagementViewModel @Inject constructor(
         value: String? = null,
         confidence: Float? = null,
         scope: String? = null,
-        tags: String? = null
+        tags: String? = null,
+        status: String? = null
     ) {
         viewModelScope.launch {
             try {
@@ -358,7 +359,8 @@ class MemoryManagementViewModel @Inject constructor(
                     value = value,
                     confidence = confidence,
                     scope = scope,
-                    tags = tags
+                    tags = tags,
+                    status = status
                 )
                 loadFacts()
                 closeEditDialog()
@@ -372,7 +374,7 @@ class MemoryManagementViewModel @Inject constructor(
      * Подтверждает факт (устанавливает confidence = 1.0).
      */
     fun confirmFact(fact: PermanentMemory) {
-        updateFact(id = fact.id, confidence = 1.0f)
+        updateFact(id = fact.id, confidence = 1.0f, status = PermanentMemory.STATUS_CONFIRMED)
     }
     
     /**
@@ -441,7 +443,8 @@ class MemoryManagementViewModel @Inject constructor(
             id = fact.id,
             key = state.value.editKey.takeIf { it != fact.key },
             value = state.value.editValue.takeIf { it != fact.value },
-            confidence = state.value.editConfidence.takeIf { it != fact.confidence }
+            confidence = state.value.editConfidence.takeIf { it != fact.confidence },
+            status = PermanentMemory.STATUS_CONFIRMED
         )
     }
     

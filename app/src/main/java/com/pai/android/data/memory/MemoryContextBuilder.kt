@@ -48,25 +48,40 @@ class MemoryContextBuilder @Inject constructor(
         }
         MemoryContextCache.get(cacheKey)?.let { return it }
 
-        val maxChars = (maxTokens * CHARS_PER_TOKEN).coerceAtLeast(800)
+        val broadAboutUser = MemoryRecallIntent.aboutUser(query)
+        val effectiveMaxTokens = if (broadAboutUser) maxOf(maxTokens, 1800) else maxTokens
+        val maxChars = (effectiveMaxTokens * CHARS_PER_TOKEN).coerceAtLeast(800)
         val sections = mutableListOf<String>()
 
-        val graphPlan = if (query.isNotBlank()) {
-            graphRepository.ensureBackfilled()
-            graphQueryPlanner.plan(query)
-        } else null
-        val graphText = graphPlan?.let { plan ->
-            graphRepository.resolve(plan)?.let { graphRepository.formatForPrompt(it) }
-        }.orEmpty()
-        if (graphText.isNotBlank()) sections += graphText
+        val graphText = if (broadAboutUser) {
+            runCatching {
+                graphRepository.ensureBackfilled()
+                graphRepository.formatAllForPrompt()
+            }.getOrDefault("")
+        } else {
+            val graphPlan = if (query.isNotBlank()) {
+                graphRepository.ensureBackfilled()
+                graphQueryPlanner.plan(query)
+            } else null
+            graphPlan?.let { plan ->
+                graphRepository.resolve(plan)?.let { graphRepository.formatForPrompt(it) }
+            }.orEmpty()
+        }
+        if (graphText.isNotBlank()) {
+            sections += if (broadAboutUser) graphText.take(3000) else graphText
+        }
 
         val facts = memoryRepository.formatActiveFactsForPrompt(
             query,
-            limit = if (graphText.isBlank()) 8 else 5
+            limit = when {
+                broadAboutUser -> 24
+                graphText.isBlank() -> 8
+                else -> 5
+            }
         )
         if (facts.isNotBlank()) sections += facts
 
-        if (graphText.isBlank()) {
+        if (graphText.isBlank() && !broadAboutUser) {
             val candidates = memoryRepository.formatCandidateFactsForPrompt(query, limit = 3)
             if (candidates.isNotBlank()) sections += candidates
         }

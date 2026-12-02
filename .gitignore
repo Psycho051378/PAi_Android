@@ -56,6 +56,10 @@ memory/
 !app/src/main/java/com/pai/android/data/memory/**
 !app/src/test/java/com/pai/android/data/memory/
 !app/src/test/java/com/pai/android/data/memory/**
+!app/src/main/java/com/pai/android/presentation/memory/
+!app/src/main/java/com/pai/android/presentation/memory/**
+!app/src/test/java/com/pai/android/presentation/memory/
+!app/src/test/java/com/pai/android/presentation/memory/**
 log.txt
 temp_log.txt
 tmp_log.txt

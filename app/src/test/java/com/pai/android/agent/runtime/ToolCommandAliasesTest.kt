@@ -32,6 +32,14 @@ class ToolCommandAliasesTest {
             "save_fact",
             ToolCommandAliases.normalize("tool_memory", mapOf("command" to "remember"))["command"]
         )
+        assertEquals(
+            "update_fact",
+            ToolCommandAliases.normalize("memory", mapOf("command" to "edit"))["command"]
+        )
+        assertEquals(
+            "delete_fact",
+            ToolCommandAliases.normalize("memory", mapOf("command" to "forget"))["command"]
+        )
     }
 
     @Test

@@ -79,7 +79,7 @@ class StepRepairPlanner @Inject constructor(
             appendLine("- не меняй skill; исправь только params;")
             appendLine("- file_system: только list_files, read_file, write_file, append_file, create_folder,")
             appendLine("  delete, move, rename, copy, get_file_info, edit_file;")
-            appendLine("- memory: только save_fact, search_facts, get_fact;")
+            appendLine("- memory: только save_fact, search_facts, get_fact, update_fact, delete_fact;")
             appendLine("- для read_file бери точный путь из предыдущего результата ({s1.path}),")
             appendLine("  не передавай весь текст списка файлов;")
             appendLine("- не выдумывай пути и данные;")

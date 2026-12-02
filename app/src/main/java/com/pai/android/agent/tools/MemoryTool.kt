@@ -6,6 +6,7 @@ import com.pai.android.agent.ToolResult
 import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.model.PermanentMemory
+import com.pai.android.data.model.PermanentMemory.Companion.Scopes
 import com.pai.android.data.model.Message
 
 /**
@@ -21,7 +22,9 @@ class MemoryTool constructor(
     
     override val description: String = """
         Assistant memory operations.
-        Search facts, save new information, analyze daily records.
+        Search facts, save or update information, delete facts, analyze daily records.
+        A broad "what do you know about me" must return all user/global facts,
+        including candidates marked as unconfirmed.
         Facts stored in three scopes: user, ai, global.
     """.trimIndent()
     
@@ -31,7 +34,7 @@ class MemoryTool constructor(
             "properties": {
                 "command": {
                     "type": "string",
-                    "enum": ["search_facts", "save_fact", "get_fact", "search_daily", "summarize_period"],
+                    "enum": ["search_facts", "save_fact", "update_fact", "delete_fact", "get_fact", "search_daily", "summarize_period"],
                     "description": "Команда для выполнения"
                 },
                 "query": {
@@ -66,7 +69,15 @@ class MemoryTool constructor(
                 },
                 "tags": {
                     "type": "string",
-                    "description": "Теги через запятую (для save_fact)"
+                    "description": "Теги через запятую (для save_fact/update_fact)"
+                },
+                "id": {
+                    "type": "string",
+                    "description": "ID факта (для update_fact/delete_fact; альтернатива category+key)"
+                },
+                "new_key": {
+                    "type": "string",
+                    "description": "Новый ключ факта (для update_fact)"
                 },
                 "limit": {
                     "type": "integer",
@@ -107,6 +118,8 @@ class MemoryTool constructor(
             when (command) {
                 "search_facts", "search", "find", "recall" -> executeSearchFacts(params)
                 "save_fact", "save", "remember", "store" -> executeSaveFact(params)
+                "update_fact", "update", "edit" -> executeUpdateFact(params)
+                "delete_fact", "forget", "remove" -> executeDeleteFact(params)
                 "get_fact", "get", "lookup" -> executeGetFact(params)
                 "search_daily" -> executeSearchDaily(params)
                 "summarize_period" -> executeSummarizePeriod(params)
@@ -122,11 +135,18 @@ class MemoryTool constructor(
         val scope = params["scope"] as? String ?: "all"
         val limit = params["limit"] as? Int ?: 10
         
-        var facts = memoryRepository.searchActiveFacts(
-            query = query,
-            scope = scope.takeIf { it != "all" },
-            limit = limit
-        )
+        val scopeFilter = scope.takeIf { it != "all" }
+        val broad = com.pai.android.data.memory.MemoryRecallIntent.aboutUser(query) ||
+            com.pai.android.data.memory.MemoryRecallIntent.aboutAssistant(query)
+        var facts = if (broad) {
+            memoryRepository.recallFacts(query, scope = scopeFilter, limit = maxOf(limit, 24))
+        } else {
+            memoryRepository.searchActiveFacts(
+                query = query,
+                scope = scopeFilter,
+                limit = limit
+            )
+        }
 
         // Если токен-поиск не нашёл — общий активный контекст
         if (facts.isEmpty()) {
@@ -141,7 +161,9 @@ class MemoryTool constructor(
                 output.append("${getScopeEmoji(scopeGroup)} $scopeGroup:\n")
                 scopeFacts.forEach { fact ->
                     output.append("- ${fact.key}: ${fact.value}")
-                    if (fact.confidence < 1.0f) {
+                    if (fact.status == PermanentMemory.STATUS_CANDIDATE) {
+                        output.append(" (кандидат, уверенность: ${String.format("%.1f", fact.confidence)}, ждёт подтверждения)")
+                    } else if (fact.confidence < 1.0f) {
                         output.append(" (уверенность: ${String.format("%.1f", fact.confidence)})")
                     }
                     if (!fact.tags.isNullOrEmpty()) {
@@ -179,8 +201,9 @@ class MemoryTool constructor(
         val confidence = (params["confidence"] as? Number)?.toFloat() ?: 0.9f
         val tags = params["tags"] as? String
         
-        // Если категория не указана — AI парсинг сам определит, fallback на global
-        val effectiveCategory = category.ifBlank { "global" }
+        // Если категория не указана — выводим её из ключа, чтобы личные
+        // факты не оседали в global и не терялись в общем досье.
+        val effectiveCategory = category.ifBlank { inferCategory(key) }
         
         // Если value содержит несколько фактов (длинный текст) — пробуем распарсить через AI
         if (value.length > 30 && aiRepository != null && (key.isBlank() || key.length > 40 || key == value.take(50))) {
@@ -202,7 +225,8 @@ class MemoryTool constructor(
                         confidence = resolvedConf,
                         scope = resolvedScope,
                         tags = resolvedTags,
-                        extractorVersion = "agent"
+                        extractorVersion = "agent",
+                        explicitUser = true
                     )
                     savedCount++
                 }
@@ -227,7 +251,7 @@ class MemoryTool constructor(
                 effectiveCategory.contains("preferences", ignoreCase = true) -> "user"
                 effectiveCategory.contains("contacts", ignoreCase = true) -> "user"
                 effectiveCategory.contains("ai", ignoreCase = true) -> "ai"
-                effectiveCategory.contains("locations", ignoreCase = true) -> "global"
+                effectiveCategory.contains("locations", ignoreCase = true) -> "user"
                 else -> explicitScope ?: "global"
             }
         }
@@ -240,7 +264,8 @@ class MemoryTool constructor(
             confidence = confidence,
             scope = scope,
             tags = tags,
-            extractorVersion = "agent"
+            extractorVersion = "agent",
+            explicitUser = true
         )
         val statusNote = if (saved?.status == PermanentMemory.STATUS_CANDIDATE) {
             " — кандидат, нужно подтверждение"
@@ -255,6 +280,21 @@ class MemoryTool constructor(
         )
     }
     
+    private fun inferCategory(key: String): String {
+        val lower = key.lowercase()
+        val personal = listOf(
+            "name", "full_name", "birth", "address", "location", "phone",
+            "email", "profession", "wife", "husband", "spouse", "mother",
+            "father", "son", "daughter", "child", "family", "contact"
+        )
+        return when {
+            lower.startsWith("ai_") || lower in setOf("role", "instructions", "personality", "behavior") ->
+                "ai_info"
+            personal.any { lower.contains(it) } -> "personal_info"
+            else -> "global"
+        }
+    }
+
     /**
      * Парсит естественно-языковой текст на отдельные факты через AI.
      */
@@ -329,6 +369,87 @@ class MemoryTool constructor(
         val confidence: Float?, val scope: String?, val tags: String?
     )
     
+    /**
+     * Изменяет существующий факт. Ищем по id либо по category+key;
+     * значение по умолчанию становится подтверждённым, потому что это
+     * явная правка пользователя/агента, а не догадка экстрактора.
+     */
+    private suspend fun executeUpdateFact(params: Map<String, Any>): ToolResult {
+        val id = params["id"]?.toString()?.takeIf { it.isNotBlank() }
+        val category = getStringParam(params, "category").lowercase()
+        val key = getStringParam(params, "key").lowercase()
+        val fact = if (id != null) {
+            memoryRepository.getPermanentFact(id)
+        } else {
+            if (category.isBlank() || key.isBlank()) {
+                return ToolResult.Error("Для update_fact нужен id или category+key")
+            }
+            memoryRepository.findFactForEdit(
+                category = category,
+                key = key,
+                scope = params["scope"]?.toString()?.takeIf { it in Scopes.ALL }
+            )
+        } ?: return ToolResult.Error("Факт не найден: id=$id category=$category key=$key")
+
+        val newValue = (params["value"] ?: params["new_value"])?.toString()
+            ?.trim()?.takeIf { it.isNotBlank() } ?: fact.value
+        val newKey = params["new_key"]?.toString()?.trim()?.lowercase()
+            ?.takeIf { it.isNotBlank() } ?: fact.key
+        val newScope = params["scope"]?.toString()?.takeIf { it in Scopes.ALL } ?: fact.scope
+        val newTags = params["tags"]?.toString() ?: fact.tags
+        val newConfidence = (params["confidence"] as? Number)?.toFloat() ?: 1.0f
+        memoryRepository.updatePermanentFact(
+            id = fact.id,
+            key = newKey,
+            value = newValue,
+            confidence = newConfidence,
+            scope = newScope,
+            tags = newTags,
+            status = PermanentMemory.STATUS_CONFIRMED
+        )
+        return ToolResult.Success(
+            output = "✏️ Факт обновлён: [${fact.category}] $newKey = $newValue",
+            data = mapOf(
+                "id" to fact.id,
+                "category" to fact.category,
+                "key" to newKey,
+                "value" to newValue,
+                "scope" to newScope,
+                "goal_achieved" to true
+            )
+        )
+    }
+
+    /** Удаляет факт. Approvals выполняет AgentActionPolicy, не сам инструмент. */
+    private suspend fun executeDeleteFact(params: Map<String, Any>): ToolResult {
+        val id = params["id"]?.toString()?.takeIf { it.isNotBlank() }
+        val category = getStringParam(params, "category").lowercase()
+        val key = getStringParam(params, "key").lowercase()
+        val fact = if (id != null) {
+            memoryRepository.getPermanentFact(id)
+        } else {
+            if (category.isBlank() || key.isBlank()) {
+                return ToolResult.Error("Для delete_fact нужен id или category+key")
+            }
+            memoryRepository.findFactForEdit(
+                category = category,
+                key = key,
+                scope = params["scope"]?.toString()?.takeIf { it in Scopes.ALL }
+            )
+        } ?: return ToolResult.Error("Факт не найден: id=$id category=$category key=$key")
+
+        memoryRepository.deletePermanentFact(fact.id)
+        return ToolResult.Success(
+            output = "🗑️ Факт удалён: [${fact.category}] ${fact.key}",
+            data = mapOf(
+                "id" to fact.id,
+                "category" to fact.category,
+                "key" to fact.key,
+                "goal_achieved" to true
+            )
+        )
+    }
+
     private suspend fun executeGetFact(params: Map<String, Any>): ToolResult {
         val category = getStringParam(params, "category")
         val key = getStringParam(params, "key")
