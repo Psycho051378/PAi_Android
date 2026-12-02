@@ -1,7 +1,6 @@
 package com.pai.android.agent.runtime
 
 import com.google.gson.Gson
-import com.pai.android.agent.AgentAnswerQuality
 import com.pai.android.agent.AgentPlan
 import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentPlanner
@@ -46,6 +45,7 @@ class AgentTaskRunner @Inject constructor(
     private val validator: AgentPlanValidator,
     private val executor: AgentStepExecutor,
     private val verifier: AgentVerifier,
+    private val outputClassifier: AgentOutputClassifier,
     private val policy: AgentActionPolicy,
     private val approvalBroker: AgentApprovalBroker,
     private val skillRegistry: SkillRegistry,
@@ -290,7 +290,7 @@ class AgentTaskRunner @Inject constructor(
                     output = "",
                     error = "Таймаут шага ${spec.timeoutMs} мс"
                 )
-                verified = verifier.verify(spec.verification, execution)
+                verified = verifier.verify(spec.verification, execution, spec.outputKind)
                 if (execution.success && verified.verified) break
 
                 if (!repairedOnce && stepRepairPlanner.shouldAttempt(spec, execution)) {
@@ -447,7 +447,9 @@ class AgentTaskRunner @Inject constructor(
         if (answer.isBlank()) {
             return fail(currentTask, "Проверка не пройдена: пустой итоговый ответ", steps)
         }
-        if (AgentAnswerQuality.isCodeInsteadOfText(request.query, answer)) {
+        if (!AgentPlanQuality.isCodeTask(request.query) &&
+            outputClassifier.isCode(request.query, answer, forceSemantic = true)
+        ) {
             return fail(
                 currentTask,
                 "Модель вернула исходный код вместо готового текста; задача не принята",
@@ -631,7 +633,8 @@ class AgentTaskRunner @Inject constructor(
                 skillName = step.skill,
                 params = step.params,
                 outputVariable = step.outputVariable,
-                description = step.title
+                description = step.title,
+                expectedOutput = step.outputKind
             )
         },
         reasoning = reasoning

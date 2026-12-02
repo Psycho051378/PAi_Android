@@ -47,6 +47,23 @@ class HybridPlanParserTest {
     }
 
     @Test
+    fun keepsExpectedOutputFromTheManager() {
+        val result = HybridPlanParser.parse(
+            jsonText = """
+                {"steps":[
+                  {"id":"s1","kind":"cloud","goal":"answer","output":"text"},
+                  {"id":"s2","kind":"synthesis","goal":"compose","output":"text"}
+                ]}
+            """.trimIndent(),
+            fallbackGoal = "goal",
+            knownSkills = skills,
+            localAvailable = true
+        )
+        assertNotNull(result)
+        assertEquals("text", result!!.steps.first().output)
+    }
+
+    @Test
     fun rejectsCycle() {
         val result = HybridPlanParser.parse(
             jsonText = """

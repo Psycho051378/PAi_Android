@@ -1,5 +1,6 @@
 package com.pai.android.agent
 
+import com.pai.android.agent.runtime.OutputKind
 import com.pai.android.agent.runtime.ToolCommandAliases
 
 /**
@@ -18,13 +19,15 @@ object AgentPlanQuality {
     private val codeTaskWords = listOf(
         "код", "скрипт", "программ", "python", "питон", "kotlin", "java",
         "javascript", "html", "css", "игр", "сайт", "страниц", "приложен",
-        "code", "script", "program", "game", "website", "app"
+        "проект", "code", "script", "program", "game", "website", "app",
+        "project"
     )
 
     private val createWords = listOf(
         "сделай", "создай", "напиши", "написать", "сгенерируй", "исправь", "доработ",
-        "переделай", "покажи", "пример", "sample", "show", "example",
-        "create", "make", "build", "generate", "write", "fix"
+        "переделай", "продолж", "додела", "почин", "покажи", "пример",
+        "sample", "show", "example", "create", "make", "build", "generate",
+        "write", "fix", "continue"
     )
 
     /** Просит ли пользователь именно код/проект, а не готовый текст. */
@@ -88,6 +91,10 @@ object AgentPlanQuality {
     /** Первое нарушение качества плана или null, если план приемлем. */
     fun issue(userQuery: String, plan: AgentPlan): String? {
         if (plan.steps.isEmpty()) return "План не содержит шагов."
+        if (!isCodeTask(userQuery) && plan.steps.any { it.expectedOutput == OutputKind.CODE }) {
+            return "План помечает шаг как код (expected_output=code), " +
+                "хотя пользователь просил обычный текст."
+        }
         if (hasUnexpectedCodeStep(userQuery, plan)) {
             return "Пользователь не просил писать код или скрипт. " +
                 "Нужен готовый текст результата, а не программа, которая его создаст."

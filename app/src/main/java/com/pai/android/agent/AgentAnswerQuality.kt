@@ -46,7 +46,7 @@ object AgentAnswerQuality {
             ?.trim()
             .orEmpty()
         return Regex(
-            """^(def |class |import |from |function |package |public\s+(class|interface)|fun\s+\w+\s*\()"""
+            """^(def |class |import |from\s+\S+\s+import\s+|function |package |public\s+(class|interface)|fun\s+\w+\s*\()"""
         ).containsMatchIn(firstLine)
     }
 

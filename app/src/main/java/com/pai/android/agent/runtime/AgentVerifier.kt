@@ -27,8 +27,12 @@ class AgentVerifier @Inject constructor(
         }
     }
 
-    fun verify(spec: VerificationSpec, execution: StepExecution): AgentEvidence {
-        return AgentVerification.evaluate(spec, execution) { path ->
+    fun verify(
+        spec: VerificationSpec,
+        execution: StepExecution,
+        expectedOutput: OutputKind = OutputKind.ANY
+    ): AgentEvidence {
+        return AgentVerification.evaluate(spec, execution, expectedOutput) { path ->
             val direct = File(path)
             if (direct.isFile) {
                 true

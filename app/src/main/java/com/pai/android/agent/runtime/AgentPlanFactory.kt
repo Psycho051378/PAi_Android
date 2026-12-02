@@ -35,7 +35,8 @@ class AgentPlanFactory @Inject constructor(
                     else -> 120_000L
                 },
                 maxAttempts = if (decision.effect == StepEffect.READ) 2 else 1,
-                idempotent = decision.effect == StepEffect.READ
+                idempotent = decision.effect == StepEffect.READ,
+                expectedOutput = expectedOutputFor(step, decision, goal)
             )
         }
         return TaskPlan(
@@ -87,7 +88,8 @@ class AgentPlanFactory @Inject constructor(
                 risk = RiskLevel.LOW,
                 verification = VerificationSpec.nonEmpty(),
                 expectation = "Непустой ответ AI",
-                maxAttempts = 1
+                maxAttempts = 1,
+                expectedOutput = OutputKind.TEXT
             )
         ),
         reasoning = "Тривиальный запрос: сразу ответ"
@@ -141,7 +143,8 @@ class AgentPlanFactory @Inject constructor(
                 verification = VerificationSpec.nonEmpty(),
                 expectation = "Непустая выдача поиска",
                 timeoutMs = 90_000L,
-                maxAttempts = 2
+                maxAttempts = 2,
+                expectedOutput = OutputKind.TEXT
             )
         }
         steps += TaskStepSpec(
@@ -165,7 +168,8 @@ class AgentPlanFactory @Inject constructor(
             verification = VerificationSpec.nonEmpty(),
             expectation = "Готовый текст отчёта",
             timeoutMs = 90_000L,
-            maxAttempts = 2
+            maxAttempts = 2,
+            expectedOutput = OutputKind.TEXT
         )
         val outputPath = AgentPlanQuality.suggestOutputPath(query)
         steps += TaskStepSpec(
@@ -184,7 +188,8 @@ class AgentPlanFactory @Inject constructor(
             expectation = "Файл создан и содержит отчёт",
             timeoutMs = 120_000L,
             maxAttempts = 1,
-            idempotent = false
+            idempotent = false,
+            expectedOutput = OutputKind.FILE
         )
         steps += TaskStepSpec(
             index = index,
@@ -200,7 +205,8 @@ class AgentPlanFactory @Inject constructor(
             verification = VerificationSpec.nonEmpty(),
             expectation = "Краткий текстовый ответ",
             timeoutMs = 90_000L,
-            maxAttempts = 2
+            maxAttempts = 2,
+            expectedOutput = OutputKind.TEXT
         )
         return TaskPlan(
             goal = goal,
@@ -208,6 +214,40 @@ class AgentPlanFactory @Inject constructor(
             reasoning = "Fallback: текст результата, затем запись в файл",
             riskLevel = RiskLevel.MEDIUM
         )
+    }
+
+    /**
+     * Тип результата, если планировщик не указал его сам. Для ai_chat
+     * по умолчанию TEXT; CODE — только когда сам шаг просит код.
+     */
+    private fun expectedOutputFor(
+        step: PlannerStep,
+        decision: ActionDecision,
+        goal: String
+    ): OutputKind {
+        if (step.expectedOutput != OutputKind.ANY) return step.expectedOutput
+        val skill = step.skillName.trim().lowercase().removePrefix("tool_")
+        val normalizedParams = ToolCommandAliases.normalize(step.skillName, step.params)
+        val command = (normalizedParams["command"] ?: normalizedParams["action"] ?: "")
+            .toString().trim().lowercase()
+        return when {
+            skill == "python" -> OutputKind.CODE
+            skill == "file_system" && command in setOf("write_file", "append_file") -> OutputKind.FILE
+            skill in setOf("file_system", "web_search", "web_fetch", "document_analysis",
+                "project_analyzer", "project_build", "project_test", "office") -> OutputKind.TEXT
+            skill == "ai_chat" -> {
+                val stepQuery = step.params["query"]?.toString().orEmpty()
+                if (AgentPlanQuality.isCodeTask(stepQuery) ||
+                    (AgentPlanQuality.isCodeTask(goal) && AgentPlanQuality.isCodeTask(stepQuery))
+                ) {
+                    OutputKind.CODE
+                } else {
+                    OutputKind.TEXT
+                }
+            }
+            decision.effect == StepEffect.READ -> OutputKind.TEXT
+            else -> OutputKind.ANY
+        }
     }
 
     private fun verificationFor(

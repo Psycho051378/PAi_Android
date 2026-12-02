@@ -22,7 +22,8 @@ object HybridPlanParser {
         val params: Map<String, Any>,
         val dependsOn: List<String>,
         val localOnly: Boolean,
-        val maxTokens: Int
+        val maxTokens: Int,
+        val output: String? = null
     )
 
     data class Result(
@@ -46,7 +47,8 @@ object HybridPlanParser {
         val params: Map<String, Any>? = null,
         @SerializedName("depends_on") val dependsOn: List<String>? = null,
         @SerializedName("local_only") val localOnly: Boolean? = null,
-        @SerializedName("max_tokens") val maxTokens: Int? = null
+        @SerializedName("max_tokens") val maxTokens: Int? = null,
+        val output: String? = null
     )
 
     fun parse(
@@ -102,7 +104,8 @@ object HybridPlanParser {
                 params = step.params.orEmpty(),
                 dependsOn = dependsOn,
                 localOnly = step.localOnly == true,
-                maxTokens = (step.maxTokens ?: 768).coerceIn(128, 4096)
+                maxTokens = (step.maxTokens ?: 768).coerceIn(128, 4096),
+                output = step.output
             )
         }
 

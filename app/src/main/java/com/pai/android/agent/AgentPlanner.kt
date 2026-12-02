@@ -1,6 +1,7 @@
 package com.pai.android.agent
 
 import com.pai.android.agent.project.ProjectSessionStore
+import com.pai.android.agent.runtime.OutputKind
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.model.Message
 import javax.inject.Inject
@@ -27,7 +28,8 @@ data class PlannerStep(
     val skillName: String,
     val params: Map<String, Any>,
     val outputVariable: String? = null,
-    val description: String = ""
+    val description: String = "",
+    val expectedOutput: OutputKind = OutputKind.ANY
 )
 
 /**
@@ -208,7 +210,8 @@ OUTPUT FORMAT (JSON only, no extra text, no markdown):
     {
       "skill": "skill_name",
       "params": { "command": "action", ... },
-      "result_as": "variable_name"
+      "result_as": "variable_name",
+      "expected_output": "text|code|file|any"
     }
   ],
   "reasoning": "why this plan"
@@ -248,6 +251,9 @@ RULES:
 31. If the user asks to save the result/output to a file ("сохрани вывод в файл", "save to file"), this is NOT a request to write a program. Plan: collect data → ai_chat prepares the finished text → file_system.write_file with path and content referencing that text (for example content: "{report}"). Do not generate Python/JS/HTML code for a non-coding task.
 32. Never write code, scripts or programs unless the user explicitly asks for code, a script, a game, a website, an app or a project. For reports, comparisons and data tasks ai_chat must return finished text, not source code.
 33. If the context contains RECENT DIALOGUE or [ИСПРАВЛЕНИЕ] and the user is correcting the previous answer ("зачем ты прислал код", "я просил другое", "задача другая"), take the original user request from that block and build a new plan for it. Do not claim that the task is missing.
+34. Add "expected_output": "text", "code", "file", "json" or "any" to every step. An ai_chat step that writes a report/answer must be "text"; an ai_chat step that generates source code must be "code"; file_system.write_file must be "file"; read/list/web_search steps are "text" or "any". If omitted, the runtime infers text for ai_chat, file for write_file and any otherwise.
+35. A text step must return user-facing text, not a Python/JS/HTML program. A code step is allowed only when the user explicitly asked for code or a project.
+36. For "save the result to a file", the plan is: web_search (if needed) → ai_chat expected_output=text (result_as=report) → file_system.write_file path=<file> content="{report}" expected_output=file → ai_chat expected_output=text (short answer). The file step must not depend on a future result.
 
 EXAMPLES:
 {"requires_planning":false,"steps":[{"skill":"weather","params":{"command":"weather","city":"Moscow","days":3}}],"reasoning":"Simple weather query"}
@@ -296,7 +302,8 @@ $query
                 skillName = "web_search",
                 params = mapOf("command" to "web_search", "query" to query),
                 outputVariable = "web_data",
-                description = "Поиск актуальных данных"
+                description = "Поиск актуальных данных",
+                expectedOutput = OutputKind.TEXT
             )
         }
         steps += PlannerStep(
@@ -311,7 +318,8 @@ $query
                 }
             ),
             outputVariable = "report",
-            description = "Подготовка текста отчёта"
+            description = "Подготовка текста отчёта",
+            expectedOutput = OutputKind.TEXT
         )
         steps += PlannerStep(
             skillName = "file_system",
@@ -321,7 +329,8 @@ $query
                 "content" to "{report}"
             ),
             outputVariable = "saved",
-            description = "Сохранение отчёта в файл"
+            description = "Сохранение отчёта в файл",
+            expectedOutput = OutputKind.FILE
         )
         steps += PlannerStep(
             skillName = "ai_chat",
@@ -330,7 +339,8 @@ $query
                     "Приведи главные выводы из отчёта: {report}. Не пиши код."
             ),
             outputVariable = "final_answer",
-            description = "Краткий ответ пользователю"
+            description = "Краткий ответ пользователю",
+            expectedOutput = OutputKind.TEXT
         )
         return AgentPlan(
             requiresPlanning = true,
@@ -373,7 +383,8 @@ $query
                         params = params,
                         outputVariable = stepJson.optString("result_as", "")
                             .takeIf { it.isNotBlank() },
-                        description = stepJson.optString("description", stepJson.optString("skill", ""))
+                        description = stepJson.optString("description", stepJson.optString("skill", "")),
+                        expectedOutput = OutputKind.from(stepJson.optString("expected_output", ""))
                     )
                 }
             } else {

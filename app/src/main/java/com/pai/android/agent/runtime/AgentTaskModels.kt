@@ -54,6 +54,29 @@ enum class StepExecutor {
 }
 
 /**
+ * Ожидаемый тип результата шага. Это контракт, а не догадка по тексту:
+ * шаг отчёта обязан вернуть TEXT, шаг генерации кода — CODE, файловая
+ * запись — FILE. Проверка не даёт коду стать «готовым ответом».
+ */
+enum class OutputKind {
+    ANY,
+    TEXT,
+    CODE,
+    FILE,
+    JSON;
+
+    companion object {
+        fun from(value: String?): OutputKind = when (value?.trim()?.lowercase()) {
+            "text" -> TEXT
+            "code", "source", "program" -> CODE
+            "file" -> FILE
+            "json" -> JSON
+            else -> ANY
+        }
+    }
+}
+
+/**
  * Проверка результата шага. Детерминированная: не полагается на слова модели.
  */
 data class VerificationSpec(
@@ -99,8 +122,16 @@ data class TaskStepSpec(
     /** id шагов, результаты которых обязан получить этот шаг. */
     val dependsOn: List<String> = emptyList(),
     /** Приватные данные нельзя отправлять в облако даже как fallback. */
-    val localOnly: Boolean = false
-)
+    val localOnly: Boolean = false,
+    /**
+     * Контракт типа результата. Nullable из-за старых planJson в журнале,
+     * где поля ещё не было; читать через [outputKind].
+     */
+    val expectedOutput: OutputKind? = null
+) {
+    val outputKind: OutputKind
+        get() = expectedOutput ?: OutputKind.ANY
+}
 
 data class TaskPlan(
     val goal: String,

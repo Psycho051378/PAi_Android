@@ -27,6 +27,7 @@ class AgentStepExecutor @Inject constructor(
     private val aiRepository: AiRepository,
     private val decisionEngine: DecisionEngine,
     private val hybridGateway: HybridModelGateway,
+    private val outputClassifier: AgentOutputClassifier,
     private val projectCoordinator: ProjectCoordinator,
     private val projectTestCoordinator: ProjectTestCoordinator
 ) {
@@ -49,8 +50,8 @@ class AgentStepExecutor @Inject constructor(
                     "project_build" -> executeProjectBuild(params, request)
                     "project_fix" -> executeProjectFix(params, request)
                     "project_test" -> executeProjectTest(params, request)
-                    "ai_chat" -> executeChat(params, request)
-                    "agent_query" -> executeLegacy(params, request)
+                    "ai_chat" -> executeChat(step, params, request)
+                    "agent_query" -> executeLegacy(step, params, request)
                     else -> executeSkill(step.skill, params)
                 }
             }
@@ -175,6 +176,28 @@ class AgentStepExecutor @Inject constructor(
         }
     }
 
+    private suspend fun modelStepExecution(
+        step: TaskStepSpec,
+        request: AgentRunRequest,
+        text: String,
+        forceSemantic: Boolean = false
+    ): StepExecution {
+        val check = checkModelOutput(step, request, text, forceSemantic)
+        return if (check.valid) {
+            StepExecution(
+                success = true,
+                output = check.text,
+                data = mapOf("output_kind" to check.kind.name)
+            )
+        } else {
+            StepExecution(
+                success = false,
+                output = check.text.take(4000),
+                error = check.reason ?: "Ответ не соответствует ожидаемому типу"
+            )
+        }
+    }
+
     private suspend fun executeHybridLocal(
         step: TaskStepSpec,
         params: Map<String, Any>,
@@ -183,14 +206,20 @@ class AgentStepExecutor @Inject constructor(
     ): StepExecution {
         val prompt = buildHybridPrompt(step, params, request, results, compact = true)
         val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(128, 4096) ?: 512
-        val system = "Ты выполняешь подзадачу мобильного агента. Ответь кратко, " +
-            "только по делу и на основе переданных данных."
+        val system = buildString {
+            append("Ты выполняешь подзадачу мобильного агента. Ответь кратко, ")
+            append("только по делу и на основе переданных данных.")
+            if (step.outputKind != OutputKind.ANY) {
+                appendLine()
+                append(AgentStructuredOutput.instruction(step.outputKind))
+            }
+        }
         val local = hybridGateway.runLocal(prompt, system, maxTokens)
         if (local.isSuccess) {
             val text = local.getOrThrow().trim()
             if (text.isNotBlank()) {
                 AgentMetrics.localStep()
-                return StepExecution(success = true, output = text)
+                return modelStepExecution(step, request, text)
             }
         }
         if (step.localOnly) {
@@ -206,7 +235,7 @@ class AgentStepExecutor @Inject constructor(
         val cloud = hybridGateway.runCloud(prompt, system, maxTokens.coerceAtLeast(512))
         return if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
             AgentMetrics.cloudStep()
-            StepExecution(success = true, output = cloud.getOrThrow())
+            modelStepExecution(step, request, cloud.getOrThrow())
         } else {
             StepExecution(
                 success = false,
@@ -226,12 +255,18 @@ class AgentStepExecutor @Inject constructor(
         val prompt = buildHybridPrompt(step, params, request, results)
         val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(256, 4096) ?: 1024
         val effectiveMaxTokens = if (isCodeRequest(prompt)) 4096 else maxTokens
-        val system = "Ты выполняешь подзадачу мобильного агента. Опирайся на исходный " +
-            "запрос и результаты зависимых шагов. Не выдумывай факты."
+        val system = buildString {
+            append("Ты выполняешь подзадачу мобильного агента. Опирайся на исходный ")
+            append("запрос и результаты зависимых шагов. Не выдумывай факты.")
+            if (step.outputKind != OutputKind.ANY) {
+                appendLine()
+                append(AgentStructuredOutput.instruction(step.outputKind))
+            }
+        }
         val cloud = hybridGateway.runCloud(prompt, system, effectiveMaxTokens)
         if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
             AgentMetrics.cloudStep()
-            return StepExecution(success = true, output = cloud.getOrThrow())
+            return modelStepExecution(step, request, cloud.getOrThrow())
         }
         // Если облако упало, сложный шаг всё равно пытаемся спасти локально,
         // кроме случаев, когда шаг приватный.
@@ -240,7 +275,7 @@ class AgentStepExecutor @Inject constructor(
             val local = hybridGateway.runLocal(prompt, system, 512)
             if (local.isSuccess && local.getOrThrow().isNotBlank()) {
                 AgentMetrics.localStep()
-                return StepExecution(success = true, output = local.getOrThrow())
+                return modelStepExecution(step, request, local.getOrThrow())
             }
         }
         return StepExecution(
@@ -260,15 +295,21 @@ class AgentStepExecutor @Inject constructor(
         val prompt = buildHybridPrompt(step, params, request, results, isSynthesis = true)
         val maxTokens = params["max_tokens"]?.toString()?.toIntOrNull()?.coerceIn(256, 4096) ?: 1200
         val effectiveMaxTokens = if (isCodeRequest(prompt)) 4096 else maxTokens
-        val system = "Ты — управляющая модель. Собери один цельный ответ пользователю " +
-            "из результатов шагов. Не перечисляй служебные шаги, не добавляй факты, " +
-            "которых нет в результатах. Если часть данных отсутствует — скажи об этом."
+        val system = buildString {
+            append("Ты — управляющая модель. Собери один цельный ответ пользователю ")
+            append("из результатов шагов. Не перечисляй служебные шаги, не добавляй факты, ")
+            append("которых нет в результатах. Если часть данных отсутствует — скажи об этом.")
+            if (step.outputKind != OutputKind.ANY) {
+                appendLine()
+                append(AgentStructuredOutput.instruction(step.outputKind))
+            }
+        }
         if (step.localOnly) {
             val localOnly = hybridGateway.runLocal(prompt, system, effectiveMaxTokens)
             return if (localOnly.isSuccess && localOnly.getOrThrow().isNotBlank()) {
                 AgentMetrics.localStep()
                 AgentMetrics.synthesisStep()
-                StepExecution(success = true, output = localOnly.getOrThrow())
+                modelStepExecution(step, request, localOnly.getOrThrow(), forceSemantic = true)
             } else {
                 StepExecution(
                     success = false,
@@ -282,14 +323,14 @@ class AgentStepExecutor @Inject constructor(
         if (cloud.isSuccess && cloud.getOrThrow().isNotBlank()) {
             AgentMetrics.cloudStep()
             AgentMetrics.synthesisStep()
-            return StepExecution(success = true, output = cloud.getOrThrow())
+            return modelStepExecution(step, request, cloud.getOrThrow(), forceSemantic = true)
         }
         AgentMetrics.cloudToLocalFallback()
         val local = hybridGateway.runLocal(prompt, system, effectiveMaxTokens)
         if (local.isSuccess && local.getOrThrow().isNotBlank()) {
             AgentMetrics.localStep()
             AgentMetrics.synthesisStep()
-            return StepExecution(success = true, output = local.getOrThrow())
+            return modelStepExecution(step, request, local.getOrThrow(), forceSemantic = true)
         }
         return StepExecution(
             success = false,
@@ -347,23 +388,40 @@ class AgentStepExecutor @Inject constructor(
     }
 
     private suspend fun executeChat(
+        step: TaskStepSpec,
         params: Map<String, Any>,
         request: AgentRunRequest
     ): StepExecution {
         val query = params["query"]?.toString()?.takeIf { it.isNotBlank() } ?: request.query
-        // Код пишем только тогда, когда его просит сам пользователь, а не
-        // когда планировщик случайно назвал шаг «напиши скрипт».
-        val isCodeTask = AgentPlanQuality.isCodeTask(request.query) && isCodeRequest(query)
-        val maxTokens = if (isCodeTask) 4096 else null
+        val expected = step.outputKind
+        // Для старого плана без expected_output сохраняем прежнюю эвристику,
+        // но типизированный план имеет приоритет.
+        val codeExpected = expected == OutputKind.CODE ||
+            (expected == OutputKind.ANY &&
+                AgentPlanQuality.isCodeTask(request.query) &&
+                isCodeRequest(query))
+        val maxTokens = when {
+            codeExpected || expected == OutputKind.TEXT -> 4096
+            else -> null
+        }
         val messages = listOf(Message.createUserMessage("agent_step", query))
         val originalIntent = request.query.take(800)
-        val baseSystem = if (isCodeTask) {
-            "Ты выполняешь шаг задачи агента. Исходный запрос пользователя: $originalIntent. " +
-                "Верни полный рабочий код без пояснений и без markdown-обёрток. Не оставляй заглушек."
-        } else {
-            "Ты выполняешь шаг задачи агента. Исходный запрос пользователя: $originalIntent. " +
-                "Ответь по делу и не выдумывай результат. Не создавай программы и скрипты, " +
-                "если пользователь не просил код: верни готовый текст."
+        val baseSystem = buildString {
+            if (codeExpected) {
+                append("Ты выполняешь шаг задачи агента. Исходный запрос пользователя: ")
+                append(originalIntent)
+                append(". Верни полный рабочий код без пояснений и без markdown-обёрток. ")
+                append("Не оставляй заглушек.")
+            } else {
+                append("Ты выполняешь шаг задачи агента. Исходный запрос пользователя: ")
+                append(originalIntent)
+                append(". Ответь по делу и не выдумывай результат. Не создавай программы ")
+                append("и скрипты, если пользователь не просил код: верни готовый текст.")
+            }
+            if (expected != OutputKind.ANY) {
+                appendLine()
+                append(AgentStructuredOutput.instruction(expected))
+            }
         }
 
         suspend fun request(system: String): Result<com.pai.android.data.model.AiResponse> =
@@ -384,12 +442,31 @@ class AgentStepExecutor @Inject constructor(
                 )
             }
 
-        fun clean(value: String): String =
-            if (isCodeTask) stripCodeFences(value.trim()) else value.trim()
+        fun clean(value: String): String {
+            val trimmed = value.trim()
+            // Не трогаем structured-конверт: внутри его content могут быть
+            // markdown-обёртки, и stripCodeFences испортит JSON.
+            if (!codeExpected || AgentStructuredOutput.parse(trimmed) != null) return trimmed
+            return stripCodeFences(trimmed)
+        }
+
+        fun success(check: OutputCheck): StepExecution =
+            StepExecution(
+                success = true,
+                output = check.text,
+                data = mapOf("output_kind" to check.kind.name)
+            )
+
+        fun failure(check: OutputCheck): StepExecution =
+            StepExecution(
+                success = false,
+                output = check.text.take(4000),
+                error = check.reason ?: "Ответ не соответствует ожидаемому типу"
+            )
 
         // Кодовые артефакты сначала пробуем явным облачным маршрутом:
         // локальная модель часто обрезает или вовсе не отдаёт большой HTML.
-        if (isCodeTask && hybridGateway.cloudAvailable()) {
+        if (codeExpected && hybridGateway.cloudAvailable()) {
             val cloudFirst = hybridGateway.runCloud(
                 prompt = buildString {
                     appendLine(query)
@@ -403,8 +480,11 @@ class AgentStepExecutor @Inject constructor(
             )
             val cloudText = clean(cloudFirst.getOrNull().orEmpty())
             if (cloudText.isNotBlank()) {
-                AgentMetrics.cloudStep()
-                return StepExecution(success = true, output = cloudText)
+                val check = checkModelOutput(step, request, cloudText)
+                if (check.valid) {
+                    AgentMetrics.cloudStep()
+                    return success(check)
+                }
             }
         }
 
@@ -433,39 +513,103 @@ class AgentStepExecutor @Inject constructor(
                 maxTokens = maxTokens ?: 2048
             )
             text = clean(fallback.getOrNull().orEmpty())
-            if (text.isNotBlank()) {
-                return StepExecution(success = true, output = text)
-            }
         }
-        // Не принимаем код как ответ на не-кодовую задачу. Иначе модель
-        // «сохраняет вывод в файл» генерацией скрипта, а пользователь
-        // получает исходник вместо результата.
-        if (!isCodeTask && AgentAnswerQuality.looksLikeCodeAnswer(text)) {
-            println("⚠️ AgentStepExecutor: получен код вместо текста, повторяю с явным запретом")
-            result = request(
-                "$baseSystem\nПредыдущий ответ содержал исходный код. Пользователь не просил код. " +
-                    "Верни готовый текстовый результат без кода, скриптов и markdown-обёрток."
-            )
-            val retryText = clean(result.getOrNull()?.text.orEmpty())
-            if (retryText.isNotBlank() && !AgentAnswerQuality.looksLikeCodeAnswer(retryText)) {
-                text = retryText
-            } else {
-                return StepExecution(
-                    success = false,
-                    output = text.take(4000),
-                    error = "Модель вернула исходный код вместо готового текста"
-                )
-            }
-        }
-        return if (text.isNotBlank()) {
-            StepExecution(success = true, output = text)
-        } else {
-            StepExecution(
+        if (text.isBlank()) {
+            return StepExecution(
                 success = false,
                 output = "",
                 error = result.exceptionOrNull()?.message
                     ?: "AI вернул пустой ответ (модель/провайдер или лимит токенов)"
             )
+        }
+
+        var check = checkModelOutput(
+            step = step,
+            request = request,
+            raw = text,
+            forceSemantic = expected == OutputKind.TEXT && step.outputVariable == "final_answer"
+        )
+        if (check.valid) return success(check)
+
+        println("⚠️ AgentStepExecutor: ответ не прошёл контракт (${check.reason}), повторяю")
+        result = request(
+            buildString {
+                appendLine(baseSystem)
+                appendLine("Предыдущий ответ не соответствовал контракту: ${check.reason}.")
+                appendLine("Верни результат заново строго в заданном формате.")
+                if (expected != OutputKind.ANY) appendLine(AgentStructuredOutput.instruction(expected))
+            }
+        )
+        text = clean(result.getOrNull()?.text.orEmpty())
+        check = checkModelOutput(
+            step = step,
+            request = request,
+            raw = text,
+            forceSemantic = expected == OutputKind.TEXT
+        )
+        return if (check.valid) success(check) else failure(check)
+    }
+
+    private data class OutputCheck(
+        val valid: Boolean,
+        val text: String,
+        val kind: OutputKind,
+        val reason: String? = null
+    )
+
+    /**
+     * Проверяет контракт типа результата. Основной сигнал — expectedOutput
+     * и structured-конверт; семантический классификатор подключается для
+     * текста, который может оказаться замаскированным кодом.
+     */
+    private suspend fun checkModelOutput(
+        step: TaskStepSpec,
+        request: AgentRunRequest,
+        raw: String,
+        forceSemantic: Boolean = false
+    ): OutputCheck {
+        val expected = step.outputKind
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) {
+            return OutputCheck(false, "", expected, "пустой ответ")
+        }
+        if (expected == OutputKind.ANY) {
+            return OutputCheck(true, trimmed, OutputKind.ANY)
+        }
+        val structured = AgentStructuredOutput.parse(trimmed)
+        val content = structured?.content?.trim().orEmpty().ifBlank { trimmed }
+        val declared = structured?.kind
+        if (declared != null && declared != expected) {
+            return OutputCheck(
+                false,
+                content,
+                declared,
+                "модель объявила тип $declared, ожидался $expected"
+            )
+        }
+        return when (expected) {
+            OutputKind.TEXT -> {
+                val semantic = forceSemantic || step.outputVariable == "final_answer"
+                if (outputClassifier.isCode(request.query, content, semantic)) {
+                    OutputCheck(false, content, OutputKind.CODE, "получен код вместо текста")
+                } else {
+                    OutputCheck(true, content, OutputKind.TEXT)
+                }
+            }
+            OutputKind.CODE -> {
+                if (declared == OutputKind.CODE ||
+                    AgentAnswerQuality.looksLikeCodeAnswer(content) ||
+                    outputClassifier.isCode(request.query, content, forceSemantic = true)
+                ) {
+                    OutputCheck(true, content, OutputKind.CODE)
+                } else {
+                    OutputCheck(false, content, OutputKind.TEXT, "ожидался код, получен текст")
+                }
+            }
+            OutputKind.FILE, OutputKind.JSON ->
+                OutputCheck(true, content, expected)
+            OutputKind.ANY ->
+                OutputCheck(true, content, OutputKind.ANY)
         }
     }
 
@@ -486,6 +630,7 @@ class AgentStepExecutor @Inject constructor(
     }
 
     private suspend fun executeLegacy(
+        step: TaskStepSpec,
         params: Map<String, Any>,
         request: AgentRunRequest
     ): StepExecution {
@@ -495,17 +640,12 @@ class AgentStepExecutor @Inject constructor(
             context = request.context,
             fileAttachments = request.attachments
         )) {
-            is AgentResponse.Success -> {
-                if (AgentAnswerQuality.isCodeInsteadOfText(request.query, response.answer)) {
-                    StepExecution(
-                        success = false,
-                        output = response.answer.take(4000),
-                        error = "Legacy-движок вернул исходный код вместо готового текста"
-                    )
-                } else {
-                    StepExecution(success = true, output = response.answer)
-                }
-            }
+            is AgentResponse.Success -> modelStepExecution(
+                step = step,
+                request = request,
+                text = response.answer,
+                forceSemantic = step.outputKind == OutputKind.TEXT
+            )
             is AgentResponse.Error -> StepExecution(
                 success = false,
                 output = "",

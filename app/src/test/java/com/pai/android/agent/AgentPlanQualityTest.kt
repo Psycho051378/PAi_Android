@@ -110,6 +110,18 @@ class AgentPlanQualityTest {
     }
 
     @Test
+    fun `typed code step is rejected for a text task`() {
+        val bad = plan(
+            PlannerStep(
+                skillName = "ai_chat",
+                params = mapOf("query" to "Подготовь результат"),
+                expectedOutput = com.pai.android.agent.runtime.OutputKind.CODE
+            )
+        )
+        assertNotNull(AgentPlanQuality.issue(fileQuery, bad))
+    }
+
+    @Test
     fun `legacy agent query is rejected for a file task`() {
         val bad = plan(
             PlannerStep(

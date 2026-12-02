@@ -51,6 +51,31 @@ class AgentVerificationTest {
     }
 
     @Test
+    fun `declared output kind must match the contract`() {
+        val wrong = AgentVerification.evaluate(
+            VerificationSpec.nonEmpty(),
+            StepExecution(
+                success = true,
+                output = "from pathlib import Path",
+                data = mapOf("output_kind" to OutputKind.CODE.name)
+            ),
+            expectedOutput = OutputKind.TEXT
+        )
+        assertFalse(wrong.verified)
+
+        val right = AgentVerification.evaluate(
+            VerificationSpec.nonEmpty(),
+            StepExecution(
+                success = true,
+                output = "2 + 3 = 5",
+                data = mapOf("output_kind" to OutputKind.TEXT.name)
+            ),
+            expectedOutput = OutputKind.TEXT
+        )
+        assertTrue(right.verified)
+    }
+
+    @Test
     fun `data key check uses skill data`() {
         val evidence = AgentVerification.evaluate(
             VerificationSpec.dataKey("path"),

@@ -8,6 +8,7 @@ object AgentVerification {
     fun evaluate(
         spec: VerificationSpec,
         execution: StepExecution,
+        expectedOutput: OutputKind = OutputKind.ANY,
         fileExists: (String) -> Boolean = { false }
     ): AgentEvidence {
         if (!execution.success) {
@@ -15,6 +16,18 @@ object AgentVerification {
                 verified = false,
                 type = spec.type,
                 detail = "Шаг завершился ошибкой: ${execution.error ?: "неизвестная ошибка"}"
+            )
+        }
+
+        val declared = execution.data["output_kind"]?.toString()
+        if (expectedOutput != OutputKind.ANY &&
+            declared != null &&
+            declared != expectedOutput.name
+        ) {
+            return AgentEvidence(
+                verified = false,
+                type = "output_kind",
+                detail = "Ожидался $expectedOutput, модель вернула $declared"
             )
         }
 

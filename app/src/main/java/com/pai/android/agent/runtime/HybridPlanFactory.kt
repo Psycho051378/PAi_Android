@@ -71,6 +71,8 @@ class HybridPlanFactory @Inject constructor(
             appendLine("- cloud — анализ, код, длинный контекст, творчество, сравнение.")
             appendLine("- synthesis обязателен, зависит от всех остальных шагов; именно он собирает финальный ответ.")
             appendLine("- depends_on — массив id шагов, чьи результаты нужны на входе.")
+            appendLine("- output: text | code | file | any. Для ответа/отчёта — text, для исходного кода — code,")
+            appendLine("  для file_system.write_file — file. cloud/local/synthesis обычно text.")
             appendLine("- local_only=true только для приватных данных, которые нельзя отправлять в облако.")
             appendLine("- Для игры, сайта, приложения, скрипта или проекта из нескольких файлов используй tool project_build с goal, а не один cloud-шаг.")
             appendLine("- Если в контексте есть АКТИВНЫЙ ПРОЕКТ и пользователь просит исправить/доработать его — используй tool project_fix с feedback, не project_build.")
@@ -91,10 +93,10 @@ class HybridPlanFactory @Inject constructor(
             appendLine("Формат ответа:")
             appendLine("""
                 {"goal":"...","reasoning":"...","steps":[
-                  {"id":"s1","kind":"tool","skill":"web_search","goal":"найти ...","params":{"query":"..."},"depends_on":[]},
-                  {"id":"s2","kind":"local","goal":"извлечь тезисы из s1","depends_on":["s1"]},
-                  {"id":"s3","kind":"cloud","goal":"сравнить тезисы","depends_on":["s2"]},
-                  {"id":"s4","kind":"synthesis","goal":"собрать ответ","depends_on":["s1","s2","s3"]}
+                  {"id":"s1","kind":"tool","skill":"web_search","goal":"найти ...","params":{"query":"..."},"depends_on":[],"output":"text"},
+                  {"id":"s2","kind":"local","goal":"извлечь тезисы из s1","depends_on":["s1"],"output":"text"},
+                  {"id":"s3","kind":"cloud","goal":"сравнить тезисы","depends_on":["s2"],"output":"text"},
+                  {"id":"s4","kind":"synthesis","goal":"собрать ответ","depends_on":["s1","s2","s3"],"output":"text"}
                 ]}
             """.trimIndent())
             appendLine()
@@ -180,7 +182,38 @@ class HybridPlanFactory @Inject constructor(
             idempotent = executor != StepExecutor.TOOL || decision.effect == StepEffect.READ,
             executor = executor,
             dependsOn = draft.dependsOn,
-            localOnly = draft.localOnly && localAvailable
+            localOnly = draft.localOnly && localAvailable,
+            expectedOutput = expectedOutputFor(draft, executor)
         )
+    }
+
+    private fun expectedOutputFor(
+        draft: HybridPlanParser.StepDraft,
+        executor: StepExecutor
+    ): OutputKind {
+        if (!draft.output.isNullOrBlank()) return OutputKind.from(draft.output)
+        return when {
+            draft.kind == "synthesis" -> OutputKind.TEXT
+            executor == StepExecutor.TOOL -> {
+                val skill = draft.skill.orEmpty().trim().lowercase().removePrefix("tool_")
+                when (skill) {
+                    "python" -> OutputKind.CODE
+                    "project_build", "project_test" -> OutputKind.TEXT
+                    "file_system" -> {
+                        val command = ToolCommandAliases.normalize(
+                            skill,
+                            draft.params
+                        )["command"]?.toString()?.lowercase()
+                        if (command in setOf("write_file", "append_file")) {
+                            OutputKind.FILE
+                        } else {
+                            OutputKind.TEXT
+                        }
+                    }
+                    else -> OutputKind.ANY
+                }
+            }
+            else -> OutputKind.TEXT
+        }
     }
 }
