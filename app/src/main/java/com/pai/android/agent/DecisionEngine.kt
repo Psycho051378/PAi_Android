@@ -1779,7 +1779,7 @@ listOf(
 
     /** Description for a tool name. */
     private fun getToolDescription(name: String): String = when (name) {
-        "home" -> ": Scan/manage home Wi-Fi network. Params: query=user request"
+        "home" -> ": Local network and smart home. Params: command=home_scan (discover devices, optional deep=true) | home_status (saved devices) | home_control (operate a device), query=original user request in any language"
         "read_file" -> ": Read. Params: path=file, query=question"
         "write_file" -> ": Write. Params: path=file (use ---CONTENT---/---END--- for content)"
         "append_file" -> ": Append to file. Params: path=file, content=text"

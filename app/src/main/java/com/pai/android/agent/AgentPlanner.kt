@@ -2,7 +2,6 @@ package com.pai.android.agent
 
 import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.agent.runtime.OutputKind
-import com.pai.android.agent.skills.home.HomeIntentClassifier
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.model.Message
 import javax.inject.Inject
@@ -70,7 +69,7 @@ class AgentPlanner @Inject constructor(
             "location" to "get current GPS location",
             "maps" to "maps & navigation: geocode (address to coordinates), reverse_geocode (coords to address), places_search (find POIs near location - fuel, cafe, atm, restaurant, pharmacy, hospital, supermarket, parking, hotel, school), route (driving directions with distance and time), maps_open (open location in Google Maps or Yandex Maps app)",
             "memory" to "save, search, update and delete facts in permanent memory. Use save_fact to store, search_facts to look up, update_fact to correct an existing fact, delete_fact to remove it. Commands: save_fact, search_facts, get_fact, update_fact, delete_fact",
-            "home" to "scan and inspect the home Wi-Fi network and control smart home devices. Commands: home_scan (scan network, find/list devices on the network; optional deep=true), home_control (turn devices on/off, brightness, color, status, rename). ALWAYS use this built-in skill for local network scanning instead of Python/external scanner skills",
+            "home" to "built-in home network and smart-home tool. home_scan: discover/scan/list devices on the local Wi-Fi/LAN (optional deep=true). home_status: show saved devices and the last scan without a new scan. home_control: operate or query a home device (on/off, brightness, color, mode, charge, status, rename). Authoritative for local network discovery; never use python or ext_* scanners for it",
             "ai_chat" to "direct AI answer without tools",
             "project_build" to "create a multi-file software project (game, website, app, script) in the workspace: builds a project spec, generates every file, checks and repairs it. Params: goal (original project request). Use this instead of one giant ai_chat for project/code creation",
             "project_fix" to "continue/fix an existing project in the workspace using the user's feedback. Params: feedback (what to change). Use when the context contains an ACTIVE PROJECT and the user asks to fix, improve, continue, or change it",
@@ -88,22 +87,8 @@ class AgentPlanner @Inject constructor(
      * Сложные (праздники, курсы + погода и т.д.) → multi-step.
      */
     suspend fun plan(query: String, context: String): AgentPlan {
-        // Проверяем на простые запросы (один навык) - без AI
-        val simpleMatch = matchSimpleSkill(query)
-        if (simpleMatch != null) {
-            return AgentPlan(
-                requiresPlanning = false,
-                steps = listOf(
-                    PlannerStep(
-                        skillName = simpleMatch.first,
-                        params = simpleMatch.second,
-                        description = "Выполнение запроса"
-                    )
-                )
-            )
-        }
-
-        // Сложный запрос - просим DeepSeek распланировать
+        // Решение о инструменте принимает модель по описаниям и схеме,
+        // а не по списку фраз. Это работает для любого языка запроса.
         try {
             println("🧠 $TAG: запрашиваю план для '$query'")
             val prompt = buildPlanPrompt(query, context)
@@ -148,46 +133,6 @@ class AgentPlanner @Inject constructor(
         }
         // Fallback: умное определение — нужен ли поиск
         return createFallbackPlan(query)
-    }
-
-    /**
-     * Простой матчинг для очевидных запросов (без AI).
-     */
-    private fun matchSimpleSkill(query: String): Pair<String, Map<String, Any>>? {
-        val lower = query.lowercase()
-
-        // Сеть дома: не отдаём это внешним Python-сканерам. Встроенный home
-        // привязан к Wi-Fi, опознаёт устройства и сохраняет результат.
-        if (HomeIntentClassifier.isNetworkScan(query) ||
-            HomeIntentClassifier.isNetworkInventory(query)
-        ) {
-            val deep = listOf("глубок", "тщательн", "deep", "full scan", "все порты")
-                .any { lower.contains(it) }
-            return Pair(
-                "home",
-                mapOf(
-                    "command" to "home_scan",
-                    "query" to query,
-                    "deep" to deep
-                )
-            )
-        }
-
-        // Погода без уточнений → one-step
-        val weatherPatterns = listOf("погод", "weather", "градус", "дожд", "снег")
-        if (weatherPatterns.any { lower.contains(it) }) {
-            val city = extractCity(query)
-            val days = extractDays(query)
-            val params = mutableMapOf<String, Any>(
-                "command" to "weather",
-                "query" to query,
-                "days" to days
-            )
-            if (city != null) params["city"] = city
-            return Pair("weather", params)
-        }
-
-        return null
     }
 
     /**
@@ -272,11 +217,15 @@ RULES:
 34. Add "expected_output": "text", "code", "file", "json" or "any" to every step. An ai_chat step that writes a report/answer must be "text"; an ai_chat step that generates source code must be "code"; file_system.write_file must be "file"; read/list/web_search steps are "text" or "any". If omitted, the runtime infers text for ai_chat, file for write_file and any otherwise.
 35. A text step must return user-facing text, not a Python/JS/HTML program. A code step is allowed only when the user explicitly asked for code or a project.
 36. For "save the result to a file", the plan is: web_search (if needed) → ai_chat expected_output=text (result_as=report) → file_system.write_file path=<file> content="{report}" expected_output=file → ai_chat expected_output=text (short answer). The file step must not depend on a future result.
-37. For scanning or listing the home Wi-Fi network ("сканируй сеть", "что есть в сети", "какие устройства в сети", "scan network", "find devices on the network") ALWAYS use the built-in home skill with command=home_scan, params query=<original query> and optional deep=true. NEVER use python, ext_* or any external scanner for local network discovery: they are not Wi-Fi-bound, do not identify devices, and can time out.
-38. For controlling a home device or asking its status use home with command=home_control and query=<original query>. For listing already saved devices without a fresh scan, use home_control with query="что в сети".
+37. Choose tools by meaning, not by matching exact words or a fixed language: the user may write in any language. For ANY request to discover, scan or list devices on the local Wi-Fi/LAN use the built-in home skill with command=home_scan, params query=<original user request> and optional deep=true. NEVER use python, ext_* or any external scanner for local network discovery: they are not Wi-Fi-bound, do not identify devices, and can time out.
+38. For saved devices or the last scan result without fresh discovery use home with command=home_status. For operating or querying a concrete home device use home with command=home_control and query=<original user request>. Never translate the request into a fixed phrase; the skill interprets it semantically.
 
 EXAMPLES:
 {"requires_planning":false,"steps":[{"skill":"weather","params":{"command":"weather","city":"Moscow","days":3}}],"reasoning":"Simple weather query"}
+
+{"requires_planning":false,"steps":[{"skill":"home","params":{"command":"home_scan","query":"scan my local network"}}],"reasoning":"Discover devices on the local Wi-Fi/LAN"}
+
+{"requires_planning":false,"steps":[{"skill":"home","params":{"command":"home_status","query":"show saved home devices"}}],"reasoning":"Show known home devices without a new scan"}
 
 {"requires_planning":true,"steps":[{"skill":"web_search","params":{"command":"web_search","query":"current weather Moscow"},"result_as":"weather_data"},{"skill":"ai_chat","params":{"query":"Summarize this weather: {weather_data}"}}],"reasoning":"Search first, then format the answer"}
 
@@ -490,49 +439,5 @@ $query
         )
     }
 
-    /**
-     * Извлекает название города из запроса.
-     */
-    private fun extractCity(query: String): String? {
-        val lower = query.lowercase()
-        val patterns = listOf(
-            "в " to Regex("""в ([а-яё\-]+)""", RegexOption.IGNORE_CASE),
-            "city " to Regex("""(?:in|at) ([a-z\-]+)""", RegexOption.IGNORE_CASE)
-        )
 
-        for ((prefix, regex) in patterns) {
-            val idx = lower.indexOf(prefix)
-            if (idx >= 0) {
-                val result = regex.find(query)?.groupValues?.getOrNull(1)
-                if (result != null && result.length > 2) return result
-            }
-        }
-        return null
-    }
-
-    /**
-     * Извлекает количество дней из запроса.
-     */
-    private fun extractDays(query: String): Int {
-        val lower = query.lowercase()
-        return when {
-            "месяц" in lower || "month" in lower -> 16 // макс, что даёт Open-Meteo
-            "выходн" in lower || "weekend" in lower -> {
-                val cal = java.util.Calendar.getInstance()
-                val today = cal.get(java.util.Calendar.DAY_OF_WEEK)
-                // Если сегодня СБ или ВС - показываем только эти 2 дня
-                // Иначе считаем дни до конца недели (СБ + ВС)
-                if (today == java.util.Calendar.SATURDAY) 2
-                else if (today == java.util.Calendar.SUNDAY) 1
-                else (java.util.Calendar.SUNDAY - today + 7) % 7 + 1
-            }
-            "недел" in lower || "week" in lower -> 7
-            "5 дней" in lower || "5 day" in lower -> 5
-            "3 дня" in lower || "3 day" in lower -> 3
-            "ближайш" in lower -> 3
-            "завтра" in lower || "tomorrow" in lower -> 2
-            "сегодня" in lower || "today" in lower -> 1
-            else -> 3
-        }
-    }
 }

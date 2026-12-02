@@ -28,7 +28,7 @@ import com.pai.android.agent.skills.home.MulticastDiscovery
 import com.pai.android.agent.skills.home.NsdDiscovery
 import com.pai.android.agent.skills.home.UdpProber
 import com.pai.android.agent.skills.home.FingerprintDb
-import com.pai.android.agent.skills.home.HomeIntentClassifier
+import com.pai.android.agent.skills.home.HomeRequestResolver
 import com.pai.android.agent.skills.home.identity.IdentityHit
 import com.pai.android.agent.skills.home.identity.IdentityRegistry
 import com.pai.android.agent.skills.home.net.LanNetwork
@@ -65,6 +65,7 @@ class HomeSkill @Inject constructor(
     private val aiRepository: AiRepository,
     private val okHttpClient: OkHttpClient,
     private val secretCipher: SecretCipher,
+    private val homeRequestResolver: HomeRequestResolver,
     private var routerScanner: RouterScanner? = null,
     private val routerScannerPython: RouterScannerPython? = null
 ) : Skill {
@@ -83,16 +84,16 @@ class HomeSkill @Inject constructor(
   "properties": {
     "command": {
       "type": "string",
-      "enum": ["home_scan", "home_control"],
-      "description": "home_scan — просканировать Wi-Fi сеть и найти новые устройства. ОБЫЧНО НЕ НУЖНО, устройства уже найдены. Используй только если пользователь явно попросил сканировать.\nhome_control — запрос на управление устройствами. Используй для ЛЮБЫХ запросов про умный дом: включить/выключить, изменить цвет/яркость, запросить статус, переименовать"
+      "enum": ["home_scan", "home_status", "home_control"],
+      "description": "home_scan — discover devices on the local Wi-Fi/LAN: scan the network, find unknown devices, list what is connected. home_status — show devices already saved and the last scan result without a new scan. home_control — operate or query one concrete home device: on/off, brightness, color, mode, charge, status, rename."
     },
     "query": {
       "type": "string",
-      "description": "Текст запроса пользователя. Примеры: «включи свет», «выключи пылесос», «сделай лампу 2 зелёной», «что с пылесосом», «отправь на базу», «статус», «сколько заряда», «переименуй пылесос в Уборщик», «сделай теплее», «яркость 70%»"
+      "description": "Original user request in any language. The skill interprets home_control semantically; do not translate it into a fixed phrase."
     },
     "deep": {
       "type": "boolean",
-      "description": "Только для home_scan: глубокий скан по расширенному набору портов. Обычный скан быстрый и достаточен; deep используй по явной просьбе."
+      "description": "Only for home_scan: scan an extended port set. The normal scan is fast and usually sufficient; use deep only when the user explicitly asks for a thorough/deep scan."
     }
   },
   "required": ["command"]
@@ -101,6 +102,7 @@ class HomeSkill @Inject constructor(
 
     companion object {
         @Volatile var enabled: Boolean = true
+        private val HOME_COMMANDS = setOf("home_scan", "home_status", "home_control")
         private const val PREFS_NAME = "home_skill"
         private const val PREF_ROUTER_CONFIG = "router_config"
 
@@ -177,21 +179,15 @@ class HomeSkill @Inject constructor(
 
     override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
         if (!enabled) return false
-        if (intent == AgentIntent.TOOL_OPERATION && params["command"] == name) return true
-        // Раньше здесь были подстроки "on"/"off"/"start"/"status"/"home",
-        // из-за которых HomeSkill перехватывал почти любой запрос. Теперь
-        // решение принимает классификатор по смыслу: сеть, устройство,
-        // настройка роутера.
-        return HomeIntentClassifier.isNetworkScan(query) ||
-            HomeIntentClassifier.isNetworkInventory(query) ||
-            HomeIntentClassifier.isRouterSetupQuery(query) ||
-            HomeIntentClassifier.mentionsHomeDevice(query) ||
-            HomeIntentClassifier.isSmartHomeOverview(query)
+        // Навык выбирается планировщиком по описанию инструмента, а не
+        // сопоставлением слов запроса. Здесь остаются только явные вызовы.
+        if (intent != AgentIntent.TOOL_OPERATION) return false
+        val command = params["command"]?.toString().orEmpty()
+        return command == name || command in HOME_COMMANDS
     }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
         try {
-            // Собираем query из params: либо явный query, либо command + остальные поля
             val command = params["command"] as? String ?: ""
             val query = params["query"] as? String ?: params["q"] as? String ?: ""
             val deep = when (val value = params["deep"]) {
@@ -199,49 +195,53 @@ class HomeSkill @Inject constructor(
                 is String -> value.equals("true", ignoreCase = true)
                 else -> false
             }
-
-            // Явная команда планировщика важнее текстовой эвристики.
-            if (command == "home_scan") return@withContext doScan(deep)
-
-            // Если явный запрос есть — классифицируем
-            if (query.isNotBlank()) {
-                println("HomeSkill: execute with query='$query' deep=$deep")
-                return@withContext when (HomeIntentClassifier.classify(query)) {
-                    HomeIntentClassifier.IntentType.SCAN -> doScan(deep)
-                    HomeIntentClassifier.IntentType.STATUS -> getStatus()
-                    HomeIntentClassifier.IntentType.CONFIGURE_ROUTER -> configureRouter(query)
-                    HomeIntentClassifier.IntentType.CONTROL -> doControl(query)
-                    else -> doControl(query)
-                }
-            }
-
-            // Если query пустой, но есть command — строим из params
             val deviceName = params["device_name"] as? String ?: params["name"] as? String ?: ""
             val deviceIp = params["device_ip"] as? String ?: params["ip"] as? String ?: ""
 
-            val computedQuery = when (command) {
-                "home_scan" -> return@withContext doScan(deep)
-                "home_control" -> return@withContext doControl(deviceName)
-                "get_status" -> "статус ${deviceName.ifBlank { deviceIp }}"
-                "turn_on" -> "включи ${deviceName.ifBlank { deviceIp }}"
-                "turn_off" -> "выключи ${deviceName.ifBlank { deviceIp }}"
-                "charge" -> "отправь на базу ${deviceName.ifBlank { deviceIp }}"
-                "set_brightness" -> "яркость ${params["level"] ?: 50} ${deviceName.ifBlank { deviceIp }}"
-                "set_rgb" -> "цвет ${params["color"] ?: params["r"] ?: ""} ${deviceName.ifBlank { deviceIp }}"
-                else -> {
-                    // Неизвестная команда — собираем из всех params
-                    params.filterKeys { it !in listOf("command", "tool_name", "toolCallId") }
-                        .map { "${it.key}=${it.value}" }
-                        .joinToString(" ")
+            // Планировщик передаёт типизированную команду. Текст запроса
+            // нужен только как содержимое для семантического control-парсера.
+            println("HomeSkill: execute command='$command' query='$query' deep=$deep")
+            return@withContext when (command) {
+                "home_scan" -> doScan(deep)
+                "home_status" -> getStatus()
+                "home_control" -> {
+                    val controlQuery = query.ifBlank { deviceName.ifBlank { deviceIp } }
+                    if (controlQuery.isBlank()) {
+                        SkillResult.Error("home_control: не указано устройство или запрос.")
+                    } else {
+                        doControl(controlQuery)
+                    }
                 }
-            }
-
-            return@withContext if (computedQuery.isNotBlank()) {
-                println("HomeSkill: computed query from params: '$computedQuery'")
-                doControl(computedQuery)
-            } else {
-                println("HomeSkill: empty query and unknown command, defaulting to scan")
-                doScan(deep)
+                // Совместимость со старыми вызовами: они уже несут действие,
+                // поэтому переводим его в control-запрос без разбора фраз.
+                "get_status", "turn_on", "turn_off", "charge",
+                "set_brightness", "set_rgb" -> doControl(
+                    when (command) {
+                        "get_status" -> "статус ${deviceName.ifBlank { deviceIp }}"
+                        "turn_on" -> "включи ${deviceName.ifBlank { deviceIp }}"
+                        "turn_off" -> "выключи ${deviceName.ifBlank { deviceIp }}"
+                        "charge" -> "отправь на базу ${deviceName.ifBlank { deviceIp }}"
+                        "set_brightness" -> "яркость ${params["level"] ?: 50} ${deviceName.ifBlank { deviceIp }}"
+                        else -> "цвет ${params["color"] ?: params["r"] ?: ""} ${deviceName.ifBlank { deviceIp }}"
+                    }
+                )
+                else -> {
+                    if (query.isBlank()) {
+                        SkillResult.Error(
+                            "HomeSkill: не указана команда. Используйте home_scan, home_status или home_control."
+                        )
+                    } else {
+                        when (homeRequestResolver.resolve(query)) {
+                            HomeRequestResolver.Command.SCAN -> doScan(deep)
+                            HomeRequestResolver.Command.STATUS -> getStatus()
+                            HomeRequestResolver.Command.CONTROL -> doControl(query)
+                            null -> SkillResult.Error(
+                                "Не удалось определить действие Home Network. Уточните: " +
+                                    "сканировать сеть, показать сохранённые устройства или управлять устройством."
+                            )
+                        }
+                    }
+                }
             }
         } catch (e: Exception) {
             SkillResult.Error(message = "HomeSkill error: ${e.message ?: "Unknown"}")
