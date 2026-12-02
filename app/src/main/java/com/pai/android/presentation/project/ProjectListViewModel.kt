@@ -143,7 +143,11 @@ class ProjectListViewModel @Inject constructor(
 
     /** Делает проект активным: следующая реплика «исправь…» относится к нему. */
     fun makeActive(project: ProjectSummary) {
-        projectSessionStore.setActive(project.directory, project.goal)
+        projectSessionStore.setActive(
+            project.directory,
+            project.goal,
+            com.pai.android.agent.DecisionEngine.lastChatId
+        )
         _state.update { it.copy(activePath = project.directory) }
     }
 

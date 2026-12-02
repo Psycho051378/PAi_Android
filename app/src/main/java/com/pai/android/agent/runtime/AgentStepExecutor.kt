@@ -72,7 +72,7 @@ class AgentStepExecutor @Inject constructor(
         val goal = params["goal"]?.toString()?.takeIf { it.isNotBlank() }
             ?: params["query"]?.toString()?.takeIf { it.isNotBlank() }
             ?: request.query
-        val result = projectCoordinator.build(goal, request.context)
+        val result = projectCoordinator.build(goal, request.context, request.chatId)
             ?: return StepExecution(
                 success = false,
                 output = "",
@@ -110,7 +110,7 @@ class AgentStepExecutor @Inject constructor(
             ?: params["query"]?.toString()?.takeIf { it.isNotBlank() }
             ?: request.query
         val projectPath = params["project_path"]?.toString()?.takeIf { it.isNotBlank() }
-        val result = projectCoordinator.fix(projectPath, feedback, request.context)
+        val result = projectCoordinator.fix(projectPath, feedback, request.context, request.chatId)
             ?: return StepExecution(
                 success = false,
                 output = "",

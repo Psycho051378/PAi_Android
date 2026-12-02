@@ -137,6 +137,10 @@ cd 'D:\Claude sandbox\Pai_Android1'
   Завершённые задачи можно удалить по одной или очистить все сразу; активные
   (`PLANNING`, `RUNNING`, `AWAITING_APPROVAL`, `VERIFYING`) при очистке остаются
   в журнале для resume. Удаление записи удаляет и её шаги.
+- **Активный проект** привязан к чату: `[АКТИВНЫЙ ПРОЕКТ]` не попадает в
+  несвязанные чаты. В другом чате проект виден только при явном упоминании
+  названия/слага. Короткие «попробуй ещё раз» относятся к последней
+  FAILED/CANCELLED задаче этого чата.
 - **Logcat** — `adb logcat -s SYSOUT | findstr agent:` (на Windows) или
   `adb logcat -s SYSOUT | grep agent:`; записи вида `[agent:<id>] ...`.
 - **Файлы навыков** — `adb shell ls /storage/emulated/0/Android/data/com.pai.android/files/workspace/skills`

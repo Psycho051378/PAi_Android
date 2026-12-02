@@ -30,6 +30,9 @@ class AgentTaskRepository @Inject constructor(
 
     suspend fun getResumable(): List<AgentTaskEntity> = dao.getResumable()
 
+    suspend fun getLatestForChat(chatId: String): AgentTaskEntity? =
+        dao.getLatestForChat(chatId)
+
     suspend fun saveStep(step: AgentStepEntity) {
         dao.insertStep(step)
     }

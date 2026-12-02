@@ -38,7 +38,7 @@ class ProjectCoordinator @Inject constructor(
         private const val MAX_ACCEPTANCE_REVIEW_CHARS = 8000
     }
 
-    suspend fun build(goal: String, context: String = ""): ProjectBuildResult? {
+    suspend fun build(goal: String, context: String = "", chatId: String? = null): ProjectBuildResult? {
         val spec = planFactory.createSpec(goal, context)
             ?: return ProjectBuildResult(
                 projectPath = "",
@@ -221,7 +221,7 @@ class ProjectCoordinator @Inject constructor(
         )
         saveState(projectDir, currentState)
         if (written.isNotEmpty()) {
-            sessionStore.setActive(projectDir, spec.displayName())
+            sessionStore.setActive(projectDir, spec.displayName(), chatId)
         }
 
         val summary = buildSummary(projectDir, spec, written, checks, accepted, acceptanceIssues, currentState)
@@ -241,7 +241,12 @@ class ProjectCoordinator @Inject constructor(
      * Продолжает существующий проект по замечанию пользователя. Manager
      * выбирает затронутые файлы, затем выполняется тот же repair/check цикл.
      */
-    suspend fun fix(projectPath: String?, feedback: String, context: String = ""): ProjectBuildResult? {
+    suspend fun fix(
+        projectPath: String?,
+        feedback: String,
+        context: String = "",
+        chatId: String? = null
+    ): ProjectBuildResult? {
         val requestedPath = projectPath ?: sessionStore.current()?.path ?: return null
         val safePath = ProjectPathPolicy.safeRelativePath(requestedPath) ?: return null
         if (!safePath.startsWith("$PROJECTS_DIR/")) return null
@@ -368,7 +373,7 @@ class ProjectCoordinator @Inject constructor(
             updatedAt = System.currentTimeMillis()
         )
         saveState(safePath, state)
-        sessionStore.setActive(safePath, spec.displayName())
+        sessionStore.setActive(safePath, spec.displayName(), chatId)
 
         val summary = buildString {
             appendLine("Проект обновлён: $safePath")

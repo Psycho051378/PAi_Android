@@ -59,7 +59,8 @@ class AgentTaskRunner @Inject constructor(
 
     val pendingApproval: StateFlow<ApprovalRequest?> = approvalBroker.pending
 
-    suspend fun run(request: AgentRunRequest): AgentRunResult = withContext(defaultDispatcher) {
+    suspend fun run(incomingRequest: AgentRunRequest): AgentRunResult = withContext(defaultDispatcher) {
+        val request = resolveRetryRequest(incomingRequest)
         val now = System.currentTimeMillis()
         val taskId = UUID.randomUUID().toString()
         var task = AgentTaskEntity(
@@ -525,6 +526,34 @@ class AgentTaskRunner @Inject constructor(
     fun approve(requestId: String): Boolean = approvalBroker.approve(requestId)
 
     fun reject(requestId: String): Boolean = approvalBroker.reject(requestId)
+
+    /**
+     * «Попробуй ещё раз» в чате относится к последней задаче этого чата,
+     * а не к случайному активному проекту. Повторяем исходную формулировку.
+     */
+    private suspend fun resolveRetryRequest(request: AgentRunRequest): AgentRunRequest {
+        if (request.chatId.isBlank() || !RetryIntent.matches(request.query)) return request
+        val previous = repository.getLatestForChat(request.chatId) ?: return request
+        if (previous.status !in setOf(
+                AgentTaskStatus.FAILED.name,
+                AgentTaskStatus.CANCELLED.name
+            )
+        ) {
+            return request
+        }
+        if (previous.query.isBlank() || RetryIntent.matches(previous.query)) return request
+        println("[agent] retry intent: reusing query from task ${previous.id.take(8)}")
+        val retryContext = buildString {
+            append(request.context)
+            appendLine()
+            appendLine("[ПОВТОР] Пользователь просит повторить предыдущую задачу этого чата.")
+            previous.error?.takeIf { it.isNotBlank() }?.let {
+                appendLine("Предыдущая ошибка: ${it.take(600)}")
+            }
+            appendLine("Не переключайся на другие проекты или чаты.")
+        }.take(12_000)
+        return request.copy(query = previous.query, context = retryContext)
+    }
 
     private fun availableSkills(): Set<String> {
         val skills = skillRegistry.getAllSkills().map { it.name }

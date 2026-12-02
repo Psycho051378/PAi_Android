@@ -30,6 +30,9 @@ interface AgentTaskDao {
     @Query("SELECT * FROM agent_tasks WHERE status IN ('PLANNING', 'RUNNING', 'AWAITING_APPROVAL', 'VERIFYING') ORDER BY createdAt")
     suspend fun getResumable(): List<AgentTaskEntity>
 
+    @Query("SELECT * FROM agent_tasks WHERE chatId = :chatId ORDER BY createdAt DESC LIMIT 1")
+    suspend fun getLatestForChat(chatId: String): AgentTaskEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStep(step: AgentStepEntity)
 

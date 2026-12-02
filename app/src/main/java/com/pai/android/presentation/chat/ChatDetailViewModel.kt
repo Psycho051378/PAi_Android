@@ -1412,7 +1412,9 @@ class ChatDetailViewModel @Inject constructor(
         // Активный проект — часть контекста задачи: по реплике «исправь игру»
         // агент должен понять, какой именно проект продолжать.
         val activeProject = projectSessionStore.current()
-        val projectBlock = activeProject?.let {
+        val projectBlock = activeProject?.takeIf {
+            com.pai.android.agent.project.ProjectContextPolicy.shouldExpose(it, chatId, query)
+        }?.let {
             buildString {
                 appendLine()
                 appendLine("[АКТИВНЫЙ ПРОЕКТ]")

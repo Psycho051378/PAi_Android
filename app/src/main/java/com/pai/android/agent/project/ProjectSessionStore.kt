@@ -11,6 +11,7 @@ import javax.inject.Singleton
 data class ActiveProject(
     val path: String,
     val goal: String,
+    val chatId: String? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )
 
@@ -29,15 +30,19 @@ class ProjectSessionStore @Inject constructor(
 
     fun current(): ActiveProject? = _active.value
 
-    fun setActive(path: String, goal: String) {
-        val active = ActiveProject(path, goal)
-        prefs.edit().putString(KEY_PATH, active.path).putString(KEY_GOAL, active.goal).apply()
+    fun setActive(path: String, goal: String, chatId: String? = null) {
+        val active = ActiveProject(path, goal, chatId?.takeIf { it.isNotBlank() })
+        prefs.edit()
+            .putString(KEY_PATH, active.path)
+            .putString(KEY_GOAL, active.goal)
+            .putString(KEY_CHAT, active.chatId)
+            .apply()
         _active.value = active
     }
 
     fun clearIf(path: String) {
         if (_active.value?.path == path) {
-            prefs.edit().remove(KEY_PATH).remove(KEY_GOAL).apply()
+            prefs.edit().remove(KEY_PATH).remove(KEY_GOAL).remove(KEY_CHAT).apply()
             _active.value = null
         }
     }
@@ -45,11 +50,13 @@ class ProjectSessionStore @Inject constructor(
     private fun load(): ActiveProject? {
         val path = prefs.getString(KEY_PATH, null) ?: return null
         val goal = prefs.getString(KEY_GOAL, null).orEmpty()
-        return ActiveProject(path, goal)
+        val chatId = prefs.getString(KEY_CHAT, null)?.takeIf { it.isNotBlank() }
+        return ActiveProject(path, goal, chatId)
     }
 
     private companion object {
         const val KEY_PATH = "active_path"
         const val KEY_GOAL = "active_goal"
+        const val KEY_CHAT = "active_chat"
     }
 }
