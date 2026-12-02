@@ -95,6 +95,15 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `app launch is read but uninstall needs approval`() {
+        assertFalse(policy.classify("app_launch", mapOf("command" to "launch", "app_name" to "Chrome")).requiresApproval)
+        assertFalse(policy.classify("app_launch", mapOf("command" to "list")).requiresApproval)
+        val uninstall = policy.classify("app_launch", mapOf("command" to "uninstall", "app_name" to "Chrome"))
+        assertEquals(StepEffect.IRREVERSIBLE, uninstall.effect)
+        assertTrue(uninstall.requiresApproval)
+    }
+
+    @Test
     fun `skill forge is critical`() {
         val decision = policy.classify("skill_forge", mapOf("goal" to "do something"))
         assertEquals(StepEffect.IRREVERSIBLE, decision.effect)

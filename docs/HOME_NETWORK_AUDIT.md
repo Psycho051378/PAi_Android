@@ -297,7 +297,7 @@ VPN/IGMP-сценариев. `HomeSkill` запускает оба источн�
 
 ### Проверка
 
-- 191 unit-тест, 0 падений (добавлены `DeviceNameGeneratorTest`, `HomeAssistantClientTest`, проверки политики Home).
+- 191 unit-тест, 0 падений на момент итерации (добавлены `DeviceNameGeneratorTest`, `HomeAssistantClientTest`, проверки политики Home).
 - 18 instrumented-тестов, 0 падений (добавлен
   `SmartHomeRepositoryInstrumentedTest`: группа/имя переживают скан,
   удаление работает, пустой скан не стирает устройства).

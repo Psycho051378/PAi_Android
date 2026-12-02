@@ -53,7 +53,7 @@ class AgentPlanner @Inject constructor(
             "web_fetch" to "download and read content from a specific URL",
             "file_system" to "file operations: list_files, read_file, write_file, append_file, create_folder, delete, move, edit_file, format_file, get_file_info",
             "open_file" to "open a file in an external app",
-            "app_launch" to "search and launch an installed Android app (calculator, camera, settings, browser, etc.) by name",
+            "app_launch" to "search, list, launch, inspect and manage installed Android apps. Commands: launch (open an app by name/package), list/search (find installed apps), info (package/version), settings (open Android app settings), uninstall (open system confirmation), store (open store page). Use it for any app-related request in any language",
             "document_analysis" to "analyze a workspace document: size/statistics/key topics. Params: command=analyze_file|analyze_folder, path",
             "project_analyzer" to "analyze project integrity: imports, missing files, broken connections. Params: path",
             "notification" to "notification listener status, open notification access settings, recent alerts",
@@ -221,6 +221,7 @@ RULES:
 38. For saved devices or the last scan result without fresh discovery use home with command=home_status. For operating or querying a concrete home device use home with command=home_control and query=<original user request>. Never translate the request into a fixed phrase; the skill interprets it semantically.
 39. For renaming a saved device use home_rename_device with device_name/device_id and new_name. For deleting it from memory use home_forget_device (destructive). To put devices into a room/group use home_set_group with device_name (comma-separated allowed) and group; to remove them use home_clear_group.
 40. Home Assistant is an optional gateway. Use home_ha_status or home_ha_test to inspect it and home_ha_control with query=<original user request> to control its entities. Use the local home_control first for devices that are directly manageable; use HA when the user mentions Home Assistant or the device exists only there.
+41. For Android apps use app_launch with command=launch|list|search|info|settings|uninstall|store. Choose the app by meaning in any language. Use uninstall only when the user explicitly asks to remove an app; it opens Android's system confirmation. Force stop and clear data cannot be executed silently: use command=settings and tell the user these actions are available there.
 
 EXAMPLES:
 {"requires_planning":false,"steps":[{"skill":"weather","params":{"command":"weather","city":"Moscow","days":3}}],"reasoning":"Simple weather query"}

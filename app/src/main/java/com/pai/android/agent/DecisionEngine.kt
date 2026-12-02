@@ -1116,7 +1116,7 @@ listOf(
   "  Returns complete email body. Show this EXACT content to user.\n" +
   "- email_send: send an email. Required: to=recipient, subject=subject, body=message. Optional: file_path=path/to/file (attach a file), attachment_paths=path1,path2 (multiple files, comma-separated).\n" +
   "  Optional: cc=cc_recipient\n" +
-"- app_launch: open an app. Required: app=app_name" + 
+"- app_launch: search/list/launch/inspect/manage apps. command=launch|list|search|info|settings|uninstall|store. Params: app_name/package_name; use settings for force stop/clear data (user action). Keep UI simple.\n" +
 "- notif_listener: check Android notification listener status. action=status or action=open_settings\n" +
 "- location: FRESH GPS coordinates. MANDATORY: use action=current to get live GPS fix. action=last_known for cached, action=status for GPS on/off only. Home address from memory (New York) is NOT current location - use action=current for real position.\n" +
 "- get_context: get full device context (time, location, battery, tasks). action=full or action=quick\n" +
@@ -1780,6 +1780,7 @@ listOf(
     /** Description for a tool name. */
     private fun getToolDescription(name: String): String = when (name) {
         "home" -> ": Local network and smart home. Params: command=home_scan (discover devices, optional deep=true) | home_status (saved devices) | home_control (operate a device), query=original user request in any language"
+        "app_launch", "launch_app" -> ": Search/list/launch/inspect/manage apps. command=launch|list|search|info|settings|uninstall|store; app_name/package_name/query. Uninstall opens the Android system confirmation; force stop/clear data are done in app settings."
         "read_file" -> ": Read. Params: path=file, query=question"
         "write_file" -> ": Write. Params: path=file (use ---CONTENT---/---END--- for content)"
         "append_file" -> ": Append to file. Params: path=file, content=text"

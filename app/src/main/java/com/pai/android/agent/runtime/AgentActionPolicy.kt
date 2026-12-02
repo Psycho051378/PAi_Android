@@ -30,9 +30,19 @@ class AgentActionPolicy @Inject constructor() {
         return when (name) {
             "ai_chat", "weather", "web_search", "web_fetch", "location",
             "get_context", "device_sensors", "notif_listener", "open_file", "maps",
-            "document_analysis", "project_analyzer", "notification", "app_launch",
-            "launch_app" ->
+            "document_analysis", "project_analyzer", "notification" ->
                 decision(StepEffect.READ, RiskLevel.LOW, false, "чтение/ответ")
+
+            "app_launch", "launch_app" -> when {
+                command in setOf("uninstall", "delete") ->
+                    decision(
+                        StepEffect.IRREVERSIBLE,
+                        RiskLevel.HIGH,
+                        true,
+                        "удаление приложения"
+                    )
+                else -> decision(StepEffect.READ, RiskLevel.LOW, false, "поиск/запуск приложения")
+            }
 
             // Проект пишет только внутри workspace; внешних действий нет.
             "project_build" ->
