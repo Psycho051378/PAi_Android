@@ -86,6 +86,35 @@ fun RouterSettingsScreen(
                 )
             }
 
+            // Подтверждение команд: для голосового управления неудобно
+            // подтверждать каждое включение/выключение.
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Подтверждение команд", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Для голосового управления можно отключить. Удаление устройств всё равно потребует подтверждения.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.requireConfirmation,
+                        onCheckedChange = { viewModel.toggleCommandConfirmation() }
+                    )
+                }
+            }
+
             // Чекбокс включения
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -308,6 +337,78 @@ fun RouterSettingsScreen(
                 Icon(Icons.Default.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.save))
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Home Assistant как шлюз: REST + долгоживущий токен.
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Cloud,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Home Assistant", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    }
+                    Text(
+                        "URL и долгоживущий токен. Локальный HA запрашивается через Wi-Fi, внешний — через обычную сеть.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+                    )
+                    OutlinedTextField(
+                        value = state.haUrl,
+                        onValueChange = { viewModel.updateHaUrl(it) },
+                        label = { Text("URL, например http://192.168.0.10:8123") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = state.haToken,
+                        onValueChange = { viewModel.updateHaToken(it) },
+                        label = { Text("Долгоживущий токен") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.testHomeAssistant() },
+                            enabled = !state.haTesting
+                        ) {
+                            if (state.haTesting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text("Проверить")
+                            }
+                        }
+                        Button(onClick = { viewModel.saveHomeAssistant() }) {
+                            Text("Сохранить")
+                        }
+                    }
+                    state.haResult?.let { result ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            result,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))

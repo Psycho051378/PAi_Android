@@ -28,6 +28,8 @@ import com.pai.android.agent.skills.home.MulticastDiscovery
 import com.pai.android.agent.skills.home.NsdDiscovery
 import com.pai.android.agent.skills.home.UdpProber
 import com.pai.android.agent.skills.home.FingerprintDb
+import com.pai.android.agent.skills.home.ha.HomeAssistantClient
+import com.pai.android.agent.skills.home.HomeApprovalSettings
 import com.pai.android.agent.skills.home.HomeRequestResolver
 import com.pai.android.agent.skills.home.identity.IdentityHit
 import com.pai.android.agent.skills.home.identity.IdentityRegistry
@@ -66,12 +68,23 @@ class HomeSkill @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val secretCipher: SecretCipher,
     private val homeRequestResolver: HomeRequestResolver,
+    private val homeAssistantClient: HomeAssistantClient,
     private var routerScanner: RouterScanner? = null,
     private val routerScannerPython: RouterScannerPython? = null
 ) : Skill {
 
+    init {
+        HomeApprovalSettings.load(context)
+    }
+
     fun updateRouterScanner(scanner: RouterScanner) {
         this.routerScanner = scanner
+    }
+
+    fun isCommandConfirmationRequired(): Boolean = HomeApprovalSettings.requireConfirmation
+
+    fun setCommandConfirmation(enabled: Boolean) {
+        HomeApprovalSettings.set(context, enabled)
     }
 
     override val name: String = "home"
@@ -84,12 +97,28 @@ class HomeSkill @Inject constructor(
   "properties": {
     "command": {
       "type": "string",
-      "enum": ["home_scan", "home_status", "home_control"],
-      "description": "home_scan — discover devices on the local Wi-Fi/LAN: scan the network, find unknown devices, list what is connected. home_status — show devices already saved and the last scan result without a new scan. home_control — operate or query one concrete home device: on/off, brightness, color, mode, charge, status, rename."
+      "enum": ["home_scan", "home_status", "home_control", "home_rename_device", "home_forget_device", "home_set_group", "home_clear_group", "home_ha_status", "home_ha_control", "home_ha_test"],
+      "description": "home_scan — discover devices on the local Wi-Fi/LAN. home_status — show saved devices and groups. home_control — operate or query a device (on/off, brightness, color, mode, charge, status, room/group-aware commands). home_rename_device — rename a saved device. home_forget_device — remove a device from saved memory (destructive, always confirmed). home_set_group — assign devices to a room/group. home_clear_group — remove a device from its group. home_ha_status/home_ha_test — inspect the configured Home Assistant gateway. home_ha_control — control a Home Assistant entity by meaning."
     },
     "query": {
       "type": "string",
-      "description": "Original user request in any language. The skill interprets home_control semantically; do not translate it into a fixed phrase."
+      "description": "Original user request in any language. home_control and home_ha_control interpret it semantically; do not translate it into a fixed phrase."
+    },
+    "device_name": {
+      "type": "string",
+      "description": "Device display name, hostname, IP or MAC. May contain several comma-separated names for group operations."
+    },
+    "device_id": {
+      "type": "string",
+      "description": "Stable device id (MAC or protocol identity), if known."
+    },
+    "new_name": {
+      "type": "string",
+      "description": "New display name for home_rename_device."
+    },
+    "group": {
+      "type": "string",
+      "description": "Room/group name for home_set_group, e.g. Кухня, Living Room."
     },
     "deep": {
       "type": "boolean",
@@ -102,9 +131,15 @@ class HomeSkill @Inject constructor(
 
     companion object {
         @Volatile var enabled: Boolean = true
-        private val HOME_COMMANDS = setOf("home_scan", "home_status", "home_control")
+        private val HOME_COMMANDS = setOf(
+            "home_scan", "home_status", "home_control",
+            "home_rename_device", "home_forget_device",
+            "home_set_group", "home_clear_group",
+            "home_ha_status", "home_ha_control", "home_ha_test"
+        )
         private const val PREFS_NAME = "home_skill"
         private const val PREF_ROUTER_CONFIG = "router_config"
+        private const val PREF_HA_CONFIG = "home_assistant_config"
 
         /** Сколько ждать ответов на broadcast-опрос WiZ/Yeelight. */
         private const val BROADCAST_SCAN_MS = 1200
@@ -177,6 +212,38 @@ class HomeSkill @Inject constructor(
         return getRouterConfig()?.enabled ?: false
     }
 
+    fun getHomeAssistantConfig(): HomeAssistantClient.Config? {
+        val raw = prefs.getString(PREF_HA_CONFIG, null) ?: return null
+        return runCatching {
+            val obj = org.json.JSONObject(raw)
+            val url = obj.optString("url").trim()
+            val token = secretCipher.decrypt(obj.optString("token"))
+            if (url.isBlank()) null else HomeAssistantClient.Config(url, token)
+        }.getOrNull()
+    }
+
+    fun saveHomeAssistantConfig(url: String, token: String) {
+        val obj = org.json.JSONObject().apply {
+            put("url", url.trim())
+            put("token", secretCipher.encrypt(token).orEmpty())
+        }
+        prefs.edit().putString(PREF_HA_CONFIG, obj.toString()).apply()
+    }
+
+    fun clearHomeAssistantConfig() {
+        prefs.edit().remove(PREF_HA_CONFIG).apply()
+    }
+
+    suspend fun testHomeAssistant(url: String, token: String): String {
+        val stored = getHomeAssistantConfig()
+        val effectiveUrl = url.ifBlank { stored?.url.orEmpty() }
+        val effectiveToken = token.ifBlank { stored?.token.orEmpty() }
+        if (effectiveUrl.isBlank()) return "URL Home Assistant не задан"
+        return homeAssistantClient.test(
+            HomeAssistantClient.Config(effectiveUrl, effectiveToken)
+        ).message
+    }
+
     override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
         if (!enabled) return false
         // Навык выбирается планировщиком по описанию инструмента, а не
@@ -212,6 +279,21 @@ class HomeSkill @Inject constructor(
                         doControl(controlQuery)
                     }
                 }
+                "home_rename_device" -> renameDeviceCommand(params)
+                "home_forget_device" -> forgetDeviceCommand(params)
+                "home_set_group" -> setGroupCommand(params, clear = false)
+                "home_clear_group" -> setGroupCommand(params, clear = true)
+                "home_ha_test" -> {
+                    val result = homeAssistantClient.test(
+                        getHomeAssistantConfig() ?: HomeAssistantClient.Config(
+                            param(params, "url"),
+                            param(params, "token")
+                        )
+                    )
+                    SkillResult.Success(result.message)
+                }
+                "home_ha_status" -> homeAssistantStatus()
+                "home_ha_control" -> homeAssistantControl(query)
                 // Совместимость со старыми вызовами: они уже несут действие,
                 // поэтому переводим его в control-запрос без разбора фраз.
                 "get_status", "turn_on", "turn_off", "charge",
@@ -245,6 +327,245 @@ class HomeSkill @Inject constructor(
             }
         } catch (e: Exception) {
             SkillResult.Error(message = "HomeSkill error: ${e.message ?: "Unknown"}")
+        }
+    }
+
+    // ════════════════ Память устройств: имя, группа, удаление ════════════════
+
+    private fun param(params: Map<String, Any>, vararg keys: String): String {
+        for (key in keys) {
+            val value = params[key]?.toString()?.trim()
+            if (!value.isNullOrBlank()) return value
+        }
+        return ""
+    }
+
+    private suspend fun currentNetworkDevices(): Pair<SmartHomeNetwork, List<SmartHomeDevice>>? {
+        val key = currentNetworkKey() ?: return null
+        val network = smartHomeRepository.getNetworkBySsid(key) ?: return null
+        return network to smartHomeRepository.getDevices(network.id)
+    }
+
+    private fun resolveTargets(
+        devices: List<SmartHomeDevice>,
+        params: Map<String, Any>
+    ): List<SmartHomeDevice> {
+        val id = param(params, "device_id", "id")
+        if (id.isNotBlank()) {
+            return devices.filter { it.id == id || it.mac.equals(id, ignoreCase = true) }
+        }
+        val rawNames = param(params, "device_names", "device_name", "name")
+        if (rawNames.isBlank()) return emptyList()
+        if (rawNames.equals("all", true) || rawNames.equals("все", true) || rawNames == "*") {
+            return devices
+        }
+        val names = rawNames.split(",", ";").map { it.trim() }.filter { it.isNotBlank() }
+        return devices.filter { device ->
+            names.any { name ->
+                device.displayName.equals(name, ignoreCase = true) ||
+                    device.displayName.contains(name, ignoreCase = true) ||
+                    device.hostname.equals(name, ignoreCase = true) ||
+                    device.ip == name ||
+                    device.mac.equals(name, ignoreCase = true)
+            }
+        }
+    }
+
+    /**
+     * Если планировщик не передал точное имя, модель выбирает устройства
+     * по смыслу из уже сохранённого списка. Это работает для «все лампы»,
+     * «устройства на кухне» и формулировок на любом языке.
+     */
+    private suspend fun resolveTargetsSemantically(
+        params: Map<String, Any>,
+        devices: List<SmartHomeDevice>
+    ): List<SmartHomeDevice> {
+        val query = param(params, "query", "request", "device_name", "name")
+        if (query.isBlank() || devices.isEmpty()) return emptyList()
+        val lines = devices.take(100).joinToString("\n") { device ->
+            val group = smartHomeRepository.deviceGroup(device).orEmpty()
+            "- ${device.mac} | ${device.displayName.ifBlank { device.hostname.ifBlank { device.ip } }} | " +
+                "type=${device.deviceType} | group=${group.ifBlank { "-" }} | ip=${device.ip}"
+        }
+        val prompt = """
+            Select the saved home devices that match the user's request.
+            The user may write in any language. "all lamps" means every device of type LIGHT.
+            Return ONLY JSON: {"ids":["MAC","MAC"]}
+            If nothing matches, return {"ids":[]}.
+
+            Devices:
+            $lines
+
+            Request: "$query"
+        """.trimIndent()
+        val text = runCatching {
+            aiRepository.sendMessage(
+                messages = listOf(Message.createUserMessage("home_device_targets", prompt)),
+                systemPrompt = "Return only valid JSON.",
+                memoryContext = ""
+            )
+        }.getOrNull()?.getOrNull()?.text ?: return emptyList()
+        val ids = runCatching {
+            val start = text.indexOf('{')
+            val end = text.lastIndexOf('}')
+            if (start < 0 || end <= start) emptyList() else {
+                val array = org.json.JSONObject(text.substring(start, end + 1)).optJSONArray("ids")
+                if (array == null) emptyList() else (0 until array.length()).map { array.optString(it) }
+            }
+        }.getOrDefault(emptyList())
+        val wanted = ids.map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        return devices.filter { it.mac in wanted }
+    }
+
+    private suspend fun renameDeviceCommand(params: Map<String, Any>): SkillResult {
+        val newName = param(params, "new_name", "value", "to").ifBlank { "" }
+        if (newName.isBlank()) return SkillResult.Error("Укажите новое имя: new_name.")
+        val pair = currentNetworkDevices()
+            ?: return SkillResult.Error("Сначала просканируйте домашнюю сеть.")
+        val targets = (resolveTargets(pair.second, params)
+            .ifEmpty { resolveTargetsSemantically(params, pair.second) })
+            .distinctBy { it.id }
+        if (targets.isEmpty()) {
+            return SkillResult.Error("Устройство не найдено. Доступные: ${deviceNames(pair.second)}")
+        }
+        if (targets.size > 1) {
+            return SkillResult.Error(
+                "Найдено несколько устройств: ${targets.joinToString { it.displayName.ifBlank { it.ip } }}. " +
+                    "Укажите точное имя или device_id."
+            )
+        }
+        val device = targets.first()
+        smartHomeRepository.renameDevice(device.id, newName)
+        return SkillResult.Success("✅ ${device.displayName.ifBlank { device.ip }} → «$newName»")
+    }
+
+    private suspend fun forgetDeviceCommand(params: Map<String, Any>): SkillResult {
+        val pair = currentNetworkDevices()
+            ?: return SkillResult.Error("Нет сохранённой домашней сети.")
+        val targets = (resolveTargets(pair.second, params)
+            .ifEmpty { resolveTargetsSemantically(params, pair.second) })
+            .distinctBy { it.id }
+        if (targets.isEmpty()) {
+            return SkillResult.Error("Устройство не найдено. Доступные: ${deviceNames(pair.second)}")
+        }
+        val names = targets.joinToString { it.displayName.ifBlank { it.ip } }
+        targets.forEach { smartHomeRepository.deleteDevice(it.id) }
+        return SkillResult.Success("🗑 Удалено из памяти: $names")
+    }
+
+    private suspend fun setGroupCommand(params: Map<String, Any>, clear: Boolean): SkillResult {
+        val pair = currentNetworkDevices()
+            ?: return SkillResult.Error("Сначала просканируйте домашнюю сеть.")
+        val targets = (resolveTargets(pair.second, params)
+            .ifEmpty { resolveTargetsSemantically(params, pair.second) })
+            .distinctBy { it.id }
+        if (targets.isEmpty()) {
+            return SkillResult.Error("Устройство не найдено. Доступные: ${deviceNames(pair.second)}")
+        }
+        val group = if (clear) "" else param(params, "group", "room", "value")
+        if (!clear && group.isBlank()) {
+            return SkillResult.Error("Укажите группу/комнату: group.")
+        }
+        targets.forEach { smartHomeRepository.setDeviceGroup(it.id, group) }
+        val names = targets.joinToString { it.displayName.ifBlank { it.ip } }
+        return if (clear) {
+            SkillResult.Success("✅ Убрано из группы: $names")
+        } else {
+            SkillResult.Success("✅ Группа «$group»: $names")
+        }
+    }
+
+    private fun deviceNames(devices: List<SmartHomeDevice>): String =
+        devices.take(20).joinToString(", ") {
+            val group = smartHomeRepository.deviceGroup(it)
+            val name = it.displayName.ifBlank { it.hostname.ifBlank { it.ip } }
+            if (group.isNullOrBlank()) name else "$name [$group]"
+        }
+
+    private suspend fun homeAssistantStatus(): SkillResult {
+        val config = getHomeAssistantConfig()
+            ?: return SkillResult.Error(
+                "Home Assistant не настроен. Укажите URL и долгоживущий токен в настройках Home Network."
+            )
+        val entities = homeAssistantClient.entities(config)
+        if (entities.isEmpty()) {
+            return SkillResult.Error("Home Assistant: не удалось получить список сущностей. Проверьте URL/токен.")
+        }
+        val sb = StringBuilder()
+        sb.appendLine("🏠 **Home Assistant** — сущностей: ${entities.size}")
+        entities.take(80).forEach { entity ->
+            sb.appendLine("- ${entity.friendlyName} (`${entity.entityId}`) — ${entity.state}")
+        }
+        if (entities.size > 80) sb.appendLine("… и ещё ${entities.size - 80}")
+        return SkillResult.Success(sb.toString().trim())
+    }
+
+    private suspend fun homeAssistantControl(query: String): SkillResult {
+        if (query.isBlank()) return SkillResult.Error("home_ha_control: пустой запрос.")
+        val config = getHomeAssistantConfig()
+            ?: return SkillResult.Error(
+                "Home Assistant не настроен. Укажите URL и долгоживущий токен в настройках Home Network."
+            )
+        val entities = homeAssistantClient.entities(config)
+        if (entities.isEmpty()) {
+            return SkillResult.Error("Home Assistant: нет доступных сущностей.")
+        }
+
+        val entityLines = entities.take(120).joinToString("\n") {
+            "- ${it.friendlyName} | ${it.entityId} | state=${it.state}"
+        }
+        val prompt = """
+            You control Home Assistant by meaning. The user may write in any language.
+            Choose exactly one existing entity and one service call.
+            Common services: light.turn_on/turn_off, switch.turn_on/turn_off,
+            climate.set_temperature, cover.open_cover/close_cover,
+            media_player.media_play/media_pause, vacuum.start/stop/return_to_base,
+            fan.turn_on/turn_off, lock.lock/unlock.
+            Return ONLY JSON:
+            {"entity_id":"domain.object_id","service":"turn_on","data":{}}
+
+            Entities:
+            $entityLines
+
+            User request: "$query"
+        """.trimIndent()
+
+        val text = runCatching {
+            aiRepository.sendMessage(
+                messages = listOf(Message.createUserMessage("home_assistant_control", prompt)),
+                systemPrompt = "Return only valid JSON.",
+                memoryContext = ""
+            )
+        }.getOrNull()?.getOrNull()?.text ?: return SkillResult.Error("Home Assistant: модель недоступна.")
+
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        if (start < 0 || end <= start) return SkillResult.Error("Home Assistant: не удалось разобрать команду.")
+        val json = runCatching { org.json.JSONObject(text.substring(start, end + 1)) }.getOrNull()
+            ?: return SkillResult.Error("Home Assistant: некорректный JSON команды.")
+        val entityId = json.optString("entity_id")
+        val rawService = json.optString("service")
+        if (entityId.isBlank() || rawService.isBlank()) {
+            return SkillResult.Error("Home Assistant: команда без entity_id/service.")
+        }
+        val entity = entities.firstOrNull { it.entityId.equals(entityId, ignoreCase = true) }
+            ?: return SkillResult.Error("Home Assistant: сущность «$entityId» не найдена.")
+        val service = rawService.substringAfterLast('.')
+        val data = mutableMapOf<String, Any>()
+        json.optJSONObject("data")?.let { obj ->
+            obj.keys().forEach { key -> data[key] = obj.opt(key) ?: "" }
+        }
+        val result = homeAssistantClient.callService(
+            config = config,
+            domain = entity.domain,
+            service = service,
+            entityId = entity.entityId,
+            data = data
+        )
+        return if (result.success) {
+            SkillResult.Success("✅ ${entity.friendlyName}: $service")
+        } else {
+            SkillResult.Error(result.message)
         }
     }
 
@@ -904,6 +1225,8 @@ class HomeSkill @Inject constructor(
                 if (proto.isNotBlank()) sb.append(" ($proto)")
                 sb.appendLine("")
                 sb.appendLine("   IP: $ip")
+                val group = smartHomeRepository.deviceGroup(device)
+                if (!group.isNullOrBlank()) sb.appendLine("   Группа: $group")
                 if (device.vendor.isNotBlank()) sb.appendLine("   ${device.vendor}")
                 idx++
             }

@@ -4,6 +4,7 @@ import com.pai.android.data.local.SmartHomeDao
 import com.pai.android.data.model.SmartHomeDevice
 import com.pai.android.data.model.SmartHomeNetwork
 import kotlinx.coroutines.flow.Flow
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -170,6 +171,29 @@ class SmartHomeRepository @Inject constructor(
     suspend fun renameDevice(deviceId: String, newName: String) {
         dao.renameDevice(deviceId, newName)
     }
+
+    /**
+     * Группа/комната устройства хранится в deviceConfig, поэтому переживает
+     * повторные сканирования (updateFromScan не трогает deviceConfig).
+     */
+    suspend fun setDeviceGroup(deviceId: String, group: String) {
+        val device = dao.getDeviceById(deviceId) ?: return
+        val config = runCatching {
+            JSONObject(device.deviceConfig.ifBlank { "{}" })
+        }.getOrDefault(JSONObject())
+        val normalized = group.trim()
+        if (normalized.isBlank()) {
+            config.remove("group")
+        } else {
+            config.put("group", normalized)
+        }
+        dao.updateDevice(device.copy(deviceConfig = config.toString()))
+    }
+
+    fun deviceGroup(device: SmartHomeDevice): String? = runCatching {
+        JSONObject(device.deviceConfig.ifBlank { "{}" }).optString("group")
+            .takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     suspend fun deleteDevice(deviceId: String) {
         dao.deleteDevice(deviceId)

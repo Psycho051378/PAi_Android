@@ -1162,6 +1162,7 @@ object AppModule {
         okHttpClient: OkHttpClient,
         secretCipher: com.pai.android.agent.skills.home.security.SecretCipher,
         homeRequestResolver: com.pai.android.agent.skills.home.HomeRequestResolver,
+        homeAssistantClient: com.pai.android.agent.skills.home.ha.HomeAssistantClient,
         routerScanner: RouterScanner,
         routerScannerPython: RouterScannerPython
     ): HomeSkill {
@@ -1179,6 +1180,7 @@ object AppModule {
             okHttpClient = okHttpClient,
             secretCipher = secretCipher,
             homeRequestResolver = homeRequestResolver,
+            homeAssistantClient = homeAssistantClient,
             routerScanner = routerScanner,
             routerScannerPython = routerScannerPython
         )

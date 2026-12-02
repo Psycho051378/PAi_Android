@@ -120,6 +120,14 @@ fun SettingsScreen(
             color = Color(0xFF4CAF50)
         ),
         SettingsItem(
+            id = "home_network",
+            title = stringResource(R.string.settings_home_network),
+            description = stringResource(R.string.settings_home_network_desc),
+            icon = Icons.Default.Wifi,
+            route = Screen.RouterSettings.route,
+            color = Color(0xFF2196F3)
+        ),
+        SettingsItem(
             id = "appearance",
             title = stringResource(R.string.settings_appearance),
             description = stringResource(R.string.settings_appearance_desc),
@@ -278,6 +286,7 @@ fun SettingsScreen(
                                 Screen.ProviderSettings.route,
                                 Screen.RoleList.route,
                                 Screen.WebSearchSettings.route,
+                                Screen.RouterSettings.route,
                                 Screen.AppearanceSettings.route,
                                 Screen.PermissionsSettings.route,
                                 Screen.ProactiveSettings.route,

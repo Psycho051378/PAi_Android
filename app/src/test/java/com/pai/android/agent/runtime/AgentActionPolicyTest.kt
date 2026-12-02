@@ -1,13 +1,20 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.skills.home.HomeApprovalSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AgentActionPolicyTest {
 
     private val policy = AgentActionPolicy()
+
+    @After
+    fun resetHomeApproval() {
+        HomeApprovalSettings.setForTest(true)
+    }
 
     @Test
     fun `reading a file needs no approval`() {
@@ -63,6 +70,28 @@ class AgentActionPolicyTest {
         val alias = policy.classify("memory", mapOf("command" to "delete"))
         assertEquals(StepEffect.IRREVERSIBLE, alias.effect)
         assertTrue(alias.requiresApproval)
+    }
+
+    @Test
+    fun `home scan and status need no approval`() {
+        HomeApprovalSettings.setForTest(true)
+        assertFalse(policy.classify("home", mapOf("command" to "home_scan")).requiresApproval)
+        assertFalse(policy.classify("home", mapOf("command" to "home_status")).requiresApproval)
+    }
+
+    @Test
+    fun `home control follows the confirmation setting`() {
+        HomeApprovalSettings.setForTest(true)
+        assertTrue(policy.classify("home", mapOf("command" to "home_control")).requiresApproval)
+
+        HomeApprovalSettings.setForTest(false)
+        assertFalse(policy.classify("home", mapOf("command" to "home_control")).requiresApproval)
+        // Удаление остаётся подтверждаемым даже при выключенном переключателе.
+        assertTrue(policy.classify("home", mapOf("command" to "home_forget_device")).requiresApproval)
+        // Имя и группа — локальная правка памяти, без подтверждения.
+        assertFalse(policy.classify("home", mapOf("command" to "home_rename_device")).requiresApproval)
+        assertFalse(policy.classify("home", mapOf("command" to "home_set_group")).requiresApproval)
+        HomeApprovalSettings.setForTest(true)
     }
 
     @Test

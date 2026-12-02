@@ -70,6 +70,7 @@ class PaiApplication : Application(), Configuration.Provider {
 
         localeManager = LocaleManager(this)
         localeManager.applyLocale(this)
+        com.pai.android.agent.skills.home.HomeApprovalSettings.load(this)
         // Init Logger to capture println() into ring buffer
         com.pai.android.agent.Logger.init()
 

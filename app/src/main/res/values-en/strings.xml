@@ -93,6 +93,8 @@
     <string name="settings_ai_roles_desc">Manage roles and system prompts</string>
     <string name="settings_web_search">Web Search</string>
     <string name="settings_web_search_desc">Internet search settings</string>
+    <string name="settings_home_network">Home &amp; Network</string>
+    <string name="settings_home_network_desc">Network scan, devices, Home Assistant</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_appearance_desc">Theme, colors, fonts</string>
     <string name="settings_proactive">Proactive Mode</string>

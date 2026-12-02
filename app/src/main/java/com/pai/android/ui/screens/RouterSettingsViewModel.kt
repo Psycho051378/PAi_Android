@@ -31,7 +31,13 @@ data class RouterSettingsUiState(
     val testResult: TestResult? = null,
     val saved: Boolean = false,
     val currentSsid: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val requireConfirmation: Boolean = true,
+    val haUrl: String = "",
+    val haToken: String = "",
+    val haTesting: Boolean = false,
+    val haResult: String? = null,
+    val haSaved: Boolean = false
 )
 
 /**
@@ -61,6 +67,7 @@ class RouterSettingsViewModel @Inject constructor(
                 val gatewayIp = routerScanner.getGatewayIp()
                 val savedConfig = homeSkill.getRouterConfig()
 
+                val haConfig = homeSkill.getHomeAssistantConfig()
                 _uiState.update { state ->
                     state.copy(
                         currentSsid = ssid,
@@ -72,7 +79,10 @@ class RouterSettingsViewModel @Inject constructor(
                         username = savedConfig?.username ?: "",
                         password = savedConfig?.password ?: "",
                         community = savedConfig?.community ?: "public",
-                        enabled = savedConfig?.enabled ?: false
+                        enabled = savedConfig?.enabled ?: false,
+                        requireConfirmation = homeSkill.isCommandConfirmationRequired(),
+                        haUrl = haConfig?.url ?: "",
+                        haToken = haConfig?.token ?: ""
                     )
                 }
             } catch (e: Exception) {
@@ -198,6 +208,48 @@ class RouterSettingsViewModel @Inject constructor(
         } catch (e: Exception) {
             _uiState.update { it.copy(error = "Ошибка сохранения: ${e.message}") }
         }
+    }
+
+    fun toggleCommandConfirmation() {
+        val enabled = !_uiState.value.requireConfirmation
+        homeSkill.setCommandConfirmation(enabled)
+        _uiState.update { it.copy(requireConfirmation = enabled) }
+    }
+
+    fun updateHaUrl(value: String) {
+        _uiState.update { it.copy(haUrl = value, haSaved = false, haResult = null) }
+    }
+
+    fun updateHaToken(value: String) {
+        _uiState.update { it.copy(haToken = value, haSaved = false, haResult = null) }
+    }
+
+    fun saveHomeAssistant() {
+        val state = _uiState.value
+        if (state.haUrl.isBlank()) {
+            _uiState.update { it.copy(haResult = "Укажите URL Home Assistant") }
+            return
+        }
+        homeSkill.saveHomeAssistantConfig(state.haUrl, state.haToken)
+        _uiState.update { it.copy(haSaved = true, haResult = "Сохранено") }
+    }
+
+    fun testHomeAssistant() {
+        val state = _uiState.value
+        if (state.haTesting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(haTesting = true, haResult = null) }
+            val result = try {
+                homeSkill.testHomeAssistant(state.haUrl, state.haToken)
+            } catch (e: Exception) {
+                "Ошибка: ${e.message}"
+            }
+            _uiState.update { it.copy(haTesting = false, haResult = result) }
+        }
+    }
+
+    fun clearHomeAssistantResult() {
+        _uiState.update { it.copy(haResult = null) }
     }
 
     /** Сбрасывает флаг saved. */

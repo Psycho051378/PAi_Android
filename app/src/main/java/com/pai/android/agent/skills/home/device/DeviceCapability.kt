@@ -43,6 +43,7 @@ data class DeviceDescriptor(
     val deviceType: String,
     val protocol: String,
     val ip: String,
+    val group: String? = null,
     val capabilities: List<Capability>
 )
 
@@ -91,12 +92,17 @@ object CapabilityRegistry {
         } catch (e: Exception) {
             DeviceProtocol.UNKNOWN
         }
+        val group = runCatching {
+            org.json.JSONObject(device.deviceConfig.ifBlank { "{}" }).optString("group")
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()
         return DeviceDescriptor(
             id = device.mac,
             name = device.displayName.ifBlank { device.hostname.ifBlank { device.ip } },
             deviceType = type.displayName,
             protocol = protocol.displayName,
             ip = device.ip,
+            group = group,
             capabilities = getCapabilities(device.deviceType, device.protocol)
         )
     }
@@ -149,6 +155,7 @@ object CapabilityRegistry {
             sb.appendLine("${i + 1}. **${desc.name}** (${desc.deviceType}, ${desc.protocol})")
             sb.appendLine("   ID: ${desc.id}")
             sb.appendLine("   IP: ${desc.ip}")
+            if (!desc.group.isNullOrBlank()) sb.appendLine("   Группа: ${desc.group}")
             sb.appendLine("   Возможности:")
             for (cap in desc.capabilities) {
                 sb.append("   • ${cap.description}")

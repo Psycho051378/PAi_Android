@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.skills.home.HomeApprovalSettings
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -112,7 +113,28 @@ class AgentActionPolicy @Inject constructor() {
 
             "sms" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "отправка SMS")
             "call" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "телефонный звонок")
-            "home" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "управление устройством")
+            "home" -> when {
+                command in setOf("home_scan", "home_status", "home_ha_status", "home_ha_test") ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "обнаружение/список устройств")
+                command in setOf("home_forget_device", "home_forget_network", "delete_device", "forget") ->
+                    decision(
+                        StepEffect.IRREVERSIBLE,
+                        RiskLevel.HIGH,
+                        true,
+                        "удаление устройства из памяти"
+                    )
+                command in setOf("home_rename_device", "home_set_group", "home_clear_group") ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "имя/группа устройства")
+                HomeApprovalSettings.requireConfirmation ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "управление устройством")
+                else ->
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.MEDIUM,
+                        false,
+                        "управление домом без подтверждения (настройка)"
+                    )
+            }
 
             "task_scheduler" -> when {
                 command in setOf("list", "status", "task_scheduler_status") ->
