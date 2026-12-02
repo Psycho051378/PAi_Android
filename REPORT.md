@@ -568,6 +568,10 @@ fallback-плана, запрет кода в `executeLegacy` и проверк�
 `YeelightIdentityProbe`, `MulticastDiscovery` (mDNS/SSDP), `BlindDispatcher`.
 `HomeSkill` получает транспорт и передаёт его во все этапы сканирования.
 
+Дополнительно исправлен кэш `LanNetwork.boundHttpClient`: ключ теперь
+`(base, network)`, иначе trust-all клиент `HttpProber` и обычный клиент
+Shelly/Tasmota могли перепутаться.
+
 Осталось: HTTP-клиенты роутеров (`UpnpRouterClient` использует
 `HttpURLConnection`), Python-контроллеры MiIO/Kasa и роутерный Python-скрипт
 по-прежнему используют сеть по умолчанию. Следующий этап — mDNS через

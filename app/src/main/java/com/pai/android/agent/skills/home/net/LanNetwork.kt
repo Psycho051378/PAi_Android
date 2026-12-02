@@ -147,20 +147,15 @@ class LanNetwork @Inject constructor(
      */
     fun boundHttpClient(base: OkHttpClient): OkHttpClient {
         val network = wifiNetwork() ?: return base
-        val cached = httpClientCache
-        if (httpClientNetwork === network && cached != null) return cached
-        return base.newBuilder()
+        // Кэш обязан учитывать base: trust-all клиент HttpProber и обычный
+        // клиент Shelly/Tasmota — разные SSL-политики. Раньше кэш был один
+        // на сеть и мог вернуть чужой клиент.
+        val key = base to network
+        return httpClients[key] ?: base.newBuilder()
             .socketFactory(network.socketFactory)
             .build()
-            .also {
-                httpClientNetwork = network
-                httpClientCache = it
-            }
+            .also { httpClients[key] = it }
     }
 
-    @Volatile
-    private var httpClientNetwork: Network? = null
-
-    @Volatile
-    private var httpClientCache: OkHttpClient? = null
+    private val httpClients = java.util.concurrent.ConcurrentHashMap<Pair<OkHttpClient, Network>, OkHttpClient>()
 }
