@@ -125,7 +125,7 @@ class AgentPlanner @Inject constructor(
                 appendLine("⚠️ Return ONLY a JSON object. No markdown, no code fences, no extra text.")
                 appendLine("⚠️ If the user asks to save a result to a file, use file_system.write_file with the finished text, not a Python/JS script.")
                 appendLine("⚠️ Do not generate source code unless the user explicitly asked for code or a project.")
-                if (needsWebSearch(query.lowercase())) {
+                if (AgentPlanQuality.needsWebSearch(query)) {
                     appendLine("⚠️ This query needs current/up-to-date information: use web_search first.")
                 }
             }
@@ -274,7 +274,7 @@ $query
         AgentPlanQuality.issue(query, plan)?.let { return it }
         if (plan.steps.size == 1 &&
             plan.steps[0].skillName == "ai_chat" &&
-            needsWebSearch(query.lowercase())
+            AgentPlanQuality.needsWebSearch(query)
         ) {
             return "Запрос требует актуальных данных, но план состоит из одного ai_chat без web_search."
         }
@@ -287,8 +287,8 @@ $query
      * модели подменить результат генерацией скрипта.
      */
     private fun createFileOutputPlan(query: String): AgentPlan {
-        val needsSearch = needsWebSearch(query.lowercase())
-        val outputPath = extractOutputPath(query)
+        val needsSearch = AgentPlanQuality.needsWebSearch(query)
+        val outputPath = AgentPlanQuality.suggestOutputPath(query)
         val steps = mutableListOf<PlannerStep>()
 
         if (needsSearch) {
@@ -337,26 +337,6 @@ $query
             steps = steps,
             reasoning = "Fallback: результат должен быть текстом в файле, а не скриптом"
         )
-    }
-
-    private fun extractOutputPath(query: String): String {
-        val quoted = Regex("""[`"']([^`"']+\.[A-Za-z0-9]{1,8})[`"']""")
-            .find(query)?.groupValues?.getOrNull(1)
-        val named = Regex(
-            """(?:в|into|to)\s+(?:файл|file)\s+([\p{L}\p{N}_./\\-]+\.[A-Za-z0-9]{1,8})""",
-            RegexOption.IGNORE_CASE
-        ).find(query)?.groupValues?.getOrNull(1)
-        val withExtension = Regex(
-            """([\p{L}\p{N}_\-]+\.(?:txt|md|markdown|json|csv|html))""",
-            RegexOption.IGNORE_CASE
-        ).find(query)?.value
-        val candidate = quoted ?: named ?: withExtension
-        if (!candidate.isNullOrBlank()) {
-            return candidate.trim().trim('`', '"', '\'')
-        }
-        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-            .format(java.util.Date())
-        return "report_$date.md"
     }
 
     /**
@@ -432,8 +412,6 @@ $query
      * Если запрос требует актуальных данных → web_search + ai_chat.
      */
     private fun createFallbackPlan(query: String): AgentPlan {
-        val lower = query.lowercase()
-
         // Кодовые артефакты (HTML-игра, страница, скрипт) нельзя сводить
         // к одному ai_chat: модель должна вернуть полный код, а агент —
         // записать его в файл, иначе задача остаётся «пустым результатом».
@@ -447,7 +425,7 @@ $query
             return createFileOutputPlan(query)
         }
 
-        if (needsWebSearch(lower)) {
+        if (AgentPlanQuality.needsWebSearch(query)) {
             println("🔍 $TAG: fallback с web_search для информационного запроса")
             return AgentPlan(
                 requiresPlanning = true,
@@ -479,52 +457,6 @@ $query
             ),
             reasoning = "Fallback: не удалось распланировать, отвечаю напрямую"
         )
-    }
-
-    /**
-     * Универсальная эвристика: определяет, нужны ли актуальные данные из интернета.
-     * Анализирует лингвистические маркеры — глаголы, существительные, характерные для
-     * запросов, требующих свежей информации.
-     */
-    private fun needsWebSearch(query: String): Boolean {
-        // Лингвистические маркеры информационных запросов (не тематические, а функциональные)
-        val infoMarkers = listOf(
-            // Русские глаголы и существительные
-            "проанализиру", "анализ", "анализиру",
-            "прогноз", "спрогнозиру",
-            "найди", "поищи", "искать", "найти", "поиск",
-            "проверь", "проверить", "проверя",
-            "узнать", "узнай", "выясни", "выяснить",
-            "посмотри", "смотреть",
-            "сравни", "сравнение", "сравнить",
-            "новости", "последние", "актуальн",
-            "сегодня", "сейчас", "текущ",
-            "статистик", "данные", "показател",
-            "курс", "котировк", "рынок", "рынк",
-            "акци", "ценн", "обстановк",
-            "ставк", "инфляци", "валюта", 
-            "доллар", "евро", "биткоин",
-            "погод",
-            "рейтинг", "топ", "лучш",
-            "сколько сто", "какой сегод", "какая сегод",
-            "отзыв", "рекоменду",
-            "что дума", "кто тако",
-            // Английские
-            "analyze", "analysis", 
-            "forecast", "predict",
-            "search", "find", "look up",
-            "check", "verify",
-            "compare", "comparison",
-            "news", "latest", "current",
-            "today", "now",
-            "stock", "market", "price",
-            "rate", "exchange",
-            "weather",
-            "what is", "how to", "why did",
-            "review", "recommend",
-            "who is", "tell me about"
-        )
-        return infoMarkers.any { query.contains(it) }
     }
 
     /**

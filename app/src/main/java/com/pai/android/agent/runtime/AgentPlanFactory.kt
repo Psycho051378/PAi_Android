@@ -1,6 +1,7 @@
 package com.pai.android.agent.runtime
 
 import com.pai.android.agent.AgentPlan
+import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.PlannerStep
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -109,6 +110,105 @@ class AgentPlanFactory @Inject constructor(
         ),
         reasoning = "Fallback: типизированный план не прошёл проверку"
     )
+
+    /**
+     * Безопасный fallback: не отдаём файловую задачу непрозрачному
+     * agent_query, который может ответить исходником. Собираем результат
+     * текстом и пишем его в файл отдельным шагом.
+     */
+    fun fallbackFor(goal: String, query: String): TaskPlan {
+        return if (!AgentPlanQuality.isCodeTask(query) &&
+            AgentPlanQuality.requiresFileOutput(query)
+        ) {
+            fileOutputFallback(goal, query)
+        } else {
+            fallback(goal, query)
+        }
+    }
+
+    fun fileOutputFallback(goal: String, query: String): TaskPlan {
+        val steps = mutableListOf<TaskStepSpec>()
+        var index = 0
+        if (AgentPlanQuality.needsWebSearch(query)) {
+            steps += TaskStepSpec(
+                index = index++,
+                title = "Поиск актуальных данных",
+                skill = "web_search",
+                params = mapOf("command" to "web_search", "query" to query),
+                outputVariable = "web_data",
+                effect = StepEffect.READ,
+                risk = RiskLevel.LOW,
+                verification = VerificationSpec.nonEmpty(),
+                expectation = "Непустая выдача поиска",
+                timeoutMs = 90_000L,
+                maxAttempts = 2
+            )
+        }
+        steps += TaskStepSpec(
+            index = index++,
+            title = "Подготовка текста отчёта",
+            skill = "ai_chat",
+            params = mapOf(
+                "query" to buildString {
+                    append("Подготовь готовый итоговый текст по запросу пользователя: ")
+                    append(query)
+                    if (steps.any { it.skill == "web_search" }) {
+                        append(". Используй только результаты поиска: {web_data}")
+                    }
+                    append(". Верни только текст отчёта, без кода, без скриптов и без markdown-обёрток. ")
+                    append("Не выдумывай данные и не описывай, как их получить.")
+                }
+            ),
+            outputVariable = "report",
+            effect = StepEffect.READ,
+            risk = RiskLevel.LOW,
+            verification = VerificationSpec.nonEmpty(),
+            expectation = "Готовый текст отчёта",
+            timeoutMs = 90_000L,
+            maxAttempts = 2
+        )
+        val outputPath = AgentPlanQuality.suggestOutputPath(query)
+        steps += TaskStepSpec(
+            index = index++,
+            title = "Сохранение отчёта в файл",
+            skill = "file_system",
+            params = mapOf(
+                "command" to "write_file",
+                "path" to outputPath,
+                "content" to "{report}"
+            ),
+            outputVariable = "saved",
+            effect = StepEffect.LOCAL_WRITE,
+            risk = RiskLevel.MEDIUM,
+            verification = VerificationSpec.fileExists(outputPath),
+            expectation = "Файл создан и содержит отчёт",
+            timeoutMs = 120_000L,
+            maxAttempts = 1,
+            idempotent = false
+        )
+        steps += TaskStepSpec(
+            index = index,
+            title = "Краткий ответ пользователю",
+            skill = "ai_chat",
+            params = mapOf(
+                "query" to "Кратко ответь пользователю: результат сохранён в {saved.path}. " +
+                    "Приведи главные выводы из отчёта: {report}. Не пиши код."
+            ),
+            outputVariable = "final_answer",
+            effect = StepEffect.READ,
+            risk = RiskLevel.LOW,
+            verification = VerificationSpec.nonEmpty(),
+            expectation = "Краткий текстовый ответ",
+            timeoutMs = 90_000L,
+            maxAttempts = 2
+        )
+        return TaskPlan(
+            goal = goal,
+            steps = steps,
+            reasoning = "Fallback: текст результата, затем запись в файл",
+            riskLevel = RiskLevel.MEDIUM
+        )
+    }
 
     private fun verificationFor(
         step: PlannerStep,

@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.AgentAnswerQuality
 import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentResponse
 import com.pai.android.agent.DecisionEngine
@@ -439,14 +440,14 @@ class AgentStepExecutor @Inject constructor(
         // Не принимаем код как ответ на не-кодовую задачу. Иначе модель
         // «сохраняет вывод в файл» генерацией скрипта, а пользователь
         // получает исходник вместо результата.
-        if (!isCodeTask && looksLikeCodeAnswer(text)) {
+        if (!isCodeTask && AgentAnswerQuality.looksLikeCodeAnswer(text)) {
             println("⚠️ AgentStepExecutor: получен код вместо текста, повторяю с явным запретом")
             result = request(
                 "$baseSystem\nПредыдущий ответ содержал исходный код. Пользователь не просил код. " +
                     "Верни готовый текстовый результат без кода, скриптов и markdown-обёрток."
             )
             val retryText = clean(result.getOrNull()?.text.orEmpty())
-            if (retryText.isNotBlank() && !looksLikeCodeAnswer(retryText)) {
+            if (retryText.isNotBlank() && !AgentAnswerQuality.looksLikeCodeAnswer(retryText)) {
                 text = retryText
             } else {
                 return StepExecution(
@@ -472,44 +473,6 @@ class AgentStepExecutor @Inject constructor(
         "html|css|javascript|\\bjs\\b|код|игр|тетрис|tetris|сайт|страниц|script|python|kotlin|java|программ"
     ).containsMatchIn(text.lowercase())
 
-    /** Ответ содержит исходник, а не готовый текст. */
-    private fun looksLikeCodeAnswer(text: String): Boolean {
-        val trimmed = text.trimStart()
-        if (trimmed.isBlank()) return false
-        val codeLanguages = setOf(
-            "python", "py", "javascript", "js", "html", "css", "java", "kotlin",
-            "kt", "typescript", "ts", "bash", "sh", "sql", "xml", "json"
-        )
-        if (trimmed.startsWith("```")) {
-            val language = trimmed.removePrefix("```")
-                .lineSequence().firstOrNull()?.trim()?.lowercase().orEmpty()
-            if (language !in setOf("markdown", "md", "text", "txt")) return true
-        }
-        if (trimmed.startsWith("#!") ||
-            trimmed.startsWith("<!DOCTYPE", ignoreCase = true) ||
-            trimmed.startsWith("<html", ignoreCase = true)
-        ) {
-            return true
-        }
-        val fenced = Regex(
-            """```([A-Za-z0-9_+-]*)[ \t]*\r?\n(.*?)```""",
-            RegexOption.DOT_MATCHES_ALL
-        ).find(trimmed)
-        if (fenced != null) {
-            val language = fenced.groupValues[1].lowercase()
-            val looksLikeCode = language in codeLanguages ||
-                (language.isBlank() && fenced.value.length * 2 >= trimmed.length)
-            if (looksLikeCode) return true
-        }
-        val firstLine = trimmed.lineSequence()
-            .firstOrNull { it.isNotBlank() }
-            ?.trim()
-            .orEmpty()
-        return Regex(
-            """^(def |class |import |from |function |package |public\s+(class|interface)|fun\s+\w+\s*\()"""
-        ).containsMatchIn(firstLine)
-    }
-
     private fun stripCodeFences(text: String): String {
         val blocks = Regex(
             "```(?:html|css|javascript|js|python|kotlin|java)?\\s*\\n?(.*?)\\n?```",
@@ -532,10 +495,17 @@ class AgentStepExecutor @Inject constructor(
             context = request.context,
             fileAttachments = request.attachments
         )) {
-            is AgentResponse.Success -> StepExecution(
-                success = true,
-                output = response.answer
-            )
+            is AgentResponse.Success -> {
+                if (AgentAnswerQuality.isCodeInsteadOfText(request.query, response.answer)) {
+                    StepExecution(
+                        success = false,
+                        output = response.answer.take(4000),
+                        error = "Legacy-движок вернул исходный код вместо готового текста"
+                    )
+                } else {
+                    StepExecution(success = true, output = response.answer)
+                }
+            }
             is AgentResponse.Error -> StepExecution(
                 success = false,
                 output = "",

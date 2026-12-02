@@ -1,5 +1,6 @@
 package com.pai.android.agent
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -106,6 +107,34 @@ class AgentPlanQualityTest {
             )
         )
         assertNotNull(AgentPlanQuality.issue(fileQuery, bad))
+    }
+
+    @Test
+    fun `legacy agent query is rejected for a file task`() {
+        val bad = plan(
+            PlannerStep(
+                skillName = "agent_query",
+                params = mapOf("query" to fileQuery),
+                outputVariable = "legacy"
+            ),
+            PlannerStep(
+                skillName = "file_system",
+                params = mapOf(
+                    "command" to "write_file",
+                    "path" to "report.md",
+                    "content" to "{legacy}"
+                ),
+                outputVariable = "saved"
+            )
+        )
+        assertNotNull(AgentPlanQuality.issue(fileQuery, bad))
+    }
+
+    @Test
+    fun `web search and output path are detected`() {
+        assertTrue(AgentPlanQuality.needsWebSearch(fileQuery))
+        assertTrue(AgentPlanQuality.suggestOutputPath(fileQuery).endsWith(".md"))
+        assertEquals("rates.csv", AgentPlanQuality.suggestOutputPath("сохрани данные в файл rates.csv"))
     }
 
     @Test

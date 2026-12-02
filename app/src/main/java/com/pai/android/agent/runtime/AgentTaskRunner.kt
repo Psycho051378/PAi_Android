@@ -1,7 +1,11 @@
 package com.pai.android.agent.runtime
 
 import com.google.gson.Gson
+import com.pai.android.agent.AgentAnswerQuality
+import com.pai.android.agent.AgentPlan
+import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentPlanner
+import com.pai.android.agent.PlannerStep
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
 import com.pai.android.data.model.AgentStepEntity
@@ -105,10 +109,19 @@ class AgentTaskRunner @Inject constructor(
                 trivial -> planFactory.chatOnly(request.query, request.query)
                 else -> planFactory.fromPlanner(request.query, planner.plan(request.query, request.context))
             }
+            val qualityIssue = if (forgeIntent) {
+                null
+            } else {
+                AgentPlanQuality.issue(request.query, plan.asAgentPlan())
+            }
+            if (qualityIssue != null) {
+                println("[agent:$taskId] plan quality rejected: $qualityIssue")
+                plan = planFactory.fallbackFor(request.query, request.query)
+            }
             var validation = validator.validate(plan, availableSkills())
             if (!validation.valid || plan.steps.isEmpty()) {
                 println("[agent:$taskId] plan rejected: ${validation.errors.joinToString("; ")}")
-                plan = planFactory.fallback(request.query, request.query)
+                plan = planFactory.fallbackFor(request.query, request.query)
                 validation = validator.validate(plan, availableSkills())
                 if (!validation.valid) {
                     return@withContext fail(
@@ -434,6 +447,13 @@ class AgentTaskRunner @Inject constructor(
         if (answer.isBlank()) {
             return fail(currentTask, "Проверка не пройдена: пустой итоговый ответ", steps)
         }
+        if (AgentAnswerQuality.isCodeInsteadOfText(request.query, answer)) {
+            return fail(
+                currentTask,
+                "Модель вернула исходный код вместо готового текста; задача не принята",
+                steps
+            )
+        }
 
         currentTask = currentTask.copy(
             status = AgentTaskStatus.COMPLETED.name,
@@ -603,6 +623,19 @@ class AgentTaskRunner @Inject constructor(
         }.take(12_000)
         return request.copy(query = effectiveQuery, context = correctionContext)
     }
+
+    private fun TaskPlan.asAgentPlan(): AgentPlan = AgentPlan(
+        requiresPlanning = true,
+        steps = steps.map { step ->
+            PlannerStep(
+                skillName = step.skill,
+                params = step.params,
+                outputVariable = step.outputVariable,
+                description = step.title
+            )
+        },
+        reasoning = reasoning
+    )
 
     private fun availableSkills(): Set<String> {
         val skills = skillRegistry.getAllSkills().map { it.name }

@@ -23,7 +23,8 @@ object AgentPlanQuality {
 
     private val createWords = listOf(
         "сделай", "создай", "напиши", "написать", "сгенерируй", "исправь", "доработ",
-        "переделай", "create", "make", "build", "generate", "write", "fix"
+        "переделай", "покажи", "пример", "sample", "show", "example",
+        "create", "make", "build", "generate", "write", "fix"
     )
 
     /** Просит ли пользователь именно код/проект, а не готовый текст. */
@@ -92,6 +93,13 @@ object AgentPlanQuality {
                 "Нужен готовый текст результата, а не программа, которая его создаст."
         }
         if (!isCodeTask(userQuery) && requiresFileOutput(userQuery)) {
+            if (plan.steps.any {
+                    it.skillName.trim().lowercase().removePrefix("tool_") == "agent_query"
+                }
+            ) {
+                return "Для задачи с сохранением результата в файл нельзя использовать " +
+                    "непрозрачный agent_query: он может вернуть код. Нужны ai_chat и file_system."
+            }
             if (!hasFileWriteStep(plan)) {
                 return "Пользователь просит сохранить результат в файл, но в плане нет " +
                     "шага file_system с командой write_file/append_file."
@@ -141,4 +149,65 @@ object AgentPlanQuality {
     private fun hasCodeNegation(text: String): Boolean = listOf(
         "не пиши код", "без кода", "не нужен код", "not code", "no code"
     ).any { text.contains(it) }
+
+    /** Нужны ли для запроса актуальные данные из интернета. */
+    fun needsWebSearch(query: String): Boolean {
+        val lower = query.lowercase()
+        val markers = listOf(
+            "проанализиру", "анализ", "анализиру",
+            "прогноз", "спрогнозиру",
+            "найди", "поищи", "искать", "найти", "поиск",
+            "проверь", "проверить", "проверя",
+            "узнать", "узнай", "выясни", "выяснить",
+            "посмотри", "смотреть",
+            "сравни", "сравнение", "сравнить",
+            "новости", "последние", "актуальн",
+            "сегодня", "сейчас", "текущ",
+            "статистик", "данные", "показател",
+            "курс", "котировк", "рынок", "рынк",
+            "акци", "ценн", "обстановк",
+            "ставк", "инфляци", "валюта",
+            "доллар", "евро", "биткоин",
+            "погод",
+            "рейтинг", "топ", "лучш",
+            "сколько сто", "какой сегод", "какая сегод",
+            "отзыв", "рекоменду",
+            "что дума", "кто тако",
+            "analyze", "analysis",
+            "forecast", "predict",
+            "search", "find", "look up",
+            "check", "verify",
+            "compare", "comparison",
+            "news", "latest", "current",
+            "today", "now",
+            "stock", "market", "price",
+            "rate", "exchange",
+            "weather",
+            "what is", "how to", "why did",
+            "review", "recommend",
+            "who is", "tell me about"
+        )
+        return markers.any { lower.contains(it) }
+    }
+
+    /** Имя файла из запроса или безопасное имя по умолчанию. */
+    fun suggestOutputPath(query: String): String {
+        val quoted = Regex("""[`"']([^`"']+\.[A-Za-z0-9]{1,8})[`"']""")
+            .find(query)?.groupValues?.getOrNull(1)
+        val named = Regex(
+            """(?:в|into|to)\s+(?:файл|file)\s+([\p{L}\p{N}_./\\-]+\.[A-Za-z0-9]{1,8})""",
+            RegexOption.IGNORE_CASE
+        ).find(query)?.groupValues?.getOrNull(1)
+        val withExtension = Regex(
+            """([\p{L}\p{N}_\-]+\.(?:txt|md|markdown|json|csv|html))""",
+            RegexOption.IGNORE_CASE
+        ).find(query)?.value
+        val candidate = quoted ?: named ?: withExtension
+        if (!candidate.isNullOrBlank()) {
+            return candidate.trim().trim('`', '"', '\'')
+        }
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date())
+        return "report_$date.md"
+    }
 }
