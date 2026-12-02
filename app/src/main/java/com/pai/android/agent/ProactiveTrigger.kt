@@ -36,8 +36,19 @@ data class ProactiveSettings(
     val locationBasedHints: Boolean = false,
     val quietModeStart: Int = 23,    // час начала тихого режима (23:00)
     val quietModeEnd: Int = 8,        // час окончания (08:00)
-    val minPriority: Int = 30         // минимальный приоритет для показа
-)
+    val minPriority: Int = 30,        // минимальный приоритет для показа
+    val aiRelevance: Boolean = false, // LLM решает, стоит ли беспокоить
+    val digestEnabled: Boolean = true,
+    val digestMinutes: Int = 20,
+    val notificationFilterMode: String = "all", // all | allowlist | blocklist
+    val notificationPackages: Set<String> = emptySet()
+) {
+    fun allowsNotificationPackage(packageName: String): Boolean = when (notificationFilterMode) {
+        "allowlist" -> packageName in notificationPackages
+        "blocklist" -> packageName !in notificationPackages
+        else -> true
+    }
+}
 
 /**
  * Движок проактивных подсказок.
@@ -79,7 +90,14 @@ class ProactiveTrigger @Inject constructor(
             locationBasedHints = prefs.getBoolean("location_hints", false),
             quietModeStart = prefs.getInt("quiet_start", 23),
             quietModeEnd = prefs.getInt("quiet_end", 8),
-            minPriority = prefs.getInt("min_priority", 30)
+            minPriority = prefs.getInt("min_priority", 30),
+            aiRelevance = prefs.getBoolean("ai_relevance", false),
+            digestEnabled = prefs.getBoolean("digest_enabled", true),
+            digestMinutes = prefs.getInt("digest_minutes", 20).coerceIn(5, 120),
+            notificationFilterMode = prefs.getString("notification_filter_mode", "all")
+                ?.takeIf { it in setOf("all", "allowlist", "blocklist") } ?: "all",
+            notificationPackages = prefs.getStringSet("notification_filter_packages", emptySet())
+                .orEmpty().toSet()
         )
     }
 

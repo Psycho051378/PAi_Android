@@ -57,7 +57,9 @@ class ContextEngine @Inject constructor(
     private val skillRegistry: SkillRegistry,
     private val proactiveTrigger: ProactiveTrigger,
     private val geoTaskRepository: GeoTaskRepository,
-    private val proactiveNotifier: com.pai.android.service.ProactiveNotifier
+    private val proactiveNotifier: com.pai.android.service.ProactiveNotifier,
+    private val proactiveAdvisor: ProactiveRelevanceAdvisor,
+    private val proactiveDigest: ProactiveDigestBuffer
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -68,11 +70,8 @@ class ContextEngine @Inject constructor(
     private var lastBatteryAlertTime = 0L
     private val batteryAlertCooldownMs = 30 * 60_000L // не чаще раза в 30 минут
 
-    @Volatile
-    private var lastProactiveText: String? = null
-    @Volatile
-    private var lastProactiveAt = 0L
-    private val proactiveDedupMs = 30 * 60_000L
+    private val recentSuggestionAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val suggestionCooldownMs = 30 * 60_000L
 
     init {
         registerBatteryReceiver()
@@ -168,20 +167,34 @@ class ContextEngine @Inject constructor(
             val snapshot = deferred
             latestSnapshot = snapshot
 
-            // Проактивная оценка контекста
+            // Проактивная оценка контекста: правила → LLM-релевантность →
+            // немедленная доставка или дайджест.
             try {
-                val suggestions = proactiveTrigger.evaluate(snapshot)
-                val best = suggestions.firstOrNull()
-                if (best != null) {
-                    val now = System.currentTimeMillis()
-                    if (best.text != lastProactiveText || now - lastProactiveAt >= proactiveDedupMs) {
-                        lastProactiveText = best.text
-                        lastProactiveAt = now
-                        DecisionEngine.pendingNotificationResult = best.text
-                        proactiveNotifier.postIfBackground(best.text, best.category)
-                    }
+                val settings = proactiveTrigger.currentSettings()
+                var suggestions = proactiveTrigger.evaluate(snapshot)
+                if (settings.aiRelevance && suggestions.isNotEmpty()) {
+                    suggestions = proactiveAdvisor.filter(suggestions, snapshot)
                 }
-            } catch (_: Exception) {}
+                val now = System.currentTimeMillis()
+                if (settings.digestEnabled) {
+                    val threshold = ProactiveDigestBuffer.immediateThreshold()
+                    suggestions.filter { it.priority < threshold }
+                        .forEach { proactiveDigest.enqueue(it, now) }
+                    val immediate = suggestions.firstOrNull { it.priority >= threshold }
+                    if (immediate != null) {
+                        publishSuggestion(immediate, now)
+                    } else {
+                        proactiveDigest.flushIfDue(
+                            now = now,
+                            intervalMs = settings.digestMinutes * 60_000L
+                        )?.let { publishSuggestion(it, now) }
+                    }
+                } else {
+                    suggestions.firstOrNull()?.let { publishSuggestion(it, now) }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w(TAG, "proactive evaluate error", e)
+            }
 
             snapshot
         } catch (e: Exception) {
@@ -190,6 +203,18 @@ class ContextEngine @Inject constructor(
         } finally {
             isUpdating = false
         }
+    }
+
+    private fun publishSuggestion(suggestion: ProactiveSuggestion, now: Long) {
+        val key = suggestion.key.ifBlank { suggestion.text }
+        val last = recentSuggestionAt[key] ?: 0L
+        if (now - last < suggestionCooldownMs) return
+        recentSuggestionAt[key] = now
+        if (recentSuggestionAt.size > 200) {
+            recentSuggestionAt.entries.removeIf { now - it.value > suggestionCooldownMs * 2 }
+        }
+        DecisionEngine.pendingNotificationResult = suggestion.text
+        proactiveNotifier.postIfBackground(suggestion.text, suggestion.category)
     }
 
     /**

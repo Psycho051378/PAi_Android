@@ -136,9 +136,13 @@ class NotificationListener : NotificationListenerService() {
 
     private fun processEvent(event: NotificationEvent): NotificationProcessingResult {
         val importance = event.guessImportance()
-        val shouldNotifyAgent = importance == NotificationEvent.Importance.CRITICAL ||
-                                importance == NotificationEvent.Importance.HIGH
-        val shouldStore = importance != NotificationEvent.Importance.IGNORE
+        val allowed = proactiveTrigger.currentSettings()
+            .allowsNotificationPackage(event.packageName)
+        val shouldNotifyAgent = allowed &&
+            (importance == NotificationEvent.Importance.CRITICAL ||
+                importance == NotificationEvent.Importance.HIGH)
+        // Заблокированные приложения не попадают и в дайджест.
+        val shouldStore = allowed && importance != NotificationEvent.Importance.IGNORE
         return NotificationProcessingResult(event, shouldNotifyAgent, shouldStore)
     }
 
@@ -146,6 +150,7 @@ class NotificationListener : NotificationListenerService() {
         val proactive = proactiveTrigger.currentSettings()
         if (!proactive.enabled || !proactive.forwardNotifications) return
         if (proactiveTrigger.isQuietNow()) return
+        if (!proactive.allowsNotificationPackage(event.packageName)) return
 
         // Защита от рекурсии и спама
         val now = System.currentTimeMillis()

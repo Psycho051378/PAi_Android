@@ -2,6 +2,7 @@
 
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +43,18 @@ fun ProactiveSettingsScreen(
     var quietStart by remember { mutableStateOf(prefs.getInt("quiet_start", 23)) }
     var quietEnd by remember { mutableStateOf(prefs.getInt("quiet_end", 8)) }
     var minPriority by remember { mutableStateOf(prefs.getInt("min_priority", 30)) }
+    var aiRelevance by remember { mutableStateOf(prefs.getBoolean("ai_relevance", false)) }
+    var digestEnabled by remember { mutableStateOf(prefs.getBoolean("digest_enabled", true)) }
+    var digestMinutes by remember { mutableStateOf(prefs.getInt("digest_minutes", 20)) }
+    var notificationFilterMode by remember {
+        mutableStateOf(prefs.getString("notification_filter_mode", "all") ?: "all")
+    }
+    var notificationPackages by remember {
+        mutableStateOf(
+            prefs.getStringSet("notification_filter_packages", emptySet())
+                .orEmpty().joinToString(", ")
+        )
+    }
 
     fun save() {
         prefs.edit().apply {
@@ -54,6 +67,14 @@ fun ProactiveSettingsScreen(
             putInt("quiet_start", quietStart)
             putInt("quiet_end", quietEnd)
             putInt("min_priority", minPriority)
+            putBoolean("ai_relevance", aiRelevance)
+            putBoolean("digest_enabled", digestEnabled)
+            putInt("digest_minutes", digestMinutes)
+            putString("notification_filter_mode", notificationFilterMode)
+            putStringSet(
+                "notification_filter_packages",
+                notificationPackages.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+            )
             apply()
             DecisionEngine.proactiveAllowed = enabled && forwardNotifs
         }
@@ -130,6 +151,91 @@ fun ProactiveSettingsScreen(
                         Divider(modifier = Modifier.padding(vertical = 4.dp))
                         GeoTaskList(context = context)
                     }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // LLM-relevance: необязательный фильтр, отправляет кандидатов в модель.
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    CategoryRow(
+                        title = "ИИ-фильтр релевантности",
+                        description = "Модель решает, стоит ли беспокоить. При ошибке или без провайдера подсказки остаются.",
+                        checked = aiRelevance
+                    ) { aiRelevance = it; save() }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Дайджест низкоприоритетных подсказок.
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    CategoryRow(
+                        title = "Дайджест подсказок",
+                        description = "Низкоприоритетные события собираются в одно сообщение, а не в поток пушей.",
+                        checked = digestEnabled
+                    ) { digestEnabled = it; save() }
+                    if (digestEnabled) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Интервал: $digestMinutes мин")
+                            TextButton(onClick = {
+                                digestMinutes = maxOf(5, digestMinutes - 5); save()
+                            }) { Text("-5") }
+                            TextButton(onClick = {
+                                digestMinutes = minOf(120, digestMinutes + 5); save()
+                            }) { Text("+5") }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Фильтр приложений-источников уведомлений.
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Фильтр уведомлений", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Пакеты через запятую. Режим «Только выбранные» — allowlist, «Кроме выбранных» — blocklist.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = notificationFilterMode == "all",
+                            onClick = { notificationFilterMode = "all"; save() },
+                            label = { Text("Все") }
+                        )
+                        FilterChip(
+                            selected = notificationFilterMode == "allowlist",
+                            onClick = { notificationFilterMode = "allowlist"; save() },
+                            label = { Text("Только выбранные") }
+                        )
+                        FilterChip(
+                            selected = notificationFilterMode == "blocklist",
+                            onClick = { notificationFilterMode = "blocklist"; save() },
+                            label = { Text("Кроме выбранных") }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = notificationPackages,
+                        onValueChange = { notificationPackages = it; save() },
+                        label = { Text("com.example.app, org.telegram.messenger") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
                 }
             }
 

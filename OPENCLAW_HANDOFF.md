@@ -39,7 +39,7 @@ APK для проверки: `apk/PAI_project_fix.apk`
 - UI: экран задач агента, проекты, память, настройки домашней сети через
   магазин навыков.
 
-Финальная проверка: **200 unit-тестов, 24 instrumented-теста**, сборка,
+Финальная проверка: **207 unit-тестов, 24 instrumented-теста**, сборка,
 установка и запуск на эмуляторе.
 
 ---
@@ -202,6 +202,12 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 - кнопки в push: «Полезно», «Не сейчас», «Больше не предлагать»;
 - `ProactiveFeedbackStore`: приоритет категории, snooze, mute, сброс обучения
   в настройках;
+- `ProactiveRelevanceAdvisor`: LLM-фильтр релевантности для необязательного
+  включения; критичные подсказки не фильтруются, решения кэшируются;
+- `ProactiveDigestBuffer`: низкоприоритетные подсказки собираются в одно
+  сообщение раз в N минут;
+- allowlist/blocklist приложений для уведомлений (все / только выбранные /
+  кроме выбранных);
 - `ProactiveCheckWorker` через WorkManager раз в 15 минут как резерв, если
   foreground-процесс убит;
 - календарь читается структурированно через `CalendarTool.upcomingEvents()`,
@@ -240,7 +246,7 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 
 Актуальный прогон:
 
-- **200 unit-тестов**, 0 падений;
+- **207 unit-тестов**, 0 падений;
 - **24 instrumented-теста**, 0 падений;
 - `:app:assembleDebug` — успешно;
 - установка и запуск на эмуляторе — без FATAL EXCEPTION.
@@ -252,7 +258,8 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
   wrapper;
 - `HomeAssistantClientTest` — URL/локальность;
 - `ProactiveQuietHoursTest`, `ProactiveFeedbackPolicyTest`,
-  `ProactiveActionReceiverInstrumentedTest`;
+  `ProactiveRelevanceAdvisorTest`, `ProactiveDigestBufferTest`,
+  `ProactiveSettingsTest`, `ProactiveActionReceiverInstrumentedTest`;
 - `AgentActionPolicyTest` — home/app подтверждения;
 - `MemoryProfileFormatterTest`, `MemoryDaoInstrumentedTest`.
 
@@ -272,9 +279,11 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 5. **Home Assistant с самоподписанным HTTPS** может не подключиться;
    локальный `http://` работает.
 6. **Проактивный режим** требует `POST_NOTIFICATIONS`; WorkManager не чаще
-   ~15 минут; при убитом процессе гарантий доставки нет.
-7. **LLM-relevance слой** для проактивных подсказок не включён; реализованы
-   детерминированные правила, обратная связь и адаптивный приоритет.
+   ~15 минут; при убитом процессе гарантий доставки нет. LLM-relevance
+   по умолчанию выключен; дайджест включается в настройках.
+7. **LLM-relevance слой** реализован, но по умолчанию выключен: он отправляет
+   текст кандидатов выбранному провайдеру. Включается в настройках
+   проактивного режима. Дайджест и WorkManager — резерв, а не realtime.
 8. **Приложения:** force stop и clear data нельзя выполнить молча; удаление
    только через системный диалог; package visibility зависит от
    `QUERY_ALL_PACKAGES`.
@@ -332,7 +341,7 @@ git push -u origin feature/memory-p0
 - Wi-Fi-bound Home Network + Home Assistant REST;
 - app search/launch/manage;
 - proactive delivery/feedback/WorkManager;
-- tests 200 unit / 24 instrumented;
+- tests 207 unit / 24 instrumented;
 - limitations from section 6.
 
 ---
@@ -354,6 +363,6 @@ git push -u origin feature/memory-p0
 ## 10. Итог
 
 Проект собирается и запускается, ключевые сценарии покрыты тестами.
-Основные оставшиеся направления — MQTT, полноценный экран «Дом», фильтры
-уведомлений и LLM-relevance для проактивных подсказок. Всё остальное,
-описанное в разделах выше, уже реализовано в текущей ветке.
+Основные оставшиеся направления — MQTT, полноценный экран «Дом» с управлением
+устройствами, on-device анализ уведомлений и пользовательские правила
+проактивности. LLM-relevance, дайджест и фильтры уведомлений уже реализованы.
