@@ -2,6 +2,7 @@ package com.pai.android.agent.skills.home.router
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -27,13 +28,15 @@ data class TestResult(
 /**
  * Оркестратор для сканирования сети через роутер.
  *
- * Пробует все протоколы по очереди (HTTP → SNMP → SSH).
- * Конфигурация передаётся напрямую (хранится в HomeSkill через SharedPreferences).
+ * Пробует протоколы по очереди (UPnP → HTTP → SNMP). SSH — честная
+ * заглушка: без JSch/sshj он не работает, поэтому в перебор не входит.
+ * Конфигурация передаётся напрямую (хранится в HomeSkill).
  */
 @Singleton
 class RouterScanner @Inject constructor(
     @ApplicationContext private val context: Context,
     private val okHttpClient: OkHttpClient,
+    private val transport: LocalNetworkTransport,
     private val pythonScanner: RouterScannerPython? = null
 ) {
 
@@ -58,7 +61,7 @@ class RouterScanner @Inject constructor(
         // Сначала пробуем UPnP (не требует пароля, работает на любом роутере)
         try {
             println("RouterScanner: trying UPnP first (no password needed)...")
-            val upnpClient = UpnpRouterClient(config)
+            val upnpClient = UpnpRouterClient(config, transport)
             if (upnpClient.testConnection()) {
                 println("RouterScanner: connected via UPnP")
                 val arp = upnpClient.getArpTable()
@@ -76,9 +79,11 @@ class RouterScanner @Inject constructor(
         }
 
         val protocolsToTry = when (config.protocol) {
-            ProtocolType.HTTP -> listOf(ProtocolType.HTTP, ProtocolType.SNMP, ProtocolType.SSH)
-            ProtocolType.SNMP -> listOf(ProtocolType.SNMP, ProtocolType.HTTP, ProtocolType.SSH)
-            ProtocolType.SSH -> listOf(ProtocolType.SSH, ProtocolType.SNMP, ProtocolType.HTTP)
+            ProtocolType.HTTP -> listOf(ProtocolType.HTTP, ProtocolType.SNMP)
+            ProtocolType.SNMP -> listOf(ProtocolType.SNMP, ProtocolType.HTTP)
+            // SSH пока не реализован (нужна внешняя библиотека); не тратим
+            // время на заведомо ложную попытку.
+            ProtocolType.SSH -> listOf(ProtocolType.HTTP, ProtocolType.SNMP)
         }
 
         println("RouterScanner: trying protocols: ${protocolsToTry.joinToString { it.name }}")
@@ -207,9 +212,11 @@ class RouterScanner @Inject constructor(
         }
 
         return when (protocol) {
-            ProtocolType.HTTP -> HttpRouterClient(protoConfig, okHttpClient)
+            // HTTP-клиент получает базу, уже привязанную к Wi-Fi; createUnsafe
+            // сохраняет socketFactory при newBuilder().
+            ProtocolType.HTTP -> HttpRouterClient(protoConfig, transport.httpClient(okHttpClient))
             ProtocolType.SSH -> SshRouterClient(protoConfig)
-            ProtocolType.SNMP -> SnmpRouterClient(protoConfig)
+            ProtocolType.SNMP -> SnmpRouterClient(protoConfig, transport)
         }
     }
 }

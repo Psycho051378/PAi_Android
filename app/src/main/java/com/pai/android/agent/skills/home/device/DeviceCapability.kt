@@ -101,6 +101,41 @@ object CapabilityRegistry {
         )
     }
 
+    /**
+     * Проверка до отправки команды: поддерживает ли устройство действие.
+     *
+     * Если возможностей нет совсем (неизвестный протокол), не блокируем —
+     * пусть контроллер честно ответит. Если список известен, неподдерживаемое
+     * действие отсекается до сетевого запроса.
+     */
+    fun supportsAction(device: SmartHomeDevice, action: String): Boolean {
+        if (action == "get_status" || action == "set_name") return true
+        // Для «прочего»/неизвестного протокола не угадываем: пусть контроллер
+        // попробует и честно ответит.
+        if (device.deviceType == DeviceType.OTHER.name ||
+            device.protocol == DeviceProtocol.UNKNOWN.name
+        ) {
+            return true
+        }
+        val required = when (action) {
+            "turn_on", "turn_off", "start", "stop" -> CapabilityType.POWER
+            "set_brightness" -> CapabilityType.BRIGHTNESS
+            "set_color_temp" -> CapabilityType.COLOR_TEMP
+            "set_rgb" -> CapabilityType.RGB
+            "set_mode" -> CapabilityType.MODE
+            "set_fan_speed" -> CapabilityType.FAN_SPEED
+            "charge" -> CapabilityType.CHARGE
+            else -> return true
+        }
+        val known = getCapabilities(device.deviceType, device.protocol)
+        if (known.isEmpty()) return true
+        // У вакуума POWER описан как start/stop; это та же возможность.
+        if (required == CapabilityType.POWER && device.deviceType == DeviceType.VACUUM.name) {
+            return true
+        }
+        return known.any { it.type == required }
+    }
+
     /** Создать промпт для LLM со списком устройств. */
     fun buildDevicesPrompt(devices: List<SmartHomeDevice>): String {
         if (devices.isEmpty()) return "Нет доступных устройств."

@@ -28,12 +28,14 @@ import com.pai.android.agent.skills.home.MulticastDiscovery
 import com.pai.android.agent.skills.home.NsdDiscovery
 import com.pai.android.agent.skills.home.UdpProber
 import com.pai.android.agent.skills.home.FingerprintDb
+import com.pai.android.agent.skills.home.HomeIntentClassifier
 import com.pai.android.agent.skills.home.identity.IdentityHit
 import com.pai.android.agent.skills.home.identity.IdentityRegistry
 import com.pai.android.agent.skills.home.net.LanNetwork
 import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import com.pai.android.agent.skills.home.router.RouterScanner
 import com.pai.android.agent.skills.home.router.RouterScannerPython
+import com.pai.android.agent.skills.home.security.SecretCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +64,7 @@ class HomeSkill @Inject constructor(
     private val nsdDiscovery: NsdDiscovery,
     private val aiRepository: AiRepository,
     private val okHttpClient: OkHttpClient,
+    private val secretCipher: SecretCipher,
     private var routerScanner: RouterScanner? = null,
     private val routerScannerPython: RouterScannerPython? = null
 ) : Skill {
@@ -86,6 +89,10 @@ class HomeSkill @Inject constructor(
     "query": {
       "type": "string",
       "description": "Текст запроса пользователя. Примеры: «включи свет», «выключи пылесос», «сделай лампу 2 зелёной», «что с пылесосом», «отправь на базу», «статус», «сколько заряда», «переименуй пылесос в Уборщик», «сделай теплее», «яркость 70%»"
+    },
+    "deep": {
+      "type": "boolean",
+      "description": "Только для home_scan: глубокий скан по расширенному набору портов. Обычный скан быстрый и достаточен; deep используй по явной просьбе."
     }
   },
   "required": ["command"]
@@ -132,7 +139,7 @@ class HomeSkill @Inject constructor(
                 ip = obj.optString("ip", "192.168.0.1"),
                 port = obj.optInt("port", 80),
                 username = obj.optString("username", ""),
-                password = obj.optString("password", ""),
+                password = secretCipher.decrypt(obj.optString("password", "")),
                 community = obj.optString("community", "public"),
                 protocol = obj.optString("protocol", "HTTP")
             )
@@ -149,7 +156,7 @@ class HomeSkill @Inject constructor(
                 put("ip", config.ip)
                 put("port", config.port)
                 put("username", config.username)
-                put("password", config.password)
+                put("password", secretCipher.encrypt(config.password).orEmpty())
                 put("community", config.community)
                 put("protocol", config.protocol)
             }.toString()
@@ -171,28 +178,15 @@ class HomeSkill @Inject constructor(
     override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
         if (!enabled) return false
         if (intent == AgentIntent.TOOL_OPERATION && params["command"] == name) return true
-        val lower = query.lowercase()
-        // Russian + English keywords for home automation
-        return lower.contains("сканируй сеть") || lower.contains("что в сети") ||
-                lower.contains("умный дом") || lower.contains("найди устройства") || lower.contains("найди устройств") ||
-                lower.contains("настрой роутер") || lower.contains("роутер") &&
-                (lower.contains("пароль") || lower.contains("настрой") || lower.contains("логин")) ||
-                lower.contains("включи") || lower.contains("выключи") ||
-                lower.contains("уборк") || lower.contains("clean") || lower.contains("vacuum") ||
-                lower.contains("увлажнитель") || lower.contains("humidifier") ||
-                lower.contains("пылесос") || lower.contains("запусти") ||
-                lower.contains("на базу") || lower.contains("на зарядк") || lower.contains("заряжай") || lower.contains("зарядк") || lower.contains("заряд") ||
-                lower.contains("статус") || lower.contains("яркость") || lower.contains("brightness") ||
-                lower.contains("цвет") || lower.contains("color") ||
-                lower.contains("lamp") || lower.contains("ламп") || lower.contains("свет") || lower.contains("light") ||
-                lower.contains("тепл") || lower.contains("cold") || lower.contains("warm") ||
-                lower.contains("home") || lower.contains("arp") || lower.contains("smart home") ||
-                lower.contains("scan network") || lower.contains("scan") ||
-                lower.contains("find devices") || lower.contains("discover") ||
-                lower.contains("turn on") || lower.contains("turn off") || lower.contains("switch on") || lower.contains("switch off") ||
-                lower.contains("start") || lower.contains("begin") ||
-                lower.contains("configure router") || lower.contains("router password") || lower.contains("router setup") || lower.contains("router config") ||
-                lower.contains("show devices") || lower.contains("list devices") || lower.contains("what devices") || lower.contains("status")
+        // Раньше здесь были подстроки "on"/"off"/"start"/"status"/"home",
+        // из-за которых HomeSkill перехватывал почти любой запрос. Теперь
+        // решение принимает классификатор по смыслу: сеть, устройство,
+        // настройка роутера.
+        return HomeIntentClassifier.isNetworkScan(query) ||
+            HomeIntentClassifier.isNetworkInventory(query) ||
+            HomeIntentClassifier.isRouterSetupQuery(query) ||
+            HomeIntentClassifier.mentionsHomeDevice(query) ||
+            HomeIntentClassifier.isSmartHomeOverview(query)
     }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
@@ -200,15 +194,23 @@ class HomeSkill @Inject constructor(
             // Собираем query из params: либо явный query, либо command + остальные поля
             val command = params["command"] as? String ?: ""
             val query = params["query"] as? String ?: params["q"] as? String ?: ""
+            val deep = when (val value = params["deep"]) {
+                is Boolean -> value
+                is String -> value.equals("true", ignoreCase = true)
+                else -> false
+            }
+
+            // Явная команда планировщика важнее текстовой эвристики.
+            if (command == "home_scan") return@withContext doScan(deep)
 
             // Если явный запрос есть — классифицируем
             if (query.isNotBlank()) {
-                println("HomeSkill: execute with query='$query'")
-                return@withContext when (classifyIntent(query)) {
-                    IntentType.SCAN -> doScan()
-                    IntentType.STATUS -> getStatus()
-                    IntentType.CONFIGURE_ROUTER -> configureRouter(query)
-                    IntentType.CONTROL -> doControl(query)
+                println("HomeSkill: execute with query='$query' deep=$deep")
+                return@withContext when (HomeIntentClassifier.classify(query)) {
+                    HomeIntentClassifier.IntentType.SCAN -> doScan(deep)
+                    HomeIntentClassifier.IntentType.STATUS -> getStatus()
+                    HomeIntentClassifier.IntentType.CONFIGURE_ROUTER -> configureRouter(query)
+                    HomeIntentClassifier.IntentType.CONTROL -> doControl(query)
                     else -> doControl(query)
                 }
             }
@@ -218,7 +220,7 @@ class HomeSkill @Inject constructor(
             val deviceIp = params["device_ip"] as? String ?: params["ip"] as? String ?: ""
 
             val computedQuery = when (command) {
-                "home_scan" -> return@withContext doScan()
+                "home_scan" -> return@withContext doScan(deep)
                 "home_control" -> return@withContext doControl(deviceName)
                 "get_status" -> "статус ${deviceName.ifBlank { deviceIp }}"
                 "turn_on" -> "включи ${deviceName.ifBlank { deviceIp }}"
@@ -239,47 +241,14 @@ class HomeSkill @Inject constructor(
                 doControl(computedQuery)
             } else {
                 println("HomeSkill: empty query and unknown command, defaulting to scan")
-                doScan()
+                doScan(deep)
             }
         } catch (e: Exception) {
             SkillResult.Error(message = "HomeSkill error: ${e.message ?: "Unknown"}")
         }
     }
 
-    private enum class IntentType { SCAN, STATUS, CONFIGURE_ROUTER, CONTROL, UNKNOWN }
-
-    private fun classifyIntent(query: String): IntentType {
-        val lower = query.lowercase()
-        return when {
-            // SCAN — Russian + English
-            lower.contains("сканируй") || lower.contains("найди устройств") ||
-            lower.contains("scan") || lower.contains("discover") || lower.contains("find devices") ||
-            lower.contains("network scan") -> IntentType.SCAN
-            // STATUS — Russian + English
-            lower.contains("что в сети") || lower.contains("статус") ||
-            lower.contains("покажи") || lower.contains("список") ||
-            lower.contains("status") || lower.contains("show devices") || lower.contains("list devices") ||
-            lower.contains("what devices") || lower.contains("what's in the network") ||
-            lower.contains("show me devices") -> IntentType.STATUS
-            // CONFIGURE ROUTER — Russian + English
-            lower.contains("настрой роутер") || lower.contains("пароль от роутер") ||
-            lower.contains("роутер парол") || lower.contains("логин роутер") ||
-            lower.contains("configure router") || lower.contains("router password") ||
-            lower.contains("router setup") || lower.contains("router config") -> IntentType.CONFIGURE_ROUTER
-            // CONTROL — Russian + English
-            lower.contains("включи") || lower.contains("выключи") ||
-            lower.contains("уборк") || lower.contains("clean") || lower.contains("vacuum") ||
-            lower.contains("увлажнитель") || lower.contains("humidifier") ||
-            lower.contains("пылесос") || lower.contains("запусти") ||
-            lower.contains("turn on") || lower.contains("turn off") ||
-            lower.contains("switch on") || lower.contains("switch off") ||
-            lower.contains("start") || lower.contains("begin") ||
-            lower.contains("on") || lower.contains("off") -> IntentType.CONTROL
-            else -> IntentType.UNKNOWN
-        }
-    }
-
-    private suspend fun doScan(): SkillResult {
+    private suspend fun doScan(deep: Boolean = false): SkillResult {
         println("HomeSkill: doScan started")
         val httpProber = HttpProber(okHttpClient, transport)
         val ssid = currentNetworkKey()
@@ -303,6 +272,7 @@ class HomeSkill @Inject constructor(
 
         // ── Параллельный сбор сигналов: ping, mDNS/SSDP, broadcast-идентификация ──
         val startedAt = System.currentTimeMillis()
+        var stageStart = startedAt
         val (aliveHosts, mdnsDevices, broadcastHits) = coroutineScope {
             val ping = async(Dispatchers.IO) { pingSweep(subnet) }
             val mdns = async(Dispatchers.IO) {
@@ -318,19 +288,21 @@ class HomeSkill @Inject constructor(
             }
             Triple(ping.await(), mergeMdns(mdns.await(), nsd.await()), identity.await())
         }
+        val discoveryMs = System.currentTimeMillis() - stageStart
+        stageStart = System.currentTimeMillis()
         println(
             "HomeSkill: discovery — ping=${aliveHosts.size} mdns=${mdnsDevices.size} " +
-                "identity=${broadcastHits.size} за ${System.currentTimeMillis() - startedAt} мс"
+                "identity=${broadcastHits.size} за ${discoveryMs} мс"
         )
 
         val arpEntries = readArpTable()
         val mdnsByIp = mdnsDevices.associateBy { it.ip }
         // ── TCP: два прохода ──
-        // 1) вся подсеть по трём «показательным» портам — находит хосты, которые
+        // 1) вся подсеть по «показательным» портам — находит хосты, которые
         //    не отвечают на ping и ещё не попали в ARP;
-        // 2) найденные хосты — по полному быстрому набору портов.
+        // 2) найденные хосты — по быстрому или глубокому набору портов.
         val allSubnetIps = subnetHosts(subnet)
-        val firstPassPorts = listOf(80, 443, 55443)
+        val firstPassPorts = listOf(80, 443, 55443, 8123, 1883)
         val firstPass = TcpScanner.scanPorts(allSubnetIps, firstPassPorts, network = wifiNetwork, transport = transport)
         println("HomeSkill: 1-й проход TCP — ${firstPass.size} хостов из ${allSubnetIps.size}")
 
@@ -342,7 +314,8 @@ class HomeSkill @Inject constructor(
 
         val openPorts = LinkedHashMap<String, List<Int>>()
         firstPass.forEach { (ip, ports) -> openPorts[ip] = ports }
-        val extraPorts = TcpScanner.FAST_PORTS.filter { it !in firstPassPorts }
+        val extraPorts = (if (deep) TcpScanner.COMMON_PORTS else TcpScanner.FAST_PORTS)
+            .filter { it !in firstPassPorts }
         val deepTargets = candidates.filter { it !in openPorts }
         if (deepTargets.isNotEmpty()) {
             TcpScanner.scanPorts(deepTargets, extraPorts, network = wifiNetwork, transport = transport).forEach { (ip, ports) ->
@@ -355,17 +328,28 @@ class HomeSkill @Inject constructor(
                 openPorts[ip] = ((openPorts[ip] ?: emptyList()) + ports).distinct().sorted()
             }
         }
+        val tcpMs = System.currentTimeMillis() - stageStart
+        stageStart = System.currentTimeMillis()
+
         val httpInfo = httpProber.probeAll(openPorts, wifiNetwork)
         val httpHints = httpInfo.mapValues { it.value.fingerprint ?: "" }
+        val httpMs = System.currentTimeMillis() - stageStart
+        stageStart = System.currentTimeMillis()
 
         // ── UDP: MiIO-инвентарь и MQTT. WiZ/Yeelight уже опрошены слоем идентичности ──
+        val mqttCandidates = openPorts.filterValues { ports ->
+            ports.any { it == 1883 || it == 8883 }
+        }.keys
         val udpResults = UdpProber.probeAll(
             candidates,
             includeWiz = false,
             includeYeelight = false,
             network = wifiNetwork,
-            transport = transport
+            transport = transport,
+            mqttCandidates = mqttCandidates
         )
+        val udpMs = System.currentTimeMillis() - stageStart
+        stageStart = System.currentTimeMillis()
 
         // ── NetBIOS только там, где нет ни идентичности, ни ARP-MAC ──
         val netbiosMacs = probeNetbiosMacs(candidates, arpEntries, broadcastHits, wifiNetwork, transport)
@@ -383,6 +367,8 @@ class HomeSkill @Inject constructor(
             println("HomeSkill: identity error — ${e.message}")
             emptyMap()
         }
+        val identityMs = System.currentTimeMillis() - stageStart
+        stageStart = System.currentTimeMillis()
         println("HomeSkill: identity известна для ${identityMap.size} устройств")
 
         // ── Роутер (если настроен) — только дополняет идентичность, а не заменяет её ──
@@ -409,6 +395,8 @@ class HomeSkill @Inject constructor(
         } catch (e: Exception) {
             println("HomeSkill: router scan error: ${e.message}")
         }
+        val routerMs = System.currentTimeMillis() - stageStart
+        stageStart = System.currentTimeMillis()
 
         val allIps = (candidates + openPorts.keys + identityMap.keys + udpResults.keys).toSortedSet()
 
@@ -420,6 +408,7 @@ class HomeSkill @Inject constructor(
         sb.appendLine("│ IP устройства: $myIp")
         sb.appendLine("│ Шлюз: ${gatewayIp ?: "?"} (${gatewayMac ?: "?"})")
         sb.appendLine("│ Подсеть: $subnet")
+        sb.appendLine("│ Режим: ${if (deep) "глубокий" else "быстрый"}")
         sb.appendLine("│ Всего активных: ${allIps.size}")
         sb.appendLine("│ Опознано протоколом: ${identityMap.size}")
         sb.appendLine("└────────────────────────────────────")
@@ -490,12 +479,26 @@ class HomeSkill @Inject constructor(
         }
 
         try {
-            saveScanResults(ssid, gatewayIp, subnet, deviceEntries)
+            saveScanResults(ssid, gatewayIp, subnet, deviceEntries, useLlmNaming = false)
         } catch (e: Exception) {
             println("HomeSkill: saveScanResults error: ${e.message}")
         }
 
-        println("HomeSkill: doScan done за ${System.currentTimeMillis() - startedAt} мс")
+        val totalMs = System.currentTimeMillis() - startedAt
+        sb.appendLine()
+        sb.appendLine(
+            "⏱ обнаружение ${seconds(discoveryMs)}s · TCP ${seconds(tcpMs)}s · " +
+                "HTTP ${seconds(httpMs)}s · UDP ${seconds(udpMs)}s · " +
+                "ID ${seconds(identityMs)}s · роутер ${seconds(routerMs)}s · всего ${seconds(totalMs)}s"
+        )
+        if (allIps.isEmpty()) {
+            sb.appendLine()
+            sb.appendLine(
+                "Никто не ответил. Проверьте: Wi-Fi подключён, разрешение «Устройства поблизости», " +
+                    "клиентская изоляция (AP isolation) на роутере выключена, VPN не перехватывает локальную сеть."
+            )
+        }
+        println("HomeSkill: doScan done за $totalMs мс (deep=$deep)")
         return SkillResult.Success(
             message = sb.toString(),
             data = mapOf(
@@ -537,7 +540,8 @@ class HomeSkill @Inject constructor(
         ssid: String,
         gatewayIp: String?,
         subnet: String?,
-        deviceEntries: List<DeviceEntry>
+        deviceEntries: List<DeviceEntry>,
+        useLlmNaming: Boolean = false
     ) {
         var network = smartHomeRepository.getNetworkBySsid(ssid)
         val now = System.currentTimeMillis()
@@ -559,18 +563,24 @@ class HomeSkill @Inject constructor(
         val existingDevices = smartHomeRepository.getDevices(networkId)
         val allDevices = mutableListOf<SmartHomeDevice>()
 
-        val llmCall: (suspend (String) -> String?)? = { prompt ->
-            try {
-                val response = aiRepository.sendMessage(
-                    messages = listOf(Message.createUserMessage("naming", prompt)),
-                    systemPrompt = "Ты генератор имён для устройств. Отвечай только именем.",
-                    memoryContext = ""
-                )
-                response.getOrNull()?.text?.trim()
-            } catch (e: Exception) {
-                println("HomeSkill: LLM naming error: ${e.message}")
-                null
+        // По умолчанию имена локальные: облачный нейминг отправлял метаданные
+        // устройств наружу и растягивал скан на десятки секунд.
+        val llmCall: (suspend (String) -> String?)? = if (useLlmNaming) {
+            { prompt ->
+                try {
+                    val response = aiRepository.sendMessage(
+                        messages = listOf(Message.createUserMessage("naming", prompt)),
+                        systemPrompt = "Ты генератор имён для устройств. Отвечай только именем.",
+                        memoryContext = ""
+                    )
+                    response.getOrNull()?.text?.trim()
+                } catch (e: Exception) {
+                    println("HomeSkill: LLM naming error: ${e.message}")
+                    null
+                }
             }
+        } else {
+            null
         }
 
         for (entry in deviceEntries) {
@@ -621,6 +631,9 @@ class HomeSkill @Inject constructor(
     }
 
     // ════════════════ Помощники сканирования и идентичности ════════════════
+
+    private fun seconds(ms: Long): String =
+        String.format(java.util.Locale.ROOT, "%.1f", ms / 1000.0)
 
     /**
      * Wi-Fi отфильтровывает multicast-пакеты, если приложение не держит
@@ -897,8 +910,10 @@ class HomeSkill @Inject constructor(
             sb.appendLine()
             sb.appendLine("ℹ️ Для свежих данных скажи «сканируй сеть».")
         } else {
-            sb.appendLine("ℹ️ Нет сохранённых данных для текущей сети.")
-            sb.appendLine("Скажи «сканируй сеть», чтобы начать сканирование.")
+            // Нет сохранённого результата — «что есть в сети?» должно дать
+            // свежий скан, а не отговорку «сначала скажи сканируй».
+            println("HomeSkill: no saved devices for '$ssid', running fresh scan")
+            return doScan(deep = false)
         }
 
         return SkillResult.Success(message = sb.toString(), responseType = ResponseType.TEXT)

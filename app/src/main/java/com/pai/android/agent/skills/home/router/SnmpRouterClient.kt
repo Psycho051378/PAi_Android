@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills.home.router
 
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
@@ -19,7 +20,8 @@ import kotlinx.coroutines.withContext
  * OID для ARP-таблицы: 1.3.6.1.2.1.4.22.1.2 (ipNetToMediaPhysAddress)
  */
 class SnmpRouterClient(
-    private val routerConfig: RouterConfig
+    private val routerConfig: RouterConfig,
+    private val transport: LocalNetworkTransport? = null
 ) : RouterClient {
 
     override val name: String = "SNMP v2c"
@@ -58,8 +60,9 @@ class SnmpRouterClient(
             val address = InetAddress.getByName(routerConfig.ip)
             val community = routerConfig.community.ifBlank { "public" }
 
-            val socket = DatagramSocket()
-            socket.soTimeout = TIMEOUT_MS
+            val socket = transport?.openUdp(TIMEOUT_MS) ?: DatagramSocket().apply {
+                soTimeout = TIMEOUT_MS
+            }
 
             // Кодируем SNMP GetNext запрос для ARP-таблицы
             val requestBytes = encodeGetNextRequest(community, OID_ARP_TABLE)

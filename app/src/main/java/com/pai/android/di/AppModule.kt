@@ -712,9 +712,10 @@ object AppModule {
     fun provideRouterScanner(
         @ApplicationContext context: Context,
         okHttpClient: OkHttpClient,
+        transport: com.pai.android.agent.skills.home.net.LocalNetworkTransport,
         routerScannerPython: RouterScannerPython
     ): RouterScanner {
-        return RouterScanner(context, okHttpClient, routerScannerPython)
+        return RouterScanner(context, okHttpClient, transport, routerScannerPython)
     }
 
     @Provides
@@ -1159,6 +1160,7 @@ object AppModule {
         nsdDiscovery: com.pai.android.agent.skills.home.NsdDiscovery,
         aiRepository: AiRepository,
         okHttpClient: OkHttpClient,
+        secretCipher: com.pai.android.agent.skills.home.security.SecretCipher,
         routerScanner: RouterScanner,
         routerScannerPython: RouterScannerPython
     ): HomeSkill {
@@ -1174,6 +1176,7 @@ object AppModule {
             nsdDiscovery = nsdDiscovery,
             aiRepository = aiRepository,
             okHttpClient = okHttpClient,
+            secretCipher = secretCipher,
             routerScanner = routerScanner,
             routerScannerPython = routerScannerPython
         )

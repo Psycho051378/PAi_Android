@@ -76,6 +76,10 @@ class SmartHomeDispatcher @Inject constructor(
         val controller = router.getController(device.protocol)
             ?: return "⚠️ ${device.displayName}: протокол ${device.protocol} не поддерживается"
 
+        if (!CapabilityRegistry.supportsAction(device, command.action)) {
+            return "⚠️ ${device.displayName}: не поддерживает действие ${actionLabel(command.action)}"
+        }
+
         val controlPort = device.port.let { if (it > 0) it else 0 }
 
         // Для MiIO-устройств — подкладываем токен из deviceConfig

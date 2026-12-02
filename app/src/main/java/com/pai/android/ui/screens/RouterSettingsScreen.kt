@@ -148,14 +148,16 @@ fun RouterSettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ProtocolType.entries.forEach { protocol ->
-                    FilterChip(
-                        selected = state.protocol == protocol,
-                        onClick = { if (fieldsEnabled) viewModel.updateProtocol(protocol) },
-                        label = { Text(protocol.name) },
-                        enabled = fieldsEnabled
-                    )
-                }
+                ProtocolType.entries
+                    .filter { it != ProtocolType.SSH }
+                    .forEach { protocol ->
+                        FilterChip(
+                            selected = state.protocol == protocol,
+                            onClick = { if (fieldsEnabled) viewModel.updateProtocol(protocol) },
+                            label = { Text(protocol.name) },
+                            enabled = fieldsEnabled
+                        )
+                    }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

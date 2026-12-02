@@ -2,6 +2,10 @@ package com.pai.android.agent.skills.home
 
 import android.util.Log
 import com.pai.android.agent.skills.home.net.LocalNetworkTransport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -11,6 +15,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.Socket
 import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -74,54 +79,45 @@ object UdpProber {
      * @param includeWiz false, если WiZ уже опрошен слоем идентичности
      *        (IdentityRegistry даёт MAC + состояние одним пакетом, здесь — только MAC)
      * @param includeYeelight false, если Yeelight уже опрошен через SSDP/55443
+     * @param mqttCandidates только хосты с открытыми 1883/8883; null — все ips
      */
-    fun probeAll(
+    suspend fun probeAll(
         ips: Collection<String>,
         includeWiz: Boolean = true,
         includeYeelight: Boolean = true,
         network: android.net.Network? = null,
-        transport: LocalNetworkTransport? = null
-    ): Map<String, ProbeResult> {
-        val results = mutableMapOf<String, ProbeResult>()
+        transport: LocalNetworkTransport? = null,
+        mqttCandidates: Collection<String>? = null
+    ): Map<String, ProbeResult> = coroutineScope {
+        val results = ConcurrentHashMap<String, ProbeResult>()
 
-        // 1. WiZ broadcast (UDP 38899)
-        if (includeWiz) {
-            val wizDevices = discoverWizBroadcast(network, transport)
-            for ((ip, pr) in wizDevices) {
-                results[ip] = pr
-                Log.d(TAG, "WiZ found: $ip mac=${pr.mac}")
-            }
+        // Broadcast-опросы независимы: шлём их параллельно, а не по очереди.
+        val wizJob = async(Dispatchers.IO) {
+            if (includeWiz) discoverWizBroadcast(network, transport) else emptyMap()
+        }
+        val miioJob = async(Dispatchers.IO) {
+            discoverMiioBroadcast(network, transport)
+        }
+        val yeelightJob = async(Dispatchers.IO) {
+            if (includeYeelight) discoverYeelightMulticast(network, transport) else emptyMap()
         }
 
-        // 2. MiIO broadcast (UDP 54321) — Xiaomi умный дом
-        val miioDevices = discoverMiioBroadcast(network, transport)
-        for ((ip, pr) in miioDevices) {
-            if (ip !in results) {
-                results[ip] = pr
-                Log.d(TAG, "MiIO found: $ip mac=${pr.mac}")
-            }
-        }
+        wizJob.await().forEach { (ip, result) -> results[ip] = result }
+        miioJob.await().forEach { (ip, result) -> results.putIfAbsent(ip, result) }
+        yeelightJob.await().forEach { (ip, result) -> results.putIfAbsent(ip, result) }
 
-        // 3. Yeelight SSDP (UDP 1982) — порт исправлен с 4321
-        if (includeYeelight) {
-            val yeelightDevices = discoverYeelightMulticast(network, transport)
-            for ((ip, pr) in yeelightDevices) {
-                if (ip !in results) {
-                    results[ip] = pr
-                    Log.d(TAG, "Yeelight found: $ip mac=${pr.mac}")
+        // MQTT: только известные кандидаты с открытым портом, параллельно.
+        val targets = (mqttCandidates ?: ips).filter { !results.containsKey(it) }
+        if (targets.isNotEmpty()) {
+            targets.map { ip ->
+                async(Dispatchers.IO) {
+                    checkMqtt(ip, network, transport)?.let { results[ip] = it }
                 }
-            }
-        }
-
-        // 4. MQTT probe (TCP 1883/8883)
-        for (ip in ips) {
-            if (ip in results) continue
-            val mqttFp = checkMqtt(ip, network, transport)
-            if (mqttFp != null) results[ip] = mqttFp
+            }.awaitAll()
         }
 
         Log.d(TAG, "probeAll: found ${results.size} devices")
-        return results
+        results.toMap()
     }
 
     /**

@@ -2,6 +2,7 @@ package com.pai.android.agent
 
 import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.agent.runtime.OutputKind
+import com.pai.android.agent.skills.home.HomeIntentClassifier
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.model.Message
 import javax.inject.Inject
@@ -69,7 +70,7 @@ class AgentPlanner @Inject constructor(
             "location" to "get current GPS location",
             "maps" to "maps & navigation: geocode (address to coordinates), reverse_geocode (coords to address), places_search (find POIs near location - fuel, cafe, atm, restaurant, pharmacy, hospital, supermarket, parking, hotel, school), route (driving directions with distance and time), maps_open (open location in Google Maps or Yandex Maps app)",
             "memory" to "save, search, update and delete facts in permanent memory. Use save_fact to store, search_facts to look up, update_fact to correct an existing fact, delete_fact to remove it. Commands: save_fact, search_facts, get_fact, update_fact, delete_fact",
-            "home" to "control smart home devices (router, lights, etc.)",
+            "home" to "scan and inspect the home Wi-Fi network and control smart home devices. Commands: home_scan (scan network, find/list devices on the network; optional deep=true), home_control (turn devices on/off, brightness, color, status, rename). ALWAYS use this built-in skill for local network scanning instead of Python/external scanner skills",
             "ai_chat" to "direct AI answer without tools",
             "project_build" to "create a multi-file software project (game, website, app, script) in the workspace: builds a project spec, generates every file, checks and repairs it. Params: goal (original project request). Use this instead of one giant ai_chat for project/code creation",
             "project_fix" to "continue/fix an existing project in the workspace using the user's feedback. Params: feedback (what to change). Use when the context contains an ACTIVE PROJECT and the user asks to fix, improve, continue, or change it",
@@ -154,6 +155,23 @@ class AgentPlanner @Inject constructor(
      */
     private fun matchSimpleSkill(query: String): Pair<String, Map<String, Any>>? {
         val lower = query.lowercase()
+
+        // Сеть дома: не отдаём это внешним Python-сканерам. Встроенный home
+        // привязан к Wi-Fi, опознаёт устройства и сохраняет результат.
+        if (HomeIntentClassifier.isNetworkScan(query) ||
+            HomeIntentClassifier.isNetworkInventory(query)
+        ) {
+            val deep = listOf("глубок", "тщательн", "deep", "full scan", "все порты")
+                .any { lower.contains(it) }
+            return Pair(
+                "home",
+                mapOf(
+                    "command" to "home_scan",
+                    "query" to query,
+                    "deep" to deep
+                )
+            )
+        }
 
         // Погода без уточнений → one-step
         val weatherPatterns = listOf("погод", "weather", "градус", "дожд", "снег")
@@ -254,6 +272,8 @@ RULES:
 34. Add "expected_output": "text", "code", "file", "json" or "any" to every step. An ai_chat step that writes a report/answer must be "text"; an ai_chat step that generates source code must be "code"; file_system.write_file must be "file"; read/list/web_search steps are "text" or "any". If omitted, the runtime infers text for ai_chat, file for write_file and any otherwise.
 35. A text step must return user-facing text, not a Python/JS/HTML program. A code step is allowed only when the user explicitly asked for code or a project.
 36. For "save the result to a file", the plan is: web_search (if needed) → ai_chat expected_output=text (result_as=report) → file_system.write_file path=<file> content="{report}" expected_output=file → ai_chat expected_output=text (short answer). The file step must not depend on a future result.
+37. For scanning or listing the home Wi-Fi network ("сканируй сеть", "что есть в сети", "какие устройства в сети", "scan network", "find devices on the network") ALWAYS use the built-in home skill with command=home_scan, params query=<original query> and optional deep=true. NEVER use python, ext_* or any external scanner for local network discovery: they are not Wi-Fi-bound, do not identify devices, and can time out.
+38. For controlling a home device or asking its status use home with command=home_control and query=<original query>. For listing already saved devices without a fresh scan, use home_control with query="что в сети".
 
 EXAMPLES:
 {"requires_planning":false,"steps":[{"skill":"weather","params":{"command":"weather","city":"Moscow","days":3}}],"reasoning":"Simple weather query"}

@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills.home.router
 
+import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -18,7 +19,8 @@ import java.io.ByteArrayOutputStream
  * 3. Шлём SOAP запрос для получения списка клиентов
  */
 class UpnpRouterClient(
-    private val routerConfig: RouterConfig
+    private val routerConfig: RouterConfig,
+    private val transport: LocalNetworkTransport? = null
 ) : RouterClient {
 
     override val name: String = "UPnP"
@@ -99,6 +101,16 @@ class UpnpRouterClient(
     }
 
     /**
+     * HttpURLConnection, привязанный к Wi-Fi. Network.openConnection
+     * не даёт запросу уйти в VPN-туннель.
+     */
+    private fun openConnection(url: URL): HttpURLConnection {
+        val network = transport?.wifiNetwork()
+        val connection = if (network != null) network.openConnection(url) else url.openConnection()
+        return connection as HttpURLConnection
+    }
+
+    /**
      * Пробует получить rootDesc.xml через M-SEARCH (SSDP), затем через стандартные порты.
      */
     private fun fetchRootDescription(): String? {
@@ -109,7 +121,7 @@ class UpnpRouterClient(
             val location = discoverViaMsSearch()
             if (location != null) {
                 println("UPnP: discovered location: $location")
-                val conn = URL(location).openConnection() as HttpURLConnection
+                val conn = openConnection(URL(location))
                 conn.connectTimeout = TIMEOUT_MS
                 conn.readTimeout = TIMEOUT_MS
                 conn.requestMethod = "GET"
@@ -134,7 +146,7 @@ class UpnpRouterClient(
             for (path in ROOT_DESC_PATHS) {
                 try {
                     val url = URL("http://$ip:$port$path")
-                    val conn = url.openConnection() as HttpURLConnection
+                    val conn = openConnection(url)
                     conn.connectTimeout = TIMEOUT_MS
                     conn.readTimeout = TIMEOUT_MS
                     conn.requestMethod = "GET"
@@ -163,9 +175,11 @@ class UpnpRouterClient(
      */
     private fun discoverViaMsSearch(): String? {
         return try {
-            val socket = java.net.DatagramSocket()
-            socket.broadcast = true
-            socket.soTimeout = 3000
+            val socket = transport?.openMulticast(1900, "239.255.255.250", 3000)
+                ?: java.net.DatagramSocket().apply {
+                    broadcast = true
+                    soTimeout = 3000
+                }
 
             val searchMsg = (
                 "M-SEARCH * HTTP/1.1\r\n" +
@@ -365,7 +379,7 @@ class UpnpRouterClient(
         try {
             val fullUrl = if (url.startsWith("http")) url else "http://${routerConfig.ip}:1900$url"
             
-            val conn = URL(fullUrl).openConnection() as HttpURLConnection
+            val conn = openConnection(URL(fullUrl))
             conn.requestMethod = "POST"
             conn.connectTimeout = TIMEOUT_MS
             conn.readTimeout = TIMEOUT_MS
