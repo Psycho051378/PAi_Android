@@ -39,6 +39,7 @@ class AgentTaskRunner @Inject constructor(
     private val skillRegistry: SkillRegistry,
     private val toolRegistry: ToolRegistry,
     private val hybridPlanFactory: HybridPlanFactory,
+    private val stepRepairPlanner: StepRepairPlanner,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
 
@@ -180,7 +181,7 @@ class AgentTaskRunner @Inject constructor(
         }
 
         for (index in startIndex until plan.steps.size) {
-            val spec = plan.steps[index]
+            var spec = plan.steps[index]
             var stepEntity = steps.getOrNull(index)
                 ?: spec.toEntity(currentTask.id, AgentStepStatus.PENDING).also {
                     steps.add(it)
@@ -195,7 +196,7 @@ class AgentTaskRunner @Inject constructor(
                 continue
             }
 
-            val decision = policy.classify(spec.skill, spec.params)
+            var decision = policy.classify(spec.skill, spec.params)
             if (decision.requiresApproval) {
                 currentTask = currentTask.copy(
                     status = AgentTaskStatus.AWAITING_APPROVAL.name,
@@ -239,7 +240,8 @@ class AgentTaskRunner @Inject constructor(
             var attempt = 0
             var execution: StepExecution? = null
             var verified: AgentEvidence? = null
-            val maxAttempts = spec.maxAttempts.coerceAtLeast(1)
+            var maxAttempts = spec.maxAttempts.coerceAtLeast(1)
+            var repairedOnce = false
 
             while (attempt < maxAttempts) {
                 attempt++
@@ -262,6 +264,28 @@ class AgentTaskRunner @Inject constructor(
                 )
                 verified = verifier.verify(spec.verification, execution)
                 if (execution.success && verified.verified) break
+
+                if (!repairedOnce && stepRepairPlanner.shouldAttempt(spec, execution)) {
+                    val repaired = stepRepairPlanner.repair(spec, execution, results, request)
+                    if (repaired != null) {
+                        spec = repaired
+                        decision = policy.classify(spec.skill, spec.params)
+                        repairedOnce = true
+                        maxAttempts = maxOf(maxAttempts, attempt + 1)
+                        stepEntity = stepEntity.copy(
+                            paramsJson = gson.toJson(spec.params),
+                            effect = spec.effect.name,
+                            risk = spec.risk.name,
+                            status = AgentStepStatus.PENDING.name,
+                            error = null
+                        )
+                        steps[index] = stepEntity
+                        repository.updateStep(stepEntity)
+                        AgentMetrics.stepRepaired()
+                        continue
+                    }
+                }
+
                 if (decision.effect != StepEffect.READ) break
             }
 
