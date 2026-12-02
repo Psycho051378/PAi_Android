@@ -15,6 +15,7 @@ import com.pai.android.data.model.Message
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.ContextEngine
+import com.pai.android.agent.ProactiveTrigger
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,12 @@ class NotificationListener : NotificationListenerService() {
 
     @Inject
     lateinit var aiRepository: AiRepository
+
+    @Inject
+    lateinit var proactiveTrigger: ProactiveTrigger
+
+    @Inject
+    lateinit var proactiveNotifier: ProactiveNotifier
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var isConnected = false
@@ -136,6 +143,10 @@ class NotificationListener : NotificationListenerService() {
     }
 
     private fun notifyAgent(event: NotificationEvent) {
+        val proactive = proactiveTrigger.currentSettings()
+        if (!proactive.enabled || !proactive.forwardNotifications) return
+        if (proactiveTrigger.isQuietNow()) return
+
         // Защита от рекурсии и спама
         val now = System.currentTimeMillis()
         if (isProcessingNotification || (now - lastNotificationProcessingTime) < notificationCooldownMs) {
@@ -171,6 +182,7 @@ class NotificationListener : NotificationListenerService() {
                         Log.i(TAG, "✅ AI-driven response: ${answer.take(100)}...")
                         if (DecisionEngine.proactiveAllowed) {
                             DecisionEngine.pendingNotificationResult = answer
+                            proactiveNotifier.postIfBackground(answer)
                         } else {
                             Log.d(TAG, "⏭️ Notifications forwarding disabled, skipping")
                         }

@@ -59,6 +59,13 @@ class ProactiveTrigger @Inject constructor(
     @Volatile
     var settings: ProactiveSettings = loadSettings()
 
+    fun currentSettings(): ProactiveSettings = loadSettings().also { settings = it }
+
+    fun isQuietNow(): Boolean {
+        settings = loadSettings()
+        return isQuietHour()
+    }
+
     private fun loadSettings(): ProactiveSettings {
         val prefs = context.getSharedPreferences("proactive_prefs", Context.MODE_PRIVATE)
         return ProactiveSettings(
@@ -120,33 +127,11 @@ class ProactiveTrigger @Inject constructor(
     }
 
     /**
-     * Оценивает контекст без внешнего snapshot (используется TaskScheduler).
-     */
-    fun evaluate(): List<ProactiveSuggestion> {
-        return evaluate(ContextSnapshot())
-    }
-
-    /**
-     * Форматирует лучшую подсказку для отправки (используется TaskScheduler).
-     */
-    fun formatForDecision(suggestions: List<ProactiveSuggestion>): String? {
-        val best = suggestions.firstOrNull() ?: return null
-        return "{\"action\":\"proactive_suggest\",\"text\":\"" + best.text + "\",\"priority\":" + best.priority + "}"
-    }
-
-    /**
      * Проверка тихого часа.
      */
     private fun isQuietHour(): Boolean {
-        val now = Calendar.getInstance()
-        val hour = now.get(Calendar.HOUR_OF_DAY)
-        return if (settings.quietModeStart <= settings.quietModeEnd) {
-            // Не пересекает полночь (например, 23:00-08:00)
-            hour >= settings.quietModeStart && hour < settings.quietModeEnd
-        } else {
-            // Пересекает полночь (например, 22:00-07:00)
-            hour >= settings.quietModeStart || hour < settings.quietModeEnd
-        }
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return ProactiveQuietHours.isQuiet(hour, settings.quietModeStart, settings.quietModeEnd)
     }
 
     /**
@@ -215,7 +200,12 @@ class ProactiveTrigger @Inject constructor(
                     val eventHour = parts[0].toIntOrNull() ?: continue
                     val eventMin = parts[1].toIntOrNull() ?: 0
 
-                    val minutesUntil = (eventHour - currentHour) * 60 + (eventMin - currentMin)
+                    var minutesUntil = (eventHour - currentHour) * 60 + (eventMin - currentMin)
+                    // Событие завтра: в ответе календаря время без даты,
+                    // поэтому отрицательную разницу переносим на сутки.
+                    if (minutesUntil < 0 && minutesUntil > -24 * 60) {
+                        minutesUntil += 24 * 60
+                    }
 
                     return when {
                         minutesUntil in 0..15 -> ProactiveSuggestion(
@@ -326,6 +316,20 @@ class ProactiveTrigger @Inject constructor(
         } catch (e: Exception) {
             android.util.Log.w("ProactiveTrigger", "checkLocation error", e)
             null
+        }
+    }
+}
+
+/** Чистая логика тихих часов, чтобы её можно было проверить без Android. */
+object ProactiveQuietHours {
+    fun isQuiet(hour: Int, start: Int, end: Int): Boolean {
+        val h = hour.coerceIn(0, 23)
+        val s = start.coerceIn(0, 23)
+        val e = end.coerceIn(0, 23)
+        return if (s <= e) {
+            h >= s && h < e
+        } else {
+            h >= s || h < e
         }
     }
 }

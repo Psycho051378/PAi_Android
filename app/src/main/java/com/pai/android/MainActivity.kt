@@ -141,31 +141,20 @@ class MainActivity : ComponentActivity() {
                             }
                         } catch (_: Exception) {}
                     }
-                    // Proactive trigger: send push notification
-                    if (result.startsWith("{")) {
-                        try {
-                            val json = org.json.JSONObject(result)
-                            if (json.optString("action") == "proactive_suggest") {
-                                val text = json.optString("text", "AI suggestion")
-                                println("🔔 Sending push notification: $text")
-                                val notif = androidx.core.app.NotificationCompat.Builder(this@MainActivity, "proactive_alerts")
-                                    .setSmallIcon(android.R.drawable.ic_dialog_info)
-                                    .setContentTitle("PAi")
-                                    .setContentText(text)
-                                    .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
-                                    .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-                                    .setAutoCancel(true)
-                                    .build()
-                                val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-                                nm.notify(System.nanoTime().toInt() and 0x7FFFFFFF, notif)
-                            }
-                        } catch (_: Exception) {}
+                    // Старые источники могли прислать JSON; в чат пишем текст,
+                    // а не служебный конверт.
+                    val chatText = if (result.trimStart().startsWith("{")) {
+                        runCatching {
+                            org.json.JSONObject(result).optString("text")
+                        }.getOrNull().orEmpty().ifBlank { result }
+                    } else {
+                        result
                     }
 
                     if (chatId != null) {
                         lifecycleScope.launch {
                             try {
-                                val msg = Message.createAssistantMessage(chatId, result)
+                                val msg = Message.createAssistantMessage(chatId, chatText)
                                 chatRepository.addMessage(msg)
                             } catch (e: Exception) {
                                 println("TaskScheduler send error: ${e.message}")

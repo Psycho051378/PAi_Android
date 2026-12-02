@@ -56,7 +56,8 @@ class ContextEngine @Inject constructor(
     private val locationService: LocationService,
     private val skillRegistry: SkillRegistry,
     private val proactiveTrigger: ProactiveTrigger,
-    private val geoTaskRepository: GeoTaskRepository
+    private val geoTaskRepository: GeoTaskRepository,
+    private val proactiveNotifier: com.pai.android.service.ProactiveNotifier
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -65,7 +66,13 @@ class ContextEngine @Inject constructor(
     // Защита от спама уведомлений о батарее
     @Volatile
     private var lastBatteryAlertTime = 0L
-    private val batteryAlertCooldownMs = 300_000L // 5 минут
+    private val batteryAlertCooldownMs = 30 * 60_000L // не чаще раза в 30 минут
+
+    @Volatile
+    private var lastProactiveText: String? = null
+    @Volatile
+    private var lastProactiveAt = 0L
+    private val proactiveDedupMs = 30 * 60_000L
 
     init {
         registerBatteryReceiver()
@@ -88,7 +95,9 @@ class ContextEngine @Inject constructor(
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_BATTERY_LOW) {
-                if (!isProactiveEnabled()) return // проактивность выключена
+                val proactive = proactiveTrigger.currentSettings()
+                if (!proactive.enabled || !proactive.batteryAlerts) return
+                if (proactiveTrigger.isQuietNow()) return
                 val now = System.currentTimeMillis()
                 if (now - lastBatteryAlertTime < batteryAlertCooldownMs) return
                 lastBatteryAlertTime = now
@@ -97,9 +106,9 @@ class ContextEngine @Inject constructor(
                 if (charging || percent > 15) return // Если на зарядке или уже зарядилась
 
                 android.util.Log.w(TAG, "⚠️ Battery low: $percent%")
-
-                val msg = "{\"action\":\"proactive_suggest\",\"text\":\"Critical battery: $percent%. Please charge.\",\"priority\":100}"
-                DecisionEngine.pendingNotificationResult = msg
+                val text = "🔋 Критический заряд: $percent%. Поставьте на зарядку."
+                DecisionEngine.pendingNotificationResult = text
+                proactiveNotifier.postIfBackground(text)
             }
         }
     }
@@ -141,9 +150,6 @@ class ContextEngine @Inject constructor(
                 val battery = batteryDeferred.await()
                 val tasks = tasksDeferred.await()
 
-                // Проверяем низкий заряд при каждом обновлении контекста
-                checkBatteryLevel(battery.first, battery.second)
-
                 ContextSnapshot(
                     location = location,
                     recentNotifications = notifications,
@@ -167,8 +173,13 @@ class ContextEngine @Inject constructor(
                 val suggestions = proactiveTrigger.evaluate(snapshot)
                 val best = suggestions.firstOrNull()
                 if (best != null) {
-                    val msg = "{\"action\":\"proactive_suggest\",\"text\":\"" + best.text + "\",\"priority\":" + best.priority + "}"
-                    DecisionEngine.pendingNotificationResult = msg
+                    val now = System.currentTimeMillis()
+                    if (best.text != lastProactiveText || now - lastProactiveAt >= proactiveDedupMs) {
+                        lastProactiveText = best.text
+                        lastProactiveAt = now
+                        DecisionEngine.pendingNotificationResult = best.text
+                        proactiveNotifier.postIfBackground(best.text)
+                    }
                 }
             } catch (_: Exception) {}
 
@@ -243,21 +254,6 @@ class ContextEngine @Inject constructor(
      */
     fun getRecentNotifications(): List<NotificationEvent> {
         return notificationBuffer.toList()
-    }
-
-    /**
-     * Проверяет уровень батареи и отправляет уведомление если низкий.
-     * Срабатывает при каждом refreshContext, не чаще раза в 5 минут.
-     */
-    private fun checkBatteryLevel(charging: Boolean, percent: Int) {
-        if (!isProactiveEnabled()) return
-        if (charging || percent > BATTERY_LOW_THRESHOLD) return
-        val now = System.currentTimeMillis()
-        if (now - lastBatteryAlertTime < batteryAlertCooldownMs) return
-        lastBatteryAlertTime = now
-        android.util.Log.w(TAG, "⚠️ Battery low: $percent%")
-        val msg = "{\"action\":\"proactive_suggest\",\"text\":\"Critical battery: $percent%. Please charge.\",\"priority\":100}"
-        DecisionEngine.pendingNotificationResult = msg
     }
 
     /**

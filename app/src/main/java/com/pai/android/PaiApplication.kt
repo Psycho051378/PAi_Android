@@ -1,7 +1,9 @@
 package com.pai.android
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.os.Bundle
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.chaquo.python.Python
@@ -39,6 +41,9 @@ class PaiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var memoryGraphRepository: dagger.Lazy<com.pai.android.data.graph.MemoryGraphRepository>
 
+
+    private var startedActivities = 0
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -47,6 +52,11 @@ class PaiApplication : Application(), Configuration.Provider {
     
     companion object {
         lateinit var instance: PaiApplication
+
+        /** true, пока хотя бы одна Activity на переднем плане. */
+        @Volatile
+        var isForeground: Boolean = false
+            private set
     }
 
     private lateinit var localeManager: LocaleManager
@@ -54,6 +64,30 @@ class PaiApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         instance = this
+
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: Activity) {
+                startedActivities++
+                isForeground = true
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                startedActivities = (startedActivities - 1).coerceAtLeast(0)
+                isForeground = startedActivities > 0
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+
+        // Флаги политики не должны ждать первого evaluate().
+        val proactivePrefs = getSharedPreferences("proactive_prefs", MODE_PRIVATE)
+        com.pai.android.agent.DecisionEngine.proactiveAllowed =
+            proactivePrefs.getBoolean("enabled", true) &&
+                proactivePrefs.getBoolean("forward_notifications", true)
 
         // Инициализация Chaquopy Python runtime (должен быть до Python.getInstance())
         try {

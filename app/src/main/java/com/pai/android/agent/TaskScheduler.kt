@@ -28,7 +28,7 @@ class TaskScheduler @Inject constructor(
     private val decisionEngineProvider: Provider<DecisionEngine>,
     private val persistentContext: PersistentContext,
     private val memoryRepository: MemoryRepository,
-    private val proactiveTrigger: ProactiveTrigger? = null
+    private val contextEngine: ContextEngine? = null
 ) {
     private val _tasks = MutableStateFlow(ScheduledTask.DEFAULT_TASKS)
     val tasks: StateFlow<List<ScheduledTask>> = _tasks.asStateFlow()
@@ -195,20 +195,17 @@ class TaskScheduler @Inject constructor(
                         }
                     }
 
-                    // Проактивный триггер (каждые ~5 мин)
-                    if (proactiveTrigger != null) {
+                    // Проактивный контекст (каждые ~5 мин): полный снимок,
+                    // а не пустой ContextSnapshot. Результат уходит в общий
+                    // pendingNotificationFlow → чат/трей.
+                    if (contextEngine != null) {
                         val nowMs = System.currentTimeMillis()
                         if (nowMs - lastProactiveCheck > 300_000L) {
                             lastProactiveCheck = nowMs
                             try {
-                                val decision = proactiveTrigger.evaluate()
-                                val msg = proactiveTrigger.formatForDecision(decision)
-                                if (msg != null) {
-                                    println("🔔 ProactiveTrigger: $msg")
-                                    onTaskResult?.invoke(msg)
-                                }
+                                contextEngine.refreshContext()
                             } catch (e: Exception) {
-                                println("⚠️ ProactiveTrigger error: ${e.message}")
+                                println("⚠️ Proactive context error: ${e.message}")
                             }
                         }
                     }
