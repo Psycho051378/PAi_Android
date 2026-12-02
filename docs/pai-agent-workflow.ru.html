@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="archify 3.0.1">
   <meta name="archify-reader-contract" content="declared-wide-v1">
-  <title>PAi Android — жизненный цикл задачи агента Diagram</title>
+  <title>PAi Android — путь запроса в supervised-агенте Diagram</title>
   <script>
     // Resolve the theme before first paint so light-preference users don't
     // see a dark flash. The toolbar script below re-applies with UI state.
@@ -4868,12 +4868,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       svg [data-node-id], svg [data-edge-from], svg [data-detail], svg [data-detail-anchor], svg [data-legend-hit], svg { transition: none !important; }
     }
   </style>
+
+  <style id="pai-doc-nav-style">
+    .pai-doc-nav { display:flex; align-items:center; gap:.0625rem; padding:0 .25rem; margin-right:.25rem; position:relative; isolation:isolate; font-size:.75rem; font-weight:600; white-space:nowrap; }
+    .pai-doc-nav::before { content:""; position:absolute; z-index:-1; inset:.25rem 0; border:1px solid color-mix(in srgb, var(--panel-border) 85%, transparent); border-radius:.6875rem; background:color-mix(in srgb, var(--panel) 78%, transparent); box-shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 20px -14px rgba(15,23,42,.22); backdrop-filter:blur(12px); }
+    .pai-doc-nav a { display:inline-flex; align-items:center; min-height:2.25rem; padding:0 .55rem; border-radius:.5rem; color:var(--text-muted); text-decoration:none; }
+    .pai-doc-nav a:hover { color:var(--text); background:color-mix(in srgb, var(--text) 6%, transparent); }
+    .pai-doc-nav a[aria-current="page"] { color:var(--text); background:color-mix(in srgb, var(--text) 8%, transparent); }
+    .pai-doc-nav .pai-doc-alt { font-weight:500; }
+    .pai-doc-sep { width:1px; height:1rem; background:var(--panel-border); margin:0 .15rem; }
+    @media (max-width: 900px) { .pai-doc-nav .pai-doc-alt, .pai-doc-sep { display:none; } }
+  </style>
 </head>
 <body>
   <!-- Toolbar: theme, live visual style, trace motion, presentation stage, and export.
        Motion appears only for trace-enabled artifacts and has no shortcut;
        Keyboard: T toggles theme, S cycles style, F toggles the stage, E opens export. -->
-  <div class="toolbar" role="toolbar" aria-label="Diagram actions"><div class="toolbar-group no-print" id="lang-switch" role="group" aria-label="Язык схемы / Diagram language"><span class="lang-pill" aria-current="true">RU</span><a class="lang-pill" href="pai-agent-workflow.en.html" title="English version">EN</a><span class="lang-sep" aria-hidden="true"></span><a class="lang-scheme" href="pai-agent-architecture.ru.html" title="Архитектура ИИ-ассистента">Архитектура</a></div>
+  <div class="toolbar" role="toolbar" aria-label="Diagram actions">
+    <nav class="pai-doc-nav" aria-label="Версии схемы">
+      <a href="pai-agent-workflow.ru.html" aria-current="page">RU</a>
+      <a href="pai-agent-workflow.en.html">EN</a>
+      <span class="pai-doc-sep" aria-hidden="true"></span>
+      <a class="pai-doc-alt" href="pai-agent-architecture.ru.html">Архитектура</a>
+    </nav>
     <div class="toolbar-group">
     <button id="btn-theme" type="button"
             title="Toggle theme (T)"
@@ -4978,17 +4995,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            data-preset-badge-blueprint="BLUEPRINT / REV 01"
            data-preset-badge-editorial="EDITORIAL / FIELD NOTE">
         <div class="pulse-dot"></div>
-        <h1>PAi Android — жизненный цикл задачи агента</h1>
+        <h1>PAi Android — путь запроса в supervised-агенте</h1>
       </div>
     </div>
 
-    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/Psycho051378/PAi_Android","revision":"3b21f0e872f63892a1e2a7a22411669e3e11be8d","shortRevision":"3b21f0e","label":"Psycho051378/PAi_Android","href":"https://github.com/Psycho051378/PAi_Android/tree/3b21f0e872f63892a1e2a7a22411669e3e11be8d"},"referenceCount":12,"nodes":{"ui":[{"path":"app/src/main/java/com/pai/android/MainActivity.kt","line":32,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/MainActivity.kt#L32"}],"vm":[{"path":"app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt","line":340,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt#L340"}],"repo":[{"path":"app/src/main/java/com/pai/android/data/repository/AiRepository.kt","line":56,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/data/repository/AiRepository.kt#L56"}],"de":[{"path":"app/src/main/java/com/pai/android/agent/DecisionEngine.kt","line":352,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/DecisionEngine.kt#L352"}],"net":[{"path":"app/src/main/java/com/pai/android/data/model/ProviderSettings.kt","line":12,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/data/model/ProviderSettings.kt#L12"}],"planner":[{"path":"app/src/main/java/com/pai/android/agent/AgentPlanner.kt","line":37,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/AgentPlanner.kt#L37"}],"taskq":[{"path":"app/src/main/java/com/pai/android/agent/TaskQueue.kt","line":17,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/TaskQueue.kt#L17"}],"react":[{"path":"app/src/main/java/com/pai/android/agent/ReActAgent.kt","line":25,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/ReActAgent.kt#L25"}],"codegen":[{"path":"app/src/main/java/com/pai/android/agent/CodeGenerator.kt","line":12,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/CodeGenerator.kt#L12"}],"skills":[{"path":"app/src/main/java/com/pai/android/agent/Skill.kt","line":99,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/Skill.kt#L99"}],"python":[{"path":"app/src/main/java/com/pai/android/agent/skills/PythonSkill.kt","line":17,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/skills/PythonSkill.kt#L17"}],"files":[{"path":"app/src/main/java/com/pai/android/agent/FileManager.kt","line":19,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/FileManager.kt#L19"}]}}</script>
+
     <script id="archify-i18n-data" type="application/json">{"locale":"en","messages":{"viewer.kind.frontend":"Frontend","viewer.kind.backend":"Backend","viewer.kind.database":"Database","viewer.kind.cloud":"Cloud","viewer.kind.security":"Security","viewer.kind.messagebus":"Message bus","viewer.kind.external":"External","viewer.kind.neutral":"Neutral","viewer.kind.node":"Node","viewer.kind.start":"Start","viewer.kind.active":"Active","viewer.kind.waiting":"Waiting","viewer.kind.decision":"Decision","viewer.kind.success":"Success","viewer.kind.failure":"Failure","viewer.toolbar.actions":"Diagram actions","viewer.theme.toggle.title":"Toggle theme (T)","viewer.theme.toggle":"Toggle color theme","viewer.theme.dark":"Dark","viewer.theme.light":"Light","viewer.preset.choose.title":"Choose visual style (S cycles)","viewer.preset.choose":"Choose visual style","viewer.preset.style":"Style","viewer.preset.menu":"Visual style","viewer.preset.identity":"Visual identity","viewer.preset.cycles":"to cycle","viewer.preset.classic":"Classic","viewer.preset.classic.short":"Classic","viewer.preset.classic.hint":"Stable technical default","viewer.preset.flow":"Signal Flow","viewer.preset.flow.short":"Flow","viewer.preset.flow.hint":"Motion-forward presentation","viewer.preset.blueprint":"Blueprint","viewer.preset.blueprint.hint":"Engineering review","viewer.preset.editorial":"Editorial","viewer.preset.editorial.hint":"Publication and launch notes","viewer.preset.badge.signalFlow":"SIGNAL FLOW","viewer.preset.badge.blueprint":"BLUEPRINT / REV 01","viewer.preset.badge.editorial":"EDITORIAL / FIELD NOTE","viewer.preset.badge.editorialPlate":"ARCHIFY / PLATE 04","viewer.preset.current":"Visual style: {style}. Choose visual style","viewer.motion.live":"Live","viewer.motion.still":"Still","viewer.motion.pause":"Pause motion","viewer.motion.resume":"Resume motion","viewer.motion.reduced":"Motion paused by reduced-motion preference","viewer.motion.hidden":"Motion paused while this page is hidden","viewer.motion.yielding":"Pause motion; currently yielding to {owner}","viewer.motion.yielding.title":"Live preview enabled · yielding to {owner}","viewer.owner.route":"Route Probe","viewer.owner.lens":"Semantic Lens","viewer.owner.relationship":"Relationship Preview","viewer.owner.intent":"Intent Trace","viewer.owner.focus":"semantic focus","viewer.owner.legend":"legend preview","viewer.owner.reader":"reader interaction","viewer.present.enter":"Enter presentation stage","viewer.present.enter.title":"Presentation stage (F)","viewer.present.exit":"Exit presentation stage","viewer.present.exit.title":"Exit presentation stage (F or Escape)","viewer.present.present":"Present","viewer.present.exit.label":"Exit","viewer.export.button":"Export","viewer.export.button.title":"Export diagram (E)","viewer.export.diagram":"Export diagram","viewer.export.menu":"Export","viewer.export.subtitle":"Portable, clean outputs","viewer.export.share":"Share","viewer.export.shareCard":"Share Card","viewer.export.routeShareCard":"Route Share Card","viewer.export.reachShareCard":"Reach Share Card","viewer.export.copyDiagram":"Copy diagram","viewer.export.clipboardPng":"PNG to clipboard","viewer.export.raster":"Raster images","viewer.export.image":"Image","viewer.export.lossless":"Lossless image","viewer.export.compact":"Compact image","viewer.export.modern":"Modern image","viewer.export.vectorMotion":"Vector and motion","viewer.export.vectorMotion.heading":"Vector \u0026 motion","viewer.export.editable":"Editable vector","viewer.export.svg.auto":"SVG · Auto","viewer.export.svg.auto.hint":"Matches host theme","viewer.export.svg.light":"SVG · Light","viewer.export.svg.light.hint":"Always light","viewer.export.svg.dark":"SVG · Dark","viewer.export.svg.dark.hint":"Always dark","viewer.export.motion6s":"6s motion","viewer.export.unsupported":"Not supported by this browser","viewer.export.clipboardUnsupported":"Clipboard image write not supported by this browser","viewer.export.clipboardUnsupported.short":"Clipboard image write not supported in this browser.","viewer.export.motionUnavailable":"Motion capture unavailable in this browser","viewer.export.webmUnavailable":"WebM unavailable in this browser","viewer.export.failed":"Export failed: {message}","viewer.export.unknownVariant":"Unknown Share Card variant: {variant}","viewer.export.routeRequired":"Trace a route before exporting a Route Share Card","viewer.export.reachRequired":"Trace authored reach before exporting a Reach Share Card","viewer.export.unknown":"unknown","viewer.export.routeFailed":"Route Share Card export failed: {message}","viewer.export.reachFailed":"Reach Share Card export failed: {message}","viewer.export.copyFailed":"Copy failed: {message}","viewer.export.copiedPng":"Copied PNG to clipboard","viewer.export.downloadedRoute":"Downloaded Route Share Card","viewer.export.downloadedReach":"Downloaded Reach Share Card","viewer.export.downloadedWebm":"Downloaded WebM","viewer.export.recording":"Recording 6 seconds of motion…","viewer.export.card.routeSummary.one":"Path: {source} → {target} · {count} step","viewer.export.card.routeSummary.other":"Path: {source} → {target} · {count} steps","viewer.export.card.reachSummary":"Authored {direction} from {origin} · {nodes} · {links} · max {hops}","viewer.export.card.node.one":"{count} node","viewer.export.card.node.other":"{count} nodes","viewer.export.card.link.one":"{count} link","viewer.export.card.link.other":"{count} links","viewer.export.card.hop.one":"{count} hop","viewer.export.card.hop.other":"{count} hops","viewer.export.card.routeBadge":"ARCHIFY · ROUTE · {hops}","viewer.export.card.reachBadge":"ARCHIFY · {direction} REACH","viewer.export.direction.upstream":"Upstream","viewer.export.direction.downstream":"Downstream","viewer.export.error.canvasUnavailable":"Canvas unavailable for {label}","viewer.export.error.contextUnavailable":"2D canvas context unavailable for {label}","viewer.export.error.toBlobUnavailable":"canvas.toBlob unavailable for {label}","viewer.export.error.toBlobNull":"canvas.toBlob returned no data for {label}","viewer.export.error.variantsCombined":"Share Card variants cannot be combined","viewer.export.error.viewerState":"Share Card export could not remove temporary viewer state","viewer.export.error.routeState":"Route Card export could not preserve the resolved route safely","viewer.export.error.reachState":"Reach Card export could not preserve authored reach safely","viewer.export.error.webmRequirements":"WebM motion export requires a trace animation and browser MediaRecorder support","viewer.export.error.mediaRecorder":"MediaRecorder failed","viewer.export.error.emptyWebm":"MediaRecorder produced an empty WebM","viewer.export.error.webmBackground":"SVG background could not be loaded for WebM export","viewer.guide.title":"Explore this system","viewer.focus.selectedNodes":"{count} selected nodes","viewer.guide.eyebrow":"Diagram guide","viewer.guide.close":"Close diagram guide","viewer.guide.inspecting":"Inspecting compiled semantics","viewer.guide.actions":"Diagram exploration actions","viewer.guide.find":"Find any node","viewer.guide.find.hint":"Search labels, responsibilities, kinds, and stable IDs.","viewer.guide.route":"Trace a route","viewer.guide.route.aria":"Trace a directed route","viewer.guide.route.hint":"Ask how two semantic nodes connect in authored direction.","viewer.guide.map":"See the whole system","viewer.guide.map.hint":"Open Semantic Radar with a live viewport and stable nodes.","viewer.guide.lens":"Compare semantic kinds","viewer.guide.lens.hint":"Count roles, reveal their traffic, and compare direct authored links.","viewer.guide.present":"Enter Presentation Stage","viewer.guide.present.hint":"Give the live diagram the viewport without changing export.","viewer.guide.shortcuts":"Additional keyboard shortcuts","viewer.guide.shortcut.export":"Export","viewer.guide.shortcut.theme":"Theme","viewer.guide.shortcut.style":"Style","viewer.guide.shortcut.reset":"Reset","viewer.guide.shortcut.zoomIn":"Zoom in","viewer.guide.shortcut.zoomOut":"Zoom out","viewer.guide.shortcut.close":"Close","viewer.guide.facts":"{nodes} · {relationships}","viewer.guide.fact.node.one":"{count} semantic node","viewer.guide.fact.node.other":"{count} semantic nodes","viewer.guide.fact.relationship.one":"{count} relationship","viewer.guide.fact.relationship.other":"{count} relationships","viewer.guide.open":"Open diagram guide","viewer.finder.title":"Find a node","viewer.finder.close":"Close node finder","viewer.finder.placeholder":"Search labels or IDs","viewer.finder.search":"Search diagram nodes","viewer.finder.results":"Diagram nodes","viewer.finder.empty":"No matching nodes","viewer.finder.result.focus":"Focus {label}","viewer.finder.result.routeStart":"Choose {label} as route start","viewer.finder.result.routeTarget":"Choose {label} as route destination, {links}","viewer.finder.status.empty":"No matching nodes","viewer.finder.status.count.one":"{count} matching node","viewer.finder.status.count.other":"{count} matching nodes","viewer.finder.noun.nodes":"nodes","viewer.finder.link.one":"{count} link","viewer.finder.link.other":"{count} links","viewer.finder.result.focus.one":"Focus {label}, {count} related connection","viewer.finder.result.focus.other":"Focus {label}, {count} related connections","viewer.finder.status.filtered":"{visible} of {available} {noun}","viewer.finder.status.all":"{available} {noun}","viewer.passport.eyebrow":"Semantic passport","viewer.passport.metadata":"Node metadata","viewer.passport.evidence":"Verified source evidence","viewer.passport.verified":"Verified source","viewer.passport.verificationScope":"Verified against local Git at the pinned revision. Remote access has not been checked.","viewer.passport.reach":"Authored reach","viewer.passport.reach.trace":"Trace authored reachability","viewer.passport.upstream":"Upstream","viewer.passport.downstream":"Downstream","viewer.passport.upstream.trace":"Trace upstream authored reachability","viewer.passport.downstream.trace":"Trace downstream authored reachability","viewer.passport.close":"Close semantic passport","viewer.passport.move":"Move semantic passport. Drag, use arrow keys, or press Home to reset.","viewer.passport.copy":"Copy link","viewer.passport.copy.focus":"Copy link to focused node","viewer.passport.relations":"Relations","viewer.passport.relations.show":"Show connected relationships","viewer.passport.relations.hide":"Hide connected relationships","viewer.passport.relations.list":"Connected relationships","viewer.passport.copyRelation":"Copy relation","viewer.passport.copyNode":"Copy node","viewer.passport.copyPinned":"Copy link to pinned relationship","viewer.passport.copySource":"Copy link to source node","viewer.passport.copy.focused.success":"Focused node link copied","viewer.passport.copy.pinned.success":"Pinned relationship link copied","viewer.passport.copy.focused.failed":"Could not copy focused node link","viewer.passport.copy.pinned.failed":"Could not copy pinned relationship link","viewer.passport.relationship.none":"No connected relationships","viewer.passport.relationship.count.one":"{count} relation","viewer.passport.relationship.count.other":"{count} relations","viewer.passport.relationship.show.one":"Show {count} connected relationship","viewer.passport.relationship.show.other":"Show {count} connected relationships","viewer.passport.relationship.summary":"{out} outgoing · {in} incoming{loops}","viewer.passport.relationship.loops":" · {count} loop","viewer.passport.relationship.explorer":"Direct relationship explorer","viewer.passport.relationship.help":"Use arrow keys to explore relationships. Press Enter or Space to pin details; Escape clears.","viewer.passport.relationship.loopsBack":"loops back","viewer.passport.relationship.connectsTo":"connects to","viewer.passport.relationship.connectsFrom":"connects from","viewer.passport.relationship.pinned":"Pinned relationship · {from} → {to} · {label}","viewer.passport.relationship.inspect":"Inspect relationship {index} of {total}: {from} to {to}, {label}. Press Enter for details.","viewer.passport.relationship.group.out":"Outgoing","viewer.passport.relationship.group.in":"Incoming","viewer.passport.relationship.group.loop":"Self loops","viewer.passport.relationship.row":"{group}: {relationship}, {neighbor}","viewer.passport.relationship.direction.out":"OUT →","viewer.passport.relationship.direction.in":"← IN","viewer.passport.relationship.direction.loop":"LOOP","viewer.passport.sourceCount.one":"{count} verified source reference","viewer.passport.sourceCount.other":"{count} verified source references","viewer.passport.sourceMarker":"SRC","viewer.passport.beacon.one":"{count} verified source; focus this node to inspect","viewer.passport.beacon.other":"{count} verified sources; focus this node to inspect","viewer.passport.repository.open":"Open verified repository revision {revision}","viewer.passport.source.open":"Open verified source {path} at revision {revision}","viewer.passport.source.openLink":"Open ↗","viewer.passport.reach.upstream.one":"Trace {count} upstream authored node","viewer.passport.reach.upstream.other":"Trace {count} upstream authored nodes","viewer.passport.reach.downstream.one":"Trace {count} downstream authored node","viewer.passport.reach.downstream.other":"Trace {count} downstream authored nodes","viewer.passport.reach.noUpstream":"No upstream authored nodes","viewer.passport.reach.noDownstream":"No downstream authored nodes","viewer.passport.reach.status":"{direction} · {nodes} nodes · {links} links · max {hops} hops","viewer.route.eyebrow":"Path","viewer.route.start":"Click where the path starts","viewer.route.start.find":"Find start","viewer.route.start.find.aria":"Find a route start","viewer.route.copy":"Copy link","viewer.route.copy.aria":"Copy link to traced route","viewer.route.clear":"Clear","viewer.route.clear.aria":"Clear route probe","viewer.route.traced":"Path","viewer.route.pickTwo":"Click two nodes on the diagram","viewer.route.pickOne":"Click a node on the diagram","viewer.route.controls":"Route journey controls","viewer.route.previous":"Previous route position","viewer.route.play":"Play route journey","viewer.route.pause":"Pause route journey","viewer.route.replay":"Replay route journey","viewer.route.next":"Next route position","viewer.route.journey":"Journey","viewer.route.pause.label":"Pause","viewer.route.replay.label":"Replay","viewer.route.overview":"Overview","viewer.route.overview.aria":"Show complete route overview","viewer.route.instructions":"Click a start, then an end. Paths follow the arrows.","viewer.route.destination":"Where does the path from {label} end?","viewer.route.destination.find":"Find target","viewer.route.destination.find.aria":"Find a reachable route destination","viewer.route.differentDestination":"Choose a different destination","viewer.route.distinct":"Pick two different nodes.","viewer.route.unreachable":"Cannot reach {label} from here","viewer.route.unreachable.detail":"{target} cannot be reached from {source} along the arrows. Pick a highlighted node.","viewer.route.start.instructions":"Next, pick the end. Only nodes you can reach will light up.","viewer.route.copy.success":"Traced route link copied","viewer.route.copy.failed":"Could not copy traced route link","viewer.route.position":"Route position {index} of {total}: {label}","viewer.route.step":"Step {index} of {total} · {phase} · {label}","viewer.route.motionRequired":"Automatic journey requires Live motion","viewer.route.trigger.clear":"Clear traced route","viewer.route.overview.status":"{nodes} · {hops} · shortest path","viewer.route.overview.node.one":"{count} node","viewer.route.overview.node.other":"{count} nodes","viewer.route.overview.hop.one":"{count} step","viewer.route.overview.hop.other":"{count} steps","viewer.route.phase.playing":"Playing","viewer.route.phase.complete":"Complete","viewer.route.phase.inspecting":"Inspecting","viewer.route.destination.count.one":"{count} reachable node is highlighted. Click it.","viewer.route.destination.count.other":"{count} reachable nodes are highlighted. Click one.","viewer.route.noOutgoing":"No arrows lead out of this node. Clear it and pick another start.","viewer.route.result.title":"{source} to {target}","viewer.route.finder.source.title":"Choose route start","viewer.route.finder.source.placeholder":"Search route sources","viewer.route.finder.source.empty":"No matching route sources","viewer.route.finder.source.results":"Nodes that can start a route","viewer.route.finder.source.noun":"route sources","viewer.route.finder.source.badge":"start","viewer.route.finder.target.title":"Destination from {label}","viewer.route.finder.target.placeholder":"Search reachable destinations","viewer.route.finder.target.empty":"No matching reachable destinations","viewer.route.finder.target.results":"Reachable route destinations","viewer.route.finder.target.noun":"reachable destinations","viewer.route.hop.one":"{count} hop","viewer.route.hop.other":"{count} hops","viewer.lens.eyebrow":"Semantic lens","viewer.lens.title":"Compare system roles","viewer.lens.close":"Close semantic lens","viewer.lens.instruction":"Choose up to two semantic kinds. One reveals its real traffic; two compare only direct authored relationships.","viewer.lens.kinds":"Semantic kinds","viewer.lens.choose":"Choose a kind to inspect its nodes and touching relationships.","viewer.lens.copy":"Copy link to semantic lens","viewer.lens.clear":"Clear semantic lens","viewer.lens.open":"Open semantic lens","viewer.lens.openActive":"Open active semantic lens","viewer.lens.legend":"Semantic legend","viewer.lens.legend.inspect.one":"Inspect {label}, {count} node","viewer.lens.legend.inspect.other":"Inspect {label}, {count} nodes","viewer.lens.kind.count.one":"{label}, {count} node","viewer.lens.kind.count.other":"{label}, {count} nodes","viewer.lens.compare.one":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} direct relationship","viewer.lens.compare.other":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} direct relationships","viewer.lens.single":"{nodes} · {relationships} · connected peers remain visible","viewer.lens.node.one":"{count} {label} node","viewer.lens.node.other":"{count} {label} nodes","viewer.lens.relationship.one":"{count} touching relationship","viewer.lens.relationship.other":"{count} touching relationships","viewer.radar.title":"Semantic radar","viewer.radar.building":"Building overview","viewer.radar.openFull":"Open full semantic radar","viewer.radar.open":"Open radar","viewer.radar.close":"Close semantic radar","viewer.radar.surface":"Diagram overview. Click a node to focus it, or use arrow keys to pan.","viewer.radar.click":"Click node","viewer.radar.drag":"Drag to pan","viewer.radar.space":"Semantic radar needs more MAP space.","viewer.radar.nodes":"Semantic diagram radar nodes","viewer.radar.focus":"Focus {label} from Semantic Radar","viewer.radar.status":"{count} nodes · {viewport}","viewer.radar.fullMap":"{count} nodes · full map","viewer.radar.compacted":"Radar compacted to avoid covering the Semantic Passport or MAP controls.","viewer.radar.cancelWaiting":"Cancel semantic radar waiting for more MAP space","viewer.radar.needsSpace":"Semantic radar needs more visible MAP space","viewer.radar.viewport.full":"full map","viewer.radar.viewport.width":"{percent}% width","viewer.radar.viewport.scale":"{percent}% viewport","viewer.nav.controls":"Diagram view controls","viewer.nav.route":"Trace a directed route","viewer.nav.route.title":"Trace route (R)","viewer.nav.route.short":"PATH","viewer.nav.radar":"Open semantic radar","viewer.nav.radar.title":"Semantic radar (M)","viewer.nav.radar.short":"MAP","viewer.nav.lens":"Open semantic lens","viewer.nav.lens.title":"Semantic lens (L)","viewer.nav.lens.short":"LENS","viewer.nav.find":"Find a node","viewer.nav.find.title":"Find a node (/)","viewer.outline.title":"Node index","viewer.rail.show":"Notes \u0026 index","viewer.rail.controls":"Side panel","viewer.rail.collapse":"Collapse side panel","viewer.rail.bottom":"Move panel below the diagram","viewer.rail.right":"Move panel beside the diagram","viewer.nav.guide":"Open diagram guide","viewer.nav.guide.title":"Diagram guide (?)","viewer.nav.zoomOut":"Zoom out","viewer.nav.zoomOut.title":"Zoom out (-)","viewer.nav.reset":"Reset diagram view","viewer.nav.reset.title":"Reset view (0)","viewer.nav.read":"READ","viewer.nav.zoomIn":"Zoom in","viewer.nav.zoomIn.title":"Zoom in (+)","viewer.nav.camera":"{hint}. Reset diagram view","viewer.nav.camera.title":"{semantic}{hint} · reset view (0)","viewer.nav.camera.semantic":"Semantic camera active · ","viewer.nav.level.map":"MAP","viewer.nav.level.read":"READ","viewer.nav.level.full":"FULL","viewer.nav.level.auto":"AUTO","viewer.nav.detail.map":"Zoom in to reveal relationship labels and node context","viewer.nav.detail.read":"Zoom in again to reveal tags and annotations","viewer.nav.detail.full":"Full diagram detail","viewer.intent.summary":"{label}. {out} outgoing, {in} incoming{loops}. {total} connections. Press Enter for details.","viewer.intent.loops":", {count} self loop","viewer.common.copied":"Copied","viewer.common.copyFailed":"Copy failed","viewer.common.copyLink":"Copy link","viewer.common.clear":"Clear","viewer.common.close":"Close"}}</script>
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / PLATE 04">
-      <svg viewBox="0 0 1216 1166" data-reader-fit="intrinsic-height" data-layout-contract="readable-v2" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="classic" data-quality-profile="showcase">
-        <title id="archify-diagram-title">PAi Android — жизненный цикл задачи агента</title>
+      <svg viewBox="0 0 1091 652" data-layout-contract="readable-v2" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="classic" data-quality-profile="showcase">
+        <title id="archify-diagram-title">PAi Android — путь запроса в supervised-агенте</title>
         <desc id="archify-diagram-description">A workflow diagram generated by Archify.</desc>
         <!-- Definitions -->
         <defs>
@@ -5013,59 +5030,45 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <!-- Swimlanes -->
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-0" x="40" y="52" width="1068" height="104" rx="10" class="c-lane" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-0" x="40" y="52" width="1000" height="104" rx="10" class="c-lane" stroke-width="1"/>
         <text x="54" y="74" class="t-dim" font-size="10" font-weight="600">01 / Клиент</text>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-1" x="40" y="176" width="1068" height="104" rx="10" class="c-lane" stroke-width="1"/>
-        <text x="54" y="198" class="t-dim" font-size="10" font-weight="600">02 / Ядро: репозиторий и решение</text>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-1" x="40" y="176" width="1000" height="104" rx="10" class="c-lane" stroke-width="1"/>
+        <text x="54" y="198" class="t-dim" font-size="10" font-weight="600">02 / Supervised runtime</text>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-2" x="40" y="300" width="1068" height="104" rx="10" class="c-lane" stroke-width="1"/>
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="exception-lane" data-composition-frame-id="lane-2-exception" x="46" y="306" width="1056" height="92" rx="8" class="c-security-group" stroke-width="1"/>
-        <text x="54" y="322" class="t-security" font-size="10" font-weight="600">EX / Модели</text>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-2" x="40" y="300" width="1000" height="104" rx="10" class="c-lane" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="exception-lane" data-composition-frame-id="lane-2-exception" x="46" y="306" width="988" height="92" rx="8" class="c-security-group" stroke-width="1"/>
+        <text x="54" y="322" class="t-security" font-size="10" font-weight="600">EX / Контроль и восстановление</text>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-3" x="40" y="424" width="1068" height="370" rx="10" class="c-lane" stroke-width="1"/>
-        <text x="54" y="446" class="t-dim" font-size="10" font-weight="600">04 / Исполнение агента</text>
-
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-4" x="40" y="814" width="1068" height="104" rx="10" class="c-lane" stroke-width="1"/>
-        <text x="54" y="836" class="t-dim" font-size="10" font-weight="600">05 / Скиллы и Python</text>
-
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-5" x="40" y="938" width="1068" height="104" rx="10" class="c-lane" stroke-width="1"/>
-        <text x="54" y="960" class="t-dim" font-size="10" font-weight="600">06 / Ответ</text>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="lane" data-composition-frame-id="lane-3" x="40" y="424" width="1000" height="104" rx="10" class="c-lane" stroke-width="1"/>
+        <text x="54" y="446" class="t-dim" font-size="10" font-weight="600">04 / Память и состояние</text>
 
         <!-- Phase headers -->
-        <line x1="68" y1="35" x2="160" y2="35" class="a-default" stroke-width="1.1"/>
-        <rect x="68" y="27" width="92" height="16" rx="4" class="c-mask"/>
-        <text x="114" y="39" class="t-muted" font-size="8" font-weight="600" text-anchor="middle">Приём</text>
-        <line x1="228" y1="35" x2="481" y2="35" class="a-emphasis" stroke-width="1.1"/>
-        <rect x="228" y="27" width="253" height="16" rx="4" class="c-mask"/>
-        <text x="354.5" y="39" class="t-backend" font-size="8" font-weight="600" text-anchor="middle">Маршрут</text>
-        <line x1="601.6" y1="35" x2="866.6" y2="35" class="a-default" stroke-width="1.1"/>
-        <rect x="601.6" y="27" width="265" height="16" rx="4" class="c-mask"/>
-        <text x="734.1" y="39" class="t-muted" font-size="8" font-weight="600" text-anchor="middle">Обработка</text>
-        <line x1="984" y1="35" x2="1076" y2="35" class="a-dashed" stroke-width="1.1"/>
-        <rect x="984" y="27" width="92" height="16" rx="4" class="c-mask"/>
-        <text x="1030" y="39" class="t-messagebus" font-size="8" font-weight="600" text-anchor="middle">Ответ</text>
+        <line x1="68" y1="35" x2="320" y2="35" class="a-default" stroke-width="1.1"/>
+        <rect x="68" y="27" width="252" height="16" rx="4" class="c-mask"/>
+        <text x="194" y="39" class="t-muted" font-size="8" font-weight="600" text-anchor="middle">Приём</text>
+        <line x1="402" y1="35" x2="657" y2="35" class="a-default" stroke-width="1.1"/>
+        <rect x="402" y="27" width="255" height="16" rx="4" class="c-mask"/>
+        <text x="529.5" y="39" class="t-muted" font-size="8" font-weight="600" text-anchor="middle">Контекст и журнал</text>
+        <line x1="753" y1="35" x2="1003" y2="35" class="a-emphasis" stroke-width="1.1"/>
+        <rect x="753" y="27" width="250" height="16" rx="4" class="c-mask"/>
+        <text x="878" y="39" class="t-backend" font-size="8" font-weight="600" text-anchor="middle">План · исполнение · проверка</text>
 
         <!-- Workflow groups -->
 
 
         <!-- Edge paths -->
-        <path data-edge-from="codegen" data-edge-to="files" data-edge-label="запись" data-edge-key="0" data-edge-id="codegen-files" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="1030,746;1030,855" d="M 1030 746 L 1030 855" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="de" data-edge-to="planner" data-edge-label="план" data-edge-key="1" data-edge-id="de-planner" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="717.6,236;820.6,236;820.6,458" d="M 717.6 236 L 820.6 236 L 820.6 458" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="de" data-edge-to="react" data-edge-label="шаги" data-edge-key="2" data-edge-id="de-react" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="647.6,217;647.6,160;1030,160;1030,458" d="M 647.6 217 L 647.6 160 L 1030 160 L 1030 458" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="de" data-edge-to="skills" data-edge-label="навык" data-edge-key="3" data-edge-id="de-skills" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="717.6,243;733.6,243;733.6,547;647.6,547;647.6,855" d="M 717.6 243 L 733.6 243 L 733.6 547 L 647.6 547 L 647.6 855" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="de" data-edge-to="taskq" data-edge-label="проект" data-edge-key="4" data-edge-id="de-taskq" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="717.6,243;749.6,243;749.6,810;820.6,810;820.6,746" d="M 717.6 243 L 749.6 243 L 749.6 810 L 820.6 810 L 820.6 746" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="files" data-edge-to="answer" data-edge-label="файл-ответ" data-edge-key="5" data-edge-id="files-answer" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="1100,881;1154,881;1154,1005;1100,1005" d="M 1100 881 L 1154 881 L 1154 1005 L 1100 1005" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="planner" data-edge-to="react" data-edge-label="план &gt;2 шагов" data-edge-key="6" data-edge-id="planner-react" data-composition-routing="workflow-v2-auto" data-edge-role="branch" data-composition-points="887.6,484;968,484" d="M 887.6 484 L 968 484" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="python" data-edge-to="files" data-edge-key="7" data-edge-id="python-files" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="890.6,881;960,881" d="M 890.6 881 L 960 881" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="react" data-edge-to="answer" data-edge-label="ответ" data-edge-key="8" data-edge-id="react-answer" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="1092,484;1200,484;1200,1047;1030,1047;1030,1031" d="M 1092 484 L 1200 484 L 1200 1047 L 1030 1047 L 1030 1031" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="repo" data-edge-to="de" data-edge-label="processQuery" data-edge-key="9" data-edge-id="repo-de" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="502,243;577.6,243" d="M 502 243 L 577.6 243" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="repo" data-edge-to="net" data-edge-label="LLM" data-edge-key="10" data-edge-id="repo-net" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="435,269;435,367;577.6,367" d="M 435 269 L 435 367 L 577.6 367" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="skills" data-edge-to="python" data-edge-key="11" data-edge-id="skills-python" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="722.6,881;750.6,881" d="M 722.6 881 L 750.6 881" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="taskq" data-edge-to="codegen" data-edge-key="12" data-edge-id="taskq-codegen" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="887.6,720;968,720" d="M 887.6 720 L 968 720" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="user" data-edge-to="ui" data-edge-key="13" data-edge-id="u-ui" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="180,119;208,119" d="M 180 119 L 208 119" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="ui" data-edge-to="vm" data-edge-key="14" data-edge-id="ui-vm" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="340,119;368,119" d="M 340 119 L 368 119" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="vm" data-edge-to="repo" data-edge-label="sendMessage" data-edge-key="15" data-edge-id="vm-repo" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="435,145;435,217" d="M 435 145 L 435 217" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="executor" data-edge-to="verifier" data-edge-label="output" data-edge-key="0" data-edge-id="executor-verifier" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="964,269;964,285;1052,285;1052,325;957,325;957,341" d="M 964 269 L 964 285 L 1052 285 L 1052 325 L 957 325 L 957 341" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="planner" data-edge-to="policy" data-edge-label="validate" data-edge-key="1" data-edge-id="planner-policy" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="799,269;799,290;708,290;708,367;724,367" d="M 799 269 L 799 290 L 708 290 L 708 367 L 724 367" class="a-security" stroke-width="1.4" marker-end="url(#arrowhead-security)"/>
+        <path data-edge-from="policy" data-edge-to="executor" data-edge-label="allow" data-edge-key="2" data-edge-id="policy-executor" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="806,341;806,290;950,290;950,269" d="M 806 341 L 806 290 L 950 290 L 950 269" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="runner" data-edge-to="planner" data-edge-label="plan" data-edge-key="3" data-edge-id="runner-planner" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="611,217;611,201;811,201;811,217" d="M 611 217 L 611 201 L 811 201 L 811 217" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="runner" data-edge-to="room" data-edge-label="journal" data-edge-key="4" data-edge-id="runner-room" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="611,269;611,465" d="M 611 269 L 611 465" class="a-dashed" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="user" data-edge-to="ui" data-edge-key="5" data-edge-id="u-ui" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="180,119;208,119" d="M 180 119 L 208 119" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="ui" data-edge-to="vm" data-edge-key="6" data-edge-id="ui-vm" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="340,119;368,119" d="M 340 119 L 368 119" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="verifier" data-edge-to="answer" data-edge-label="accept" data-edge-key="7" data-edge-id="verifier-answer" data-edge-role="" data-composition-points="1032,367;1055,367;1055,119;1027,119" d="M 1032 367 L 1055 367 L 1055 119 L 1027 119" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="verifier" data-edge-to="planner" data-edge-label="repair / replan" data-edge-key="8" data-edge-id="verifier-planner" data-edge-role="return" data-composition-points="957,393;957,421;700,421;700,207;799,207;799,217" d="M 957 393 L 957 421 L 700 421 L 700 207 L 799 207 L 799 217" class="a-dashed" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="vm" data-edge-to="memory" data-edge-label="build context" data-edge-key="9" data-edge-id="vm-memory" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="448,145;448,290;352,290;352,491;368,491" d="M 448 145 L 448 290 L 352 290 L 352 491 L 368 491" class="a-dashed" stroke-width="1.4" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="vm" data-edge-to="runner" data-edge-label="run(request)" data-edge-key="10" data-edge-id="vm-runner" data-composition-routing="workflow-v2-auto" data-edge-role="" data-composition-points="528,119;599,119;599,217" d="M 528 119 L 599 119 L 599 217" class="a-default" stroke-width="1.4" marker-end="url(#arrowhead)"/>
 
         <!-- Nodes -->
         <g id="node-user" data-node-id="user" data-node-label="Пользователь" tabindex="0" role="button" aria-label="Focus Пользователь, текст или голос, Клиент › Приём" aria-pressed="false" data-node-kind="external" data-node-sublabel="текст или голос" data-node-context="Клиент › Приём">
@@ -5080,8 +5083,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <text data-detail="context" x="114" y="131" class="t-muted" font-size="8" text-anchor="middle">текст или голос</text>
         </g>
 
-        <g id="node-ui" data-node-id="ui" data-node-label="Compose UI" tabindex="0" role="button" aria-label="Focus Compose UI, чат и экраны, Клиент › Маршрут" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="чат и экраны" data-node-context="Клиент › Маршрут">
-          <title>Compose UI · чат и экраны · Клиент › Маршрут</title>
+        <g id="node-ui" data-node-id="ui" data-node-label="Compose UI" tabindex="0" role="button" aria-label="Focus Compose UI, чат · задачи, Клиент › Приём" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="чат · задачи" data-node-context="Клиент › Приём">
+          <title>Compose UI · чат · задачи · Клиент › Приём</title>
           <rect x="208" y="93" width="132" height="52" rx="6" class="c-mask"/>
           <rect x="208" y="93" width="132" height="52" rx="6" class="c-frontend" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(214 99) scale(0.6875)">
@@ -5090,219 +5093,177 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="265" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Compose UI</text>
-          <text data-detail="context" x="274" y="131" class="t-muted" font-size="8" text-anchor="middle">чат и экраны</text>
+          <text data-node-label="" data-detail-anchor="" x="274" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Compose UI</text>
+          <text data-detail="context" x="274" y="131" class="t-muted" font-size="8" text-anchor="middle">чат · задачи</text>
         </g>
 
-        <g id="node-vm" data-node-id="vm" data-node-label="ViewModel" tabindex="0" role="button" aria-label="Focus ViewModel, ChatDetailViewModel, Клиент › Маршрут" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="ChatDetailViewModel" data-node-context="Клиент › Маршрут">
-          <title>ViewModel · ChatDetailViewModel · Клиент › Маршрут</title>
-          <rect x="368" y="93" width="134" height="52" rx="6" class="c-mask"/>
-          <rect x="368" y="93" width="134" height="52" rx="6" class="c-frontend" stroke-width="1.5"/>
+        <g id="node-vm" data-node-id="vm" data-node-label="ChatDetailViewModel" tabindex="0" role="button" aria-label="Focus ChatDetailViewModel, запрос · контекст, Клиент › Контекст и журнал" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="запрос · контекст" data-node-context="Клиент › Контекст и журнал">
+          <title>ChatDetailViewModel · запрос · контекст · Клиент › Контекст и журнал</title>
+          <rect x="368" y="93" width="160" height="52" rx="6" class="c-mask"/>
+          <rect x="368" y="93" width="160" height="52" rx="6" class="c-frontend" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(374 99) scale(0.6875)">
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="430.3" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ViewModel</text>
-          <text data-detail="context" x="435" y="131" class="t-muted" font-size="8" text-anchor="middle">ChatDetailViewModel</text>
+          <text data-node-label="" data-detail-anchor="" x="449.7" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ChatDetailViewModel</text>
+          <text data-detail="context" x="448" y="131" class="t-muted" font-size="8" text-anchor="middle">запрос · контекст</text>
         </g>
 
-        <g id="node-repo" data-node-id="repo" data-node-label="AiRepository" tabindex="0" role="button" aria-label="Focus AiRepository, контекст-окно, Ядро: репозиторий и решение › Маршрут" aria-pressed="false" data-node-kind="backend" data-node-sublabel="контекст-окно" data-node-context="Ядро: репозиторий и решение › Маршрут">
-          <title>AiRepository · контекст-окно · Ядро: репозиторий и решение › Маршрут</title>
-          <rect x="368" y="217" width="134" height="52" rx="6" class="c-mask"/>
-          <rect x="368" y="217" width="134" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(374 223) scale(0.6875)">
+        <g id="node-answer" data-node-id="answer" data-node-label="Ответ агента" tabindex="0" role="button" aria-label="Focus Ответ агента, текст · файл · отказ, Клиент › План · исполнение · проверка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="текст · файл · отказ" data-node-context="Клиент › План · исполнение · проверка">
+          <title>Ответ агента · текст · файл · отказ · Клиент › План · исполнение · проверка</title>
+          <rect x="887" y="93" width="140" height="52" rx="6" class="c-mask"/>
+          <rect x="887" y="93" width="140" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(893 99) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="435" y="249" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AiRepository</text>
-          <text data-detail="context" x="435" y="261.3" class="t-muted" font-size="8" text-anchor="middle">контекст-окно</text>
+          <text data-node-label="" data-detail-anchor="" x="957" y="114" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Ответ агента</text>
+          <text data-detail="context" x="957" y="131" class="t-muted" font-size="8" text-anchor="middle">текст · файл · отказ</text>
         </g>
 
-        <g id="node-de" data-node-id="de" data-node-label="DecisionEngine" tabindex="0" role="button" aria-label="Focus DecisionEngine, навык · план · ReAct, Ядро: репозиторий и решение › Обработка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="навык · план · ReAct" data-node-context="Ядро: репозиторий и решение › Обработка">
-          <title>DecisionEngine · навык · план · ReAct · Ядро: репозиторий и решение › Обработка</title>
-          <rect x="577.6" y="217" width="140" height="52" rx="6" class="c-mask"/>
-          <rect x="577.6" y="217" width="140" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(583.6 223) scale(0.6875)">
+        <g id="node-runner" data-node-id="runner" data-node-label="AgentTaskRunner" tabindex="0" role="button" aria-label="Focus AgentTaskRunner, журнал · шаги, Supervised runtime › Контекст и журнал" aria-pressed="false" data-node-kind="backend" data-node-sublabel="журнал · шаги" data-node-context="Supervised runtime › Контекст и журнал">
+          <title>AgentTaskRunner · журнал · шаги · Supervised runtime › Контекст и журнал</title>
+          <rect x="536" y="217" width="150" height="52" rx="6" class="c-mask"/>
+          <rect x="536" y="217" width="150" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(542 223) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="647.6" y="249" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">DecisionEngine</text>
-          <text data-detail="context" x="647.6" y="261.3" class="t-muted" font-size="8" text-anchor="middle">навык · план · ReAct</text>
+          <text data-node-label="" data-detail-anchor="" x="611" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentTaskRunner</text>
+          <text data-detail="context" x="611" y="255" class="t-muted" font-size="8" text-anchor="middle">журнал · шаги</text>
         </g>
 
-        <g id="node-net" data-node-id="net" data-node-label="Сетевой провайдер" tabindex="0" role="button" aria-label="Focus Сетевой провайдер, DeepSeek · OpenAI, Модели › Обработка" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="DeepSeek · OpenAI" data-node-context="Модели › Обработка">
-          <title>Сетевой провайдер · DeepSeek · OpenAI · Модели › Обработка</title>
-          <rect x="577.6" y="341" width="140" height="52" rx="6" class="c-mask"/>
-          <rect x="577.6" y="341" width="140" height="52" rx="6" class="c-cloud" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(583.6 347) scale(0.6875)">
-            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="647.6" y="373" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Сетевой провайдер</text>
-          <text data-detail="context" x="647.6" y="385.3" class="t-muted" font-size="8" text-anchor="middle">DeepSeek · OpenAI</text>
-        </g>
-
-        <g id="node-planner" data-node-id="planner" data-node-label="Планировщик" tabindex="0" role="button" aria-label="Focus Планировщик, запрос · AgentPlanner, Исполнение агента › Обработка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="запрос · AgentPlanner" data-node-context="Исполнение агента › Обработка">
-          <title>Планировщик · запрос · AgentPlanner · Исполнение агента › Обработка</title>
-          <rect x="753.6" y="458" width="134" height="52" rx="6" class="c-mask"/>
-          <rect x="753.6" y="458" width="134" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(759.6 464) scale(0.6875)">
+        <g id="node-planner" data-node-id="planner" data-node-label="AgentPlanner" tabindex="0" role="button" aria-label="Focus AgentPlanner, semantic tool choice, Supervised runtime › План · исполнение · проверка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="semantic tool choice" data-node-context="Supervised runtime › План · исполнение · проверка">
+          <title>AgentPlanner · semantic tool choice · Supervised runtime › План · исполнение · проверка</title>
+          <rect x="724" y="217" width="150" height="52" rx="6" class="c-mask"/>
+          <rect x="724" y="217" width="150" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(730 223) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="809.3000000000001" y="479" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Планировщик</text>
-          <text data-detail="context" x="820.6" y="496" class="t-muted" font-size="8" text-anchor="middle">запрос · AgentPlanner</text>
+          <text data-node-label="" data-detail-anchor="" x="799" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentPlanner</text>
+          <text data-detail="context" x="799" y="255" class="t-muted" font-size="8" text-anchor="middle">semantic tool choice</text>
         </g>
 
-        <g id="node-taskq" data-node-id="taskq" data-node-label="TaskQueue" tabindex="0" role="button" aria-label="Focus TaskQueue, проект · по шагам, Исполнение агента › Обработка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="проект · по шагам" data-node-context="Исполнение агента › Обработка">
-          <title>TaskQueue · проект · по шагам · Исполнение агента › Обработка</title>
-          <rect x="753.6" y="694" width="134" height="52" rx="6" class="c-mask"/>
-          <rect x="753.6" y="694" width="134" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(759.6 700) scale(0.6875)">
+        <g id="node-executor" data-node-id="executor" data-node-label="AgentStepExecutor" tabindex="0" role="button" aria-label="Focus AgentStepExecutor, skills · tools · LLM, Supervised runtime › План · исполнение · проверка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="skills · tools · LLM" data-node-context="Supervised runtime › План · исполнение · проверка">
+          <title>AgentStepExecutor · skills · tools · LLM · Supervised runtime › План · исполнение · проверка</title>
+          <rect x="882" y="217" width="150" height="52" rx="6" class="c-mask"/>
+          <rect x="882" y="217" width="150" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(888 223) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="815.9" y="715" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">TaskQueue</text>
-          <text data-detail="context" x="820.6" y="732" class="t-muted" font-size="8" text-anchor="middle">проект · по шагам</text>
+          <text data-node-label="" data-detail-anchor="" x="957.1" y="238" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentStepExecutor</text>
+          <text data-detail="context" x="957" y="255" class="t-muted" font-size="8" text-anchor="middle">skills · tools · LLM</text>
         </g>
 
-        <g id="node-codegen" data-node-id="codegen" data-node-label="CodeGenerator" tabindex="0" role="button" aria-label="Focus CodeGenerator, файлы и exec, Исполнение агента › Ответ" aria-pressed="false" data-node-kind="backend" data-node-sublabel="файлы и exec" data-node-context="Исполнение агента › Ответ">
-          <title>CodeGenerator · файлы и exec · Исполнение агента › Ответ</title>
-          <rect x="968" y="694" width="124" height="52" rx="6" class="c-mask"/>
-          <rect x="968" y="694" width="124" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(974 700) scale(0.6875)">
+        <g id="node-policy" data-node-id="policy" data-node-label="Policy / Approval" tabindex="0" role="button" aria-label="Focus Policy / Approval, risk · consent, Контроль и восстановление › План · исполнение · проверка" aria-pressed="false" data-node-kind="security" data-node-sublabel="risk · consent" data-node-context="Контроль и восстановление › План · исполнение · проверка">
+          <title>Policy / Approval · risk · consent · Контроль и восстановление › План · исполнение · проверка</title>
+          <rect x="724" y="341" width="150" height="52" rx="6" class="c-mask"/>
+          <rect x="724" y="341" width="150" height="52" rx="6" class="c-security" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(730 347) scale(0.6875)">
+            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
+            <path d="m5.8 8 1.5 1.5 3-3"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="799.1" y="362" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Policy / Approval</text>
+          <text data-detail="context" x="799" y="379" class="t-muted" font-size="8" text-anchor="middle">risk · consent</text>
+        </g>
+
+        <g id="node-verifier" data-node-id="verifier" data-node-label="AgentVerifier" tabindex="0" role="button" aria-label="Focus AgentVerifier, evidence · contract, Контроль и восстановление › План · исполнение · проверка" aria-pressed="false" data-node-kind="security" data-node-sublabel="evidence · contract" data-node-context="Контроль и восстановление › План · исполнение · проверка">
+          <title>AgentVerifier · evidence · contract · Контроль и восстановление › План · исполнение · проверка</title>
+          <rect x="882" y="341" width="150" height="52" rx="6" class="c-mask"/>
+          <rect x="882" y="341" width="150" height="52" rx="6" class="c-security" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(888 347) scale(0.6875)">
+            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
+            <path d="m5.8 8 1.5 1.5 3-3"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="957" y="362" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentVerifier</text>
+          <text data-detail="context" x="957" y="379" class="t-muted" font-size="8" text-anchor="middle">evidence · contract</text>
+        </g>
+
+        <g id="node-memory" data-node-id="memory" data-node-label="MemoryContextBuilder" tabindex="0" role="button" aria-label="Focus MemoryContextBuilder, профиль · граф, Память и состояние › Контекст и журнал" aria-pressed="false" data-node-kind="backend" data-node-sublabel="профиль · граф" data-node-context="Память и состояние › Контекст и журнал">
+          <title>MemoryContextBuilder · профиль · граф · Память и состояние › Контекст и журнал</title>
+          <rect x="368" y="465" width="160" height="52" rx="6" class="c-mask"/>
+          <rect x="368" y="465" width="160" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(374 471) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1030" y="726" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">CodeGenerator</text>
-          <text data-detail="context" x="1030" y="738.3" class="t-muted" font-size="8" text-anchor="middle">файлы и exec</text>
+          <text data-node-label="" data-detail-anchor="" x="453" y="486" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">MemoryContextBuilder</text>
+          <text data-detail="context" x="448" y="503" class="t-muted" font-size="8" text-anchor="middle">профиль · граф</text>
         </g>
 
-        <g id="node-react" data-node-id="react" data-node-label="ReAct-цикл" tabindex="0" role="button" aria-label="Focus ReAct-цикл, шаги агента, Исполнение агента › Ответ" aria-pressed="false" data-node-kind="backend" data-node-sublabel="шаги агента" data-node-context="Исполнение агента › Ответ">
-          <title>ReAct-цикл · шаги агента · Исполнение агента › Ответ</title>
-          <rect x="968" y="458" width="124" height="52" rx="6" class="c-mask"/>
-          <rect x="968" y="458" width="124" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(974 464) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1030" y="490" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ReAct-цикл</text>
-          <text data-detail="context" x="1030" y="502.3" class="t-muted" font-size="8" text-anchor="middle">шаги агента</text>
-        </g>
-
-        <g id="node-skills" data-node-id="skills" data-node-label="Скиллы и инструменты" tabindex="0" role="button" aria-label="Focus Скиллы и инструменты, SkillRegistry · tools, Скиллы и Python › Обработка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="SkillRegistry · tools" data-node-context="Скиллы и Python › Обработка">
-          <title>Скиллы и инструменты · SkillRegistry · tools · Скиллы и Python › Обработка</title>
-          <rect x="572.6" y="855" width="150" height="52" rx="6" class="c-mask"/>
-          <rect x="572.6" y="855" width="150" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(578.6 861) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="647.6" y="887" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Скиллы и инструменты</text>
-          <text data-detail="context" x="647.6" y="899.3" class="t-muted" font-size="8" text-anchor="middle">SkillRegistry · tools</text>
-        </g>
-
-        <g id="node-python" data-node-id="python" data-node-label="Python (Chaquopy)" tabindex="0" role="button" aria-label="Focus Python (Chaquopy), PythonSkill, Скиллы и Python › Обработка" aria-pressed="false" data-node-kind="backend" data-node-sublabel="PythonSkill" data-node-context="Скиллы и Python › Обработка">
-          <title>Python (Chaquopy) · PythonSkill · Скиллы и Python › Обработка</title>
-          <rect x="750.6" y="855" width="140" height="52" rx="6" class="c-mask"/>
-          <rect x="750.6" y="855" width="140" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(756.6 861) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="820.6" y="887" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Python (Chaquopy)</text>
-          <text data-detail="context" x="820.6" y="899.3" class="t-muted" font-size="8" text-anchor="middle">PythonSkill</text>
-        </g>
-
-        <g id="node-files" data-node-id="files" data-node-label="Файлы workspace" tabindex="0" role="button" aria-label="Focus Файлы workspace, проверка и запись, Скиллы и Python › Ответ" aria-pressed="false" data-node-kind="database" data-node-sublabel="проверка и запись" data-node-context="Скиллы и Python › Ответ">
-          <title>Файлы workspace · проверка и запись · Скиллы и Python › Ответ</title>
-          <rect x="960" y="855" width="140" height="52" rx="6" class="c-mask"/>
-          <rect x="960" y="855" width="140" height="52" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(966 861) scale(0.6875)">
+        <g id="node-room" data-node-id="room" data-node-label="Room v28" tabindex="0" role="button" aria-label="Focus Room v28, журнал · память, Память и состояние › Контекст и журнал" aria-pressed="false" data-node-kind="database" data-node-sublabel="журнал · память" data-node-context="Память и состояние › Контекст и журнал">
+          <title>Room v28 · журнал · память · Память и состояние › Контекст и журнал</title>
+          <rect x="536" y="465" width="150" height="52" rx="6" class="c-mask"/>
+          <rect x="536" y="465" width="150" height="52" rx="6" class="c-database" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(542 471) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1030" y="887" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Файлы workspace</text>
-          <text data-detail="context" x="1030" y="899.3" class="t-muted" font-size="8" text-anchor="middle">проверка и запись</text>
-        </g>
-
-        <g id="node-answer" data-node-id="answer" data-node-label="Ответ пользователю" tabindex="0" role="button" aria-label="Focus Ответ пользователю, текст или файл, Ответ › Ответ" aria-pressed="false" data-node-kind="backend" data-node-sublabel="текст или файл" data-node-context="Ответ › Ответ">
-          <title>Ответ пользователю · текст или файл · Ответ › Ответ</title>
-          <rect x="960" y="979" width="140" height="52" rx="6" class="c-mask"/>
-          <rect x="960" y="979" width="140" height="52" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(966 985) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1030" y="1011.2" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Ответ пользователю</text>
-          <text data-detail="context" x="1030" y="1026.1" class="t-muted" font-size="8" text-anchor="middle">текст или файл</text>
+          <text data-node-label="" data-detail-anchor="" x="611" y="486" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Room v28</text>
+          <text data-detail="context" x="611" y="503" class="t-muted" font-size="8" text-anchor="middle">журнал · память</text>
         </g>
 
         <!-- Edge labels -->
-        <g data-detail="context" data-edge-from="codegen" data-edge-to="files" data-edge-label="запись" data-edge-key="0" data-edge-id="codegen-files">
-          <rect x="1010.6" y="790.5" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="1030" y="800.5" class="t-edge-default" font-size="8" text-anchor="middle">запись</text>
+        <g data-detail="context" data-edge-from="executor" data-edge-to="verifier" data-edge-label="output" data-edge-key="0" data-edge-id="executor-verifier">
+          <rect x="985.1" y="305" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="1004.5" y="315" class="t-edge-default" font-size="8" text-anchor="middle">output</text>
         </g>
-        <g data-detail="context" data-edge-from="de" data-edge-to="planner" data-edge-label="план" data-edge-key="1" data-edge-id="de-planner">
-          <rect x="754.1" y="216" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="769.1" y="226" class="t-edge-default" font-size="8" text-anchor="middle">план</text>
+        <g data-detail="context" data-edge-from="planner" data-edge-to="policy" data-edge-label="validate" data-edge-key="1" data-edge-id="planner-policy">
+          <rect x="729.3" y="270" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="753.5" y="280" class="t-edge-security" font-size="8" text-anchor="middle">validate</text>
         </g>
-        <g data-detail="context" data-edge-from="de" data-edge-to="react" data-edge-label="шаги" data-edge-key="2" data-edge-id="de-react">
-          <rect x="823.8" y="140" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="838.8" y="150" class="t-edge-default" font-size="8" text-anchor="middle">шаги</text>
+        <g data-detail="context" data-edge-from="policy" data-edge-to="executor" data-edge-label="allow" data-edge-key="2" data-edge-id="policy-executor">
+          <rect x="861" y="270" width="34" height="14" rx="3" class="c-mask"/>
+          <text x="878" y="280" class="t-edge-emphasis" font-size="8" text-anchor="middle">allow</text>
         </g>
-        <g data-detail="context" data-edge-from="de" data-edge-to="skills" data-edge-label="навык" data-edge-key="3" data-edge-id="de-skills">
-          <rect x="673.6" y="527" width="34" height="14" rx="3" class="c-mask"/>
-          <text x="690.6" y="537" class="t-edge-default" font-size="8" text-anchor="middle">навык</text>
+        <g data-detail="context" data-edge-from="runner" data-edge-to="planner" data-edge-label="plan" data-edge-key="3" data-edge-id="runner-planner">
+          <rect x="696" y="181" width="30" height="14" rx="3" class="c-mask"/>
+          <text x="711" y="191" class="t-edge-default" font-size="8" text-anchor="middle">plan</text>
         </g>
-        <g data-detail="context" data-edge-from="de" data-edge-to="taskq" data-edge-label="проект" data-edge-key="4" data-edge-id="de-taskq">
-          <rect x="765.7" y="790" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="785.1" y="800" class="t-edge-default" font-size="8" text-anchor="middle">проект</text>
-        </g>
-        <g data-detail="context" data-edge-from="files" data-edge-to="answer" data-edge-label="файл-ответ" data-edge-key="5" data-edge-id="files-answer">
-          <rect x="1098" y="861" width="58" height="14" rx="3" class="c-mask"/>
-          <text x="1127" y="871" class="t-edge-default" font-size="8" text-anchor="middle">файл-ответ</text>
-        </g>
-        <g data-detail="context" data-edge-from="planner" data-edge-to="react" data-edge-label="план &gt;2 шагов" data-edge-key="6" data-edge-id="planner-react">
-          <rect x="891.5999999999999" y="464" width="72.4" height="14" rx="3" class="c-mask"/>
-          <text x="927.8" y="474" class="t-edge-default" font-size="8" text-anchor="middle">план &gt;2 шагов</text>
-        </g>
-
-        <g data-detail="context" data-edge-from="react" data-edge-to="answer" data-edge-label="ответ" data-edge-key="8" data-edge-id="react-answer">
-          <rect x="1098" y="1027" width="34" height="14" rx="3" class="c-mask"/>
-          <text x="1115" y="1037" class="t-edge-default" font-size="8" text-anchor="middle">ответ</text>
-        </g>
-        <g data-detail="context" data-edge-from="repo" data-edge-to="de" data-edge-label="processQuery" data-edge-key="9" data-edge-id="repo-de">
-          <rect x="505.99999999999994" y="223" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="539.8" y="233" class="t-edge-default" font-size="8" text-anchor="middle">processQuery</text>
-        </g>
-        <g data-detail="context" data-edge-from="repo" data-edge-to="net" data-edge-label="LLM" data-edge-key="10" data-edge-id="repo-net">
-          <rect x="491.3" y="347" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="506.3" y="357" class="t-edge-default" font-size="8" text-anchor="middle">LLM</text>
+        <g data-detail="context" data-edge-from="runner" data-edge-to="room" data-edge-label="journal" data-edge-key="4" data-edge-id="runner-room">
+          <rect x="589.2" y="357" width="43.6" height="14" rx="3" class="c-mask"/>
+          <text x="611" y="367" class="t-edge-dashed" font-size="8" text-anchor="middle">journal</text>
         </g>
 
 
-
-
-        <g data-detail="context" data-edge-from="vm" data-edge-to="repo" data-edge-label="sendMessage" data-edge-key="15" data-edge-id="vm-repo">
-          <rect x="403.6" y="171" width="62.8" height="14" rx="3" class="c-mask"/>
-          <text x="435" y="181" class="t-edge-default" font-size="8" text-anchor="middle">sendMessage</text>
+        <g data-detail="context" data-edge-from="verifier" data-edge-to="answer" data-edge-label="accept" data-edge-key="7" data-edge-id="verifier-answer">
+          <rect x="1035.6" y="230" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="1055" y="240" class="t-edge-default" font-size="8" text-anchor="middle">accept</text>
+        </g>
+        <g data-detail="context" data-edge-from="verifier" data-edge-to="planner" data-edge-label="repair / replan" data-edge-key="8" data-edge-id="verifier-planner">
+          <rect x="759" y="411" width="82" height="14" rx="3" class="c-mask"/>
+          <text x="800" y="421" class="t-edge-dashed" font-size="8" text-anchor="middle">repair / replan</text>
+        </g>
+        <g data-detail="context" data-edge-from="vm" data-edge-to="memory" data-edge-label="build context" data-edge-key="9" data-edge-id="vm-memory">
+          <rect x="363.8" y="270" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="400" y="280" class="t-edge-dashed" font-size="8" text-anchor="middle">build context</text>
+        </g>
+        <g data-detail="context" data-edge-from="vm" data-edge-to="runner" data-edge-label="run(request)" data-edge-key="10" data-edge-id="vm-runner">
+          <rect x="529.7" y="99" width="67.6" height="14" rx="3" class="c-mask"/>
+          <text x="563.5" y="109" class="t-edge-default" font-size="8" text-anchor="middle">run(request)</text>
         </g>
 
         <!-- Legend -->
         <g data-legend="" data-legend-bridge="">
-          <text x="20" y="1066" class="t-primary" font-size="12" font-weight="650">Legend</text>
-          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="User UI" data-legend-x="20" data-legend-baseline="1086" data-legend-width="74">
-            <rect x="20" y="1078" width="14" height="9" rx="2" class="c-frontend" stroke-width="1"/>
-            <text x="42" y="1086" class="t-muted" font-size="7.5" font-weight="500">User UI</text>
+          <text x="20" y="552" class="t-primary" font-size="12" font-weight="650">Legend</text>
+          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="User UI" data-legend-x="20" data-legend-baseline="572" data-legend-width="74">
+            <rect x="20" y="564" width="14" height="9" rx="2" class="c-frontend" stroke-width="1"/>
+            <text x="42" y="572" class="t-muted" font-size="7.5" font-weight="500">User UI</text>
           </g>
-          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Agent logic" data-legend-x="101" data-legend-baseline="1086" data-legend-width="91">
-            <rect x="101" y="1078" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
-            <text x="123" y="1086" class="t-muted" font-size="7.5" font-weight="500">Agent logic</text>
+          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Agent logic" data-legend-x="101" data-legend-baseline="572" data-legend-width="91">
+            <rect x="101" y="564" width="14" height="9" rx="2" class="c-backend" stroke-width="1"/>
+            <text x="123" y="572" class="t-muted" font-size="7.5" font-weight="500">Agent logic</text>
           </g>
-          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Context / trace" data-legend-x="199" data-legend-baseline="1086" data-legend-width="109">
-            <rect x="199" y="1078" width="14" height="9" rx="2" class="c-database" stroke-width="1"/>
-            <text x="221" y="1086" class="t-muted" font-size="7.5" font-weight="500">Context / trace</text>
+          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="Policy" data-legend-x="199" data-legend-baseline="572" data-legend-width="70">
+            <rect x="199" y="564" width="14" height="9" rx="2" class="c-security" stroke-width="1"/>
+            <text x="221" y="572" class="t-muted" font-size="7.5" font-weight="500">Policy</text>
           </g>
-          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="Cloud service" data-legend-x="315" data-legend-baseline="1086" data-legend-width="100">
-            <rect x="315" y="1078" width="14" height="9" rx="2" class="c-cloud" stroke-width="1"/>
-            <text x="337" y="1086" class="t-muted" font-size="7.5" font-weight="500">Cloud service</text>
+          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Context / trace" data-legend-x="276" data-legend-baseline="572" data-legend-width="109">
+            <rect x="276" y="564" width="14" height="9" rx="2" class="c-database" stroke-width="1"/>
+            <text x="298" y="572" class="t-muted" font-size="7.5" font-weight="500">Context / trace</text>
           </g>
-          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="External system" data-legend-x="422" data-legend-baseline="1086" data-legend-width="109">
-            <rect x="422" y="1078" width="14" height="9" rx="2" class="c-external" stroke-width="1"/>
-            <text x="444" y="1086" class="t-muted" font-size="7.5" font-weight="500">External system</text>
+          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="External system" data-legend-x="392" data-legend-baseline="572" data-legend-width="109">
+            <rect x="392" y="564" width="14" height="9" rx="2" class="c-external" stroke-width="1"/>
+            <text x="414" y="572" class="t-muted" font-size="7.5" font-weight="500">External system</text>
           </g>
         </g>
       </svg>
@@ -5484,35 +5445,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="card">
         <div class="card-header">
           <div class="card-dot cyan"></div>
-          <h3>Решение</h3>
+          <h3>Один контур</h3>
         </div>
         <ul>
-          <li>DecisionEngine выбирает: навык / план / ReAct</li>
-          <li>Контекст-окно и провайдер берёт AiRepository</li>
-          <li>Планировщик запроса (AgentPlanner) собирает план шагов и сам зовёт LLM</li>
-          <li>План &gt;2 шагов → делегирование в ReAct-цикл</li>
-        </ul>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <div class="card-dot emerald"></div>
-          <h3>Исполнение</h3>
-        </div>
-        <ul>
-          <li>TaskQueue ведёт проект по шагам</li>
-          <li>CodeGenerator пишет файлы и запускает Python</li>
+          <li>Запрос всегда входит через ViewModel и AgentTaskRunner</li>
+          <li>План проверяется Policy до исполнения</li>
+          <li>Шаги и evidence остаются в Room</li>
         </ul>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div class="card-dot rose"></div>
-          <h3>Контроль</h3>
+          <h3>Восстановление</h3>
         </div>
         <ul>
-          <li>Сгенерированный код проверяется перед запуском</li>
-          <li>Пути не выходят за workspace</li>
+          <li>Verifier возвращает задачу на repair/replan</li>
+          <li>Read-only задачи возобновляются после рестарта</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>Возможности</h3>
+        </div>
+        <ul>
+          <li>Home Network, приложения, Python и память — обычные tools</li>
+          <li>Проактивные подсказки доставляются отдельным потоком</li>
         </ul>
       </div>
     </div>
@@ -13870,12 +13830,5 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     });
   </script>
-<style id="lang-switch-style">
-#lang-switch .lang-pill{display:inline-flex;align-items:center;justify-content:center;min-width:2.2rem;padding:0.35rem 0.5rem;border-radius:0.5rem;font:600 0.75rem/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.02em;text-decoration:none;color:var(--text-muted);border:1px solid transparent;transition:background .15s,color .15s}
-#lang-switch a.lang-pill:hover{color:var(--text);background:color-mix(in srgb,var(--panel-border) 55%,transparent)}
-#lang-switch .lang-pill[aria-current="true"]{color:var(--text);background:color-mix(in srgb,#E08A1E 20%,transparent);border-color:color-mix(in srgb,#E08A1E 50%,transparent)}
-#lang-switch .lang-sep{width:1px;height:1.05rem;margin:0 .22rem;background:color-mix(in srgb,var(--panel-border) 90%,transparent)}
-#lang-switch a.lang-scheme{display:inline-flex;align-items:center;padding:0.35rem 0.6rem;border-radius:0.5rem;font:500 0.75rem/1 system-ui,-apple-system,"Segoe UI",sans-serif;text-decoration:none;color:var(--text-muted);border:1px solid transparent;transition:background .15s,color .15s;white-space:nowrap}
-#lang-switch a.lang-scheme:hover{color:var(--text);background:color-mix(in srgb,var(--panel-border) 55%,transparent)}
-</style></body>
+</body>
 </html>

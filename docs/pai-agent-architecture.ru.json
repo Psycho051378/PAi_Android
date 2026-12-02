@@ -2,12 +2,12 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "PAi Android — архитектура ИИ-ассистента",
+    "title": "PAi Android — архитектура supervised-агента",
     "output": "docs/pai-agent-architecture.ru.html",
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/Psycho051378/PAi_Android",
-      "revision": "3b21f0e872f63892a1e2a7a22411669e3e11be8d",
+      "revision": "9d75a760e210244498b60c2d3736b20b5b60c7c4",
       "provider": "github",
       "link_mode": "web"
     }
@@ -20,10 +20,10 @@
       "sublabel": "текст или голос",
       "pos": [
         40,
-        300
+        320
       ],
       "size": [
-        140,
+        130,
         60
       ]
     },
@@ -31,74 +31,30 @@
       "id": "ui",
       "type": "frontend",
       "label": "Compose UI",
-      "sublabel": "чат и экраны",
+      "sublabel": "чат · задачи · проекты",
       "pos": [
-        230,
-        300
+        200,
+        320
       ],
       "size": [
-        160,
+        150,
         60
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/MainActivity.kt",
-          "line": 32
-        },
-        {
           "path": "app/src/main/java/com/pai/android/ui/screens/ChatDetailScreen.kt",
-          "line": 144
+          "line": 1
         }
       ]
     },
     {
       "id": "vm",
       "type": "frontend",
-      "label": "ViewModel",
-      "sublabel": "состояние чата",
+      "label": "ChatDetailViewModel",
+      "sublabel": "запрос · контекст · поток",
       "pos": [
-        430,
-        300
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt",
-          "line": 93
-        }
-      ]
-    },
-    {
-      "id": "repo",
-      "type": "backend",
-      "label": "AiRepository",
-      "sublabel": "отправка · контекст-окно",
-      "pos": [
-        680,
-        300
-      ],
-      "size": [
-        165,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/data/repository/AiRepository.kt",
-          "line": 56
-        }
-      ]
-    },
-    {
-      "id": "providers",
-      "type": "cloud",
-      "label": "Провайдеры LLM",
-      "sublabel": "DeepSeek · OpenAI · OpenRouter",
-      "pos": [
-        680,
-        140
+        390,
+        320
       ],
       "size": [
         180,
@@ -106,39 +62,123 @@
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/data/model/ProviderSettings.kt",
-          "line": 12
+          "path": "app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt",
+          "line": 119
         }
       ]
     },
     {
-      "id": "localai",
-      "type": "cloud",
-      "label": "Локальные модели",
-      "sublabel": "LiteRT (Gemma / Qwen)",
+      "id": "runner",
+      "type": "backend",
+      "label": "AgentTaskRunner",
+      "sublabel": "журнал · шаги · контроль",
       "pos": [
-        680,
-        460
+        660,
+        320
       ],
       "size": [
-        170,
+        190,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentTaskRunner.kt",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "id": "planner",
+      "type": "backend",
+      "label": "AgentPlanner",
+      "sublabel": "semantic tool choice",
+      "pos": [
+        660,
+        140
+      ],
+      "size": [
+        190,
         60
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/agent/LocalAiInteraction.kt",
+          "path": "app/src/main/java/com/pai/android/agent/AgentPlanner.kt",
           "line": 40
         }
       ]
     },
     {
-      "id": "room",
-      "type": "database",
-      "label": "Room (БД)",
-      "sublabel": "сообщения · память",
+      "id": "policy",
+      "type": "security",
+      "label": "PlanValidator + Policy",
+      "sublabel": "approval · risk · fallback",
       "pos": [
-        430,
-        460
+        940,
+        140
+      ],
+      "size": [
+        190,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentPlanValidator.kt",
+          "line": 1
+        },
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentActionPolicy.kt",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "id": "executor",
+      "type": "backend",
+      "label": "AgentStepExecutor",
+      "sublabel": "skills · tools · LLM",
+      "pos": [
+        940,
+        320
+      ],
+      "size": [
+        190,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentStepExecutor.kt",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "id": "verifier",
+      "type": "security",
+      "label": "AgentVerifier",
+      "sublabel": "evidence · contract",
+      "pos": [
+        1220,
+        320
+      ],
+      "size": [
+        180,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentVerifier.kt",
+          "line": 14
+        }
+      ]
+    },
+    {
+      "id": "answer",
+      "type": "backend",
+      "label": "Ответ",
+      "sublabel": "текст · файл · отказ",
+      "pos": [
+        1490,
+        320
       ],
       "size": [
         150,
@@ -146,32 +186,136 @@
       ]
     },
     {
-      "id": "core",
+      "id": "context",
       "type": "backend",
-      "label": "ЯДРО агента",
-      "sublabel": "DecisionEngine",
+      "label": "MemoryContextBuilder",
+      "sublabel": "профиль · граф · история",
       "pos": [
-        950,
-        300
+        390,
+        520
       ],
       "size": [
-        165,
-        64
+        190,
+        60
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/agent/DecisionEngine.kt",
-          "line": 352
+          "path": "app/src/main/java/com/pai/android/data/memory/MemoryContextBuilder.kt",
+          "line": 24
         }
       ]
     },
     {
-      "id": "planner",
+      "id": "memory",
       "type": "backend",
-      "label": "Планировщик",
-      "sublabel": "AgentPlanner · PlanningAgent",
+      "label": "MemoryRepository",
+      "sublabel": "факты · кандидаты · граф",
       "pos": [
-        1130,
+        670,
+        520
+      ],
+      "size": [
+        190,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/data/repository/MemoryRepository.kt",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "room",
+      "type": "database",
+      "label": "Room v28",
+      "sublabel": "чат · память · журнал",
+      "pos": [
+        940,
+        520
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/data/local/AppDatabase.kt",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "id": "home",
+      "type": "backend",
+      "label": "HomeSkill",
+      "sublabel": "LAN · устройства · HA REST",
+      "pos": [
+        1220,
+        520
+      ],
+      "size": [
+        180,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/skills/HomeSkill.kt",
+          "line": 57
+        }
+      ]
+    },
+    {
+      "id": "apps",
+      "type": "backend",
+      "label": "AppLaunchSkill",
+      "sublabel": "поиск · запуск · управление",
+      "pos": [
+        1220,
+        660
+      ],
+      "size": [
+        180,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/AppLaunchSkill.kt",
+          "line": 27
+        }
+      ]
+    },
+    {
+      "id": "proactive",
+      "type": "backend",
+      "label": "Proactive + ContextEngine",
+      "sublabel": "правила · LLM · digest",
+      "pos": [
+        40,
+        520
+      ],
+      "size": [
+        190,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/ProactiveTrigger.kt",
+          "line": 65
+        },
+        {
+          "path": "app/src/main/java/com/pai/android/agent/ContextEngine.kt",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "id": "providers",
+      "type": "cloud",
+      "label": "LLM providers",
+      "sublabel": "cloud · local · tools",
+      "pos": [
+        1220,
         140
       ],
       "size": [
@@ -180,164 +324,8 @@
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/agent/AgentPlanner.kt",
-          "line": 37
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/PlanningAgent.kt",
-          "line": 64
-        }
-      ]
-    },
-    {
-      "id": "react",
-      "type": "backend",
-      "label": "ReAct-цикл",
-      "sublabel": "шаги агента",
-      "pos": [
-        1130,
-        260
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/ReActAgent.kt",
-          "line": 25
-        }
-      ]
-    },
-    {
-      "id": "taskqueue",
-      "type": "backend",
-      "label": "Исполнитель",
-      "sublabel": "TaskQueue · ProjectStore",
-      "pos": [
-        1130,
-        380
-      ],
-      "size": [
-        165,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/TaskQueue.kt",
-          "line": 17
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/ProjectStore.kt",
-          "line": 15
-        }
-      ]
-    },
-    {
-      "id": "codegen",
-      "type": "backend",
-      "label": "Генератор кода",
-      "sublabel": "CodeGenerator",
-      "pos": [
-        1130,
-        500
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/CodeGenerator.kt",
-          "line": 12
-        }
-      ]
-    },
-    {
-      "id": "skills",
-      "type": "backend",
-      "label": "Скиллы и инструменты",
-      "sublabel": "SkillRegistry · tools",
-      "pos": [
-        1350,
-        140
-      ],
-      "size": [
-        175,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/Skill.kt",
-          "line": 99
-        }
-      ]
-    },
-    {
-      "id": "python",
-      "type": "backend",
-      "label": "Python (Chaquopy)",
-      "sublabel": "PythonSkill",
-      "pos": [
-        1350,
-        260
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/skills/PythonSkill.kt",
-          "line": 17
-        }
-      ]
-    },
-    {
-      "id": "verify",
-      "type": "security",
-      "label": "Проверка кода",
-      "sublabel": "синтаксис · smoke · HTML/JS",
-      "pos": [
-        1350,
-        380
-      ],
-      "size": [
-        175,
-        64
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/skills/PythonVerifier.kt",
-          "line": 13
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/WebAssetVerifier.kt",
-          "line": 7
-        }
-      ]
-    },
-    {
-      "id": "files",
-      "type": "database",
-      "label": "Файлы workspace",
-      "sublabel": "FileManager · безопасные пути",
-      "pos": [
-        1350,
-        500
-      ],
-      "size": [
-        175,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/FileManager.kt",
-          "line": 19
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/WorkspacePaths.kt",
-          "line": 9
+          "path": "app/src/main/java/com/pai/android/data/repository/AiRepository.kt",
+          "line": 33
         }
       ]
     }
@@ -347,45 +335,57 @@
       "kind": "region",
       "label": "Клиент",
       "wraps": [
+        "user",
         "ui",
         "vm"
       ]
     },
     {
       "kind": "region",
-      "label": "Данные и модели",
+      "label": "Supervised runtime",
       "wraps": [
-        "repo",
-        "providers",
-        "localai",
+        "runner",
+        "planner",
+        "policy",
+        "executor",
+        "verifier"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Память и данные",
+      "wraps": [
+        "context",
+        "memory",
         "room"
       ]
     },
     {
       "kind": "region",
-      "label": "ЯДРО агента",
+      "label": "Возможности и фон",
       "wraps": [
-        "core",
-        "planner",
-        "react",
-        "taskqueue",
-        "codegen"
+        "home",
+        "apps"
       ]
     },
     {
       "kind": "region",
-      "label": "Расширения и контроль",
+      "label": "Модели",
       "wraps": [
-        "skills",
-        "python",
-        "verify",
-        "files"
+        "providers"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Фон",
+      "wraps": [
+        "proactive"
       ]
     }
   ],
   "connections": [
     {
-      "id": "u-ui",
+      "id": "user-ui",
       "from": "user",
       "to": "ui"
     },
@@ -395,99 +395,148 @@
       "to": "vm"
     },
     {
-      "id": "vm-repo",
+      "id": "vm-runner",
       "from": "vm",
-      "to": "repo",
-      "label": "sendMessage"
+      "to": "runner",
+      "label": "run(request)"
     },
     {
-      "id": "repo-prov",
-      "from": "repo",
-      "to": "providers",
-      "label": "LLM-запрос"
-    },
-    {
-      "id": "repo-local",
-      "from": "repo",
-      "to": "localai",
-      "label": "локально"
-    },
-    {
-      "id": "vm-room",
+      "id": "vm-context",
       "from": "vm",
+      "to": "context",
+      "label": "build context",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "context-memory",
+      "from": "context",
+      "to": "memory",
+      "label": "facts + graph"
+    },
+    {
+      "id": "memory-room",
+      "from": "memory",
       "to": "room",
-      "label": "история"
+      "label": "persist"
     },
     {
-      "id": "repo-core",
-      "from": "repo",
-      "to": "core",
-      "label": "processQuery"
+      "id": "runner-planner",
+      "from": "runner",
+      "to": "planner",
+      "label": "plan",
+      "fromSide": "top",
+      "toSide": "bottom"
     },
     {
-      "id": "core-planner",
-      "from": "core",
-      "to": "planner"
+      "id": "planner-policy",
+      "from": "planner",
+      "to": "policy",
+      "label": "validate"
     },
     {
-      "id": "core-react",
-      "from": "core",
-      "to": "react"
+      "id": "policy-executor",
+      "from": "policy",
+      "to": "executor",
+      "label": "allow / fallback",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "core-task",
-      "from": "core",
-      "to": "taskqueue"
+      "id": "runner-executor",
+      "from": "runner",
+      "to": "executor",
+      "label": "steps"
     },
     {
-      "id": "task-codegen",
-      "from": "taskqueue",
-      "to": "codegen"
+      "id": "executor-room",
+      "from": "executor",
+      "to": "room",
+      "label": "journal",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "react-skills",
-      "from": "react",
-      "to": "skills"
+      "id": "executor-home",
+      "from": "executor",
+      "to": "home",
+      "label": "skill/tool",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "codegen-python",
-      "from": "codegen",
-      "to": "python"
+      "id": "executor-apps",
+      "from": "executor",
+      "to": "apps",
+      "label": "skill/tool",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "codegen-verify",
-      "from": "codegen",
-      "to": "verify"
+      "id": "executor-providers",
+      "from": "executor",
+      "to": "providers",
+      "label": "LLM",
+      "fromSide": "top",
+      "toSide": "bottom"
     },
     {
-      "id": "python-files",
-      "from": "python",
-      "to": "files"
+      "id": "executor-verifier",
+      "from": "executor",
+      "to": "verifier",
+      "label": "output"
+    },
+    {
+      "id": "verifier-runner",
+      "from": "verifier",
+      "to": "runner",
+      "label": "evidence / repair",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "top"
+    },
+    {
+      "id": "verifier-answer",
+      "from": "verifier",
+      "to": "answer",
+      "label": "accept"
+    },
+    {
+      "id": "proactive-vm",
+      "from": "proactive",
+      "to": "vm",
+      "label": "push / chat",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "left"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Слои",
+      "title": "Принципы",
       "items": [
-        "Compose UI → ViewModel → AiRepository",
-        "Ядро агента не зависит от UI"
+        "Один supervised-рантайм вместо прямого вызова навыка",
+        "План проверяется до исполнения",
+        "Каждый шаг оставляет evidence и запись в журнале"
       ]
     },
     {
       "dot": "emerald",
-      "title": "Агент",
+      "title": "Память",
       "items": [
-        "DecisionEngine выбирает: план / ReAct / задача",
-        "Генерация кода и исполнение Python"
+        "Профиль и граф передаются в контекст",
+        "Кандидаты помечаются",
+        "Факты можно исправлять и удалять"
       ]
     },
     {
       "dot": "rose",
       "title": "Контроль",
       "items": [
-        "Проверка сгенерированного кода перед запуском",
-        "Безопасные пути внутри workspace"
+        "Risk/approval policy для внешних и необратимых действий",
+        "Replan/repair после неудачного шага",
+        "Финальный ответ проходит проверку типа"
       ]
     }
   ]

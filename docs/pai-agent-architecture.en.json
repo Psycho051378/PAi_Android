@@ -2,12 +2,12 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "PAi Android — AI Assistant Architecture",
+    "title": "PAi Android — supervised agent architecture",
     "output": "docs/pai-agent-architecture.en.html",
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/Psycho051378/PAi_Android",
-      "revision": "3b21f0e872f63892a1e2a7a22411669e3e11be8d",
+      "revision": "9d75a760e210244498b60c2d3736b20b5b60c7c4",
       "provider": "github",
       "link_mode": "web"
     }
@@ -20,10 +20,10 @@
       "sublabel": "text or voice",
       "pos": [
         40,
-        300
+        320
       ],
       "size": [
-        140,
+        130,
         60
       ]
     },
@@ -31,74 +31,30 @@
       "id": "ui",
       "type": "frontend",
       "label": "Compose UI",
-      "sublabel": "chat and screens",
+      "sublabel": "chat · tasks · projects",
       "pos": [
-        230,
-        300
+        200,
+        320
       ],
       "size": [
-        160,
+        150,
         60
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/MainActivity.kt",
-          "line": 32
-        },
-        {
           "path": "app/src/main/java/com/pai/android/ui/screens/ChatDetailScreen.kt",
-          "line": 144
+          "line": 1
         }
       ]
     },
     {
       "id": "vm",
       "type": "frontend",
-      "label": "ViewModel",
-      "sublabel": "chat state",
+      "label": "ChatDetailViewModel",
+      "sublabel": "request · context · stream",
       "pos": [
-        430,
-        300
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt",
-          "line": 93
-        }
-      ]
-    },
-    {
-      "id": "repo",
-      "type": "backend",
-      "label": "AiRepository",
-      "sublabel": "send · context window",
-      "pos": [
-        680,
-        300
-      ],
-      "size": [
-        165,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/data/repository/AiRepository.kt",
-          "line": 56
-        }
-      ]
-    },
-    {
-      "id": "providers",
-      "type": "cloud",
-      "label": "LLM Providers",
-      "sublabel": "DeepSeek · OpenAI · OpenRouter",
-      "pos": [
-        680,
-        140
+        390,
+        320
       ],
       "size": [
         180,
@@ -106,39 +62,123 @@
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/data/model/ProviderSettings.kt",
-          "line": 12
+          "path": "app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt",
+          "line": 119
         }
       ]
     },
     {
-      "id": "localai",
-      "type": "cloud",
-      "label": "Local Models",
-      "sublabel": "LiteRT (Gemma / Qwen)",
+      "id": "runner",
+      "type": "backend",
+      "label": "AgentTaskRunner",
+      "sublabel": "journal · steps · control",
       "pos": [
-        680,
-        460
+        660,
+        320
       ],
       "size": [
-        170,
+        190,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentTaskRunner.kt",
+          "line": 41
+        }
+      ]
+    },
+    {
+      "id": "planner",
+      "type": "backend",
+      "label": "AgentPlanner",
+      "sublabel": "semantic tool choice",
+      "pos": [
+        660,
+        140
+      ],
+      "size": [
+        190,
         60
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/agent/LocalAiInteraction.kt",
+          "path": "app/src/main/java/com/pai/android/agent/AgentPlanner.kt",
           "line": 40
         }
       ]
     },
     {
-      "id": "room",
-      "type": "database",
-      "label": "Room (DB)",
-      "sublabel": "messages · memory",
+      "id": "policy",
+      "type": "security",
+      "label": "PlanValidator + Policy",
+      "sublabel": "approval · risk · fallback",
       "pos": [
-        430,
-        460
+        940,
+        140
+      ],
+      "size": [
+        190,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentPlanValidator.kt",
+          "line": 1
+        },
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentActionPolicy.kt",
+          "line": 15
+        }
+      ]
+    },
+    {
+      "id": "executor",
+      "type": "backend",
+      "label": "AgentStepExecutor",
+      "sublabel": "skills · tools · LLM",
+      "pos": [
+        940,
+        320
+      ],
+      "size": [
+        190,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentStepExecutor.kt",
+          "line": 24
+        }
+      ]
+    },
+    {
+      "id": "verifier",
+      "type": "security",
+      "label": "AgentVerifier",
+      "sublabel": "evidence · contract",
+      "pos": [
+        1220,
+        320
+      ],
+      "size": [
+        180,
+        64
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/runtime/AgentVerifier.kt",
+          "line": 14
+        }
+      ]
+    },
+    {
+      "id": "answer",
+      "type": "backend",
+      "label": "Answer",
+      "sublabel": "text · file · refusal",
+      "pos": [
+        1490,
+        320
       ],
       "size": [
         150,
@@ -146,32 +186,136 @@
       ]
     },
     {
-      "id": "core",
+      "id": "context",
       "type": "backend",
-      "label": "Agent Core",
-      "sublabel": "DecisionEngine",
+      "label": "MemoryContextBuilder",
+      "sublabel": "profile · graph · history",
       "pos": [
-        950,
-        300
+        390,
+        520
       ],
       "size": [
-        165,
-        64
+        190,
+        60
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/agent/DecisionEngine.kt",
-          "line": 352
+          "path": "app/src/main/java/com/pai/android/data/memory/MemoryContextBuilder.kt",
+          "line": 24
         }
       ]
     },
     {
-      "id": "planner",
+      "id": "memory",
       "type": "backend",
-      "label": "Planner",
-      "sublabel": "AgentPlanner · PlanningAgent",
+      "label": "MemoryRepository",
+      "sublabel": "facts · candidates · graph",
       "pos": [
-        1130,
+        670,
+        520
+      ],
+      "size": [
+        190,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/data/repository/MemoryRepository.kt",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "id": "room",
+      "type": "database",
+      "label": "Room v28",
+      "sublabel": "chat · memory · journal",
+      "pos": [
+        940,
+        520
+      ],
+      "size": [
+        170,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/data/local/AppDatabase.kt",
+          "line": 37
+        }
+      ]
+    },
+    {
+      "id": "home",
+      "type": "backend",
+      "label": "HomeSkill",
+      "sublabel": "LAN · devices · HA REST",
+      "pos": [
+        1220,
+        520
+      ],
+      "size": [
+        180,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/skills/HomeSkill.kt",
+          "line": 57
+        }
+      ]
+    },
+    {
+      "id": "apps",
+      "type": "backend",
+      "label": "AppLaunchSkill",
+      "sublabel": "search · launch · manage",
+      "pos": [
+        1220,
+        660
+      ],
+      "size": [
+        180,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/AppLaunchSkill.kt",
+          "line": 27
+        }
+      ]
+    },
+    {
+      "id": "proactive",
+      "type": "backend",
+      "label": "Proactive + ContextEngine",
+      "sublabel": "rules · LLM · digest",
+      "pos": [
+        40,
+        520
+      ],
+      "size": [
+        190,
+        60
+      ],
+      "sources": [
+        {
+          "path": "app/src/main/java/com/pai/android/agent/ProactiveTrigger.kt",
+          "line": 65
+        },
+        {
+          "path": "app/src/main/java/com/pai/android/agent/ContextEngine.kt",
+          "line": 55
+        }
+      ]
+    },
+    {
+      "id": "providers",
+      "type": "cloud",
+      "label": "LLM providers",
+      "sublabel": "cloud · local · tools",
+      "pos": [
+        1220,
         140
       ],
       "size": [
@@ -180,164 +324,8 @@
       ],
       "sources": [
         {
-          "path": "app/src/main/java/com/pai/android/agent/AgentPlanner.kt",
-          "line": 37
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/PlanningAgent.kt",
-          "line": 64
-        }
-      ]
-    },
-    {
-      "id": "react",
-      "type": "backend",
-      "label": "ReAct Loop",
-      "sublabel": "agent steps",
-      "pos": [
-        1130,
-        260
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/ReActAgent.kt",
-          "line": 25
-        }
-      ]
-    },
-    {
-      "id": "taskqueue",
-      "type": "backend",
-      "label": "Task Runner",
-      "sublabel": "TaskQueue · ProjectStore",
-      "pos": [
-        1130,
-        380
-      ],
-      "size": [
-        165,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/TaskQueue.kt",
-          "line": 17
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/ProjectStore.kt",
-          "line": 15
-        }
-      ]
-    },
-    {
-      "id": "codegen",
-      "type": "backend",
-      "label": "Code Generator",
-      "sublabel": "CodeGenerator",
-      "pos": [
-        1130,
-        500
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/CodeGenerator.kt",
-          "line": 12
-        }
-      ]
-    },
-    {
-      "id": "skills",
-      "type": "backend",
-      "label": "Skills & Tools",
-      "sublabel": "SkillRegistry · tools",
-      "pos": [
-        1350,
-        140
-      ],
-      "size": [
-        175,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/Skill.kt",
-          "line": 99
-        }
-      ]
-    },
-    {
-      "id": "python",
-      "type": "backend",
-      "label": "Python (Chaquopy)",
-      "sublabel": "PythonSkill",
-      "pos": [
-        1350,
-        260
-      ],
-      "size": [
-        160,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/skills/PythonSkill.kt",
-          "line": 17
-        }
-      ]
-    },
-    {
-      "id": "verify",
-      "type": "security",
-      "label": "Code Verification",
-      "sublabel": "syntax · smoke · HTML/JS",
-      "pos": [
-        1350,
-        380
-      ],
-      "size": [
-        175,
-        64
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/skills/PythonVerifier.kt",
-          "line": 13
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/WebAssetVerifier.kt",
-          "line": 7
-        }
-      ]
-    },
-    {
-      "id": "files",
-      "type": "database",
-      "label": "Workspace Files",
-      "sublabel": "FileManager · safe paths",
-      "pos": [
-        1350,
-        500
-      ],
-      "size": [
-        175,
-        60
-      ],
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/FileManager.kt",
-          "line": 19
-        },
-        {
-          "path": "app/src/main/java/com/pai/android/agent/WorkspacePaths.kt",
-          "line": 9
+          "path": "app/src/main/java/com/pai/android/data/repository/AiRepository.kt",
+          "line": 33
         }
       ]
     }
@@ -347,45 +335,57 @@
       "kind": "region",
       "label": "Client",
       "wraps": [
+        "user",
         "ui",
         "vm"
       ]
     },
     {
       "kind": "region",
-      "label": "Data & Models",
+      "label": "Supervised runtime",
       "wraps": [
-        "repo",
-        "providers",
-        "localai",
+        "runner",
+        "planner",
+        "policy",
+        "executor",
+        "verifier"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Memory & data",
+      "wraps": [
+        "context",
+        "memory",
         "room"
       ]
     },
     {
       "kind": "region",
-      "label": "Agent Core",
+      "label": "Capabilities",
       "wraps": [
-        "core",
-        "planner",
-        "react",
-        "taskqueue",
-        "codegen"
+        "home",
+        "apps"
       ]
     },
     {
       "kind": "region",
-      "label": "Extensions & Control",
+      "label": "Models",
       "wraps": [
-        "skills",
-        "python",
-        "verify",
-        "files"
+        "providers"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Background",
+      "wraps": [
+        "proactive"
       ]
     }
   ],
   "connections": [
     {
-      "id": "u-ui",
+      "id": "user-ui",
       "from": "user",
       "to": "ui"
     },
@@ -395,99 +395,148 @@
       "to": "vm"
     },
     {
-      "id": "vm-repo",
+      "id": "vm-runner",
       "from": "vm",
-      "to": "repo",
-      "label": "sendMessage"
+      "to": "runner",
+      "label": "run(request)"
     },
     {
-      "id": "repo-prov",
-      "from": "repo",
-      "to": "providers",
-      "label": "LLM request"
-    },
-    {
-      "id": "repo-local",
-      "from": "repo",
-      "to": "localai",
-      "label": "local"
-    },
-    {
-      "id": "vm-room",
+      "id": "vm-context",
       "from": "vm",
+      "to": "context",
+      "label": "build context",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "context-memory",
+      "from": "context",
+      "to": "memory",
+      "label": "facts + graph"
+    },
+    {
+      "id": "memory-room",
+      "from": "memory",
       "to": "room",
-      "label": "history"
+      "label": "persist"
     },
     {
-      "id": "repo-core",
-      "from": "repo",
-      "to": "core",
-      "label": "processQuery"
+      "id": "runner-planner",
+      "from": "runner",
+      "to": "planner",
+      "label": "plan",
+      "fromSide": "top",
+      "toSide": "bottom"
     },
     {
-      "id": "core-planner",
-      "from": "core",
-      "to": "planner"
+      "id": "planner-policy",
+      "from": "planner",
+      "to": "policy",
+      "label": "validate"
     },
     {
-      "id": "core-react",
-      "from": "core",
-      "to": "react"
+      "id": "policy-executor",
+      "from": "policy",
+      "to": "executor",
+      "label": "allow / fallback",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "core-task",
-      "from": "core",
-      "to": "taskqueue"
+      "id": "runner-executor",
+      "from": "runner",
+      "to": "executor",
+      "label": "steps"
     },
     {
-      "id": "task-codegen",
-      "from": "taskqueue",
-      "to": "codegen"
+      "id": "executor-room",
+      "from": "executor",
+      "to": "room",
+      "label": "journal",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "react-skills",
-      "from": "react",
-      "to": "skills"
+      "id": "executor-home",
+      "from": "executor",
+      "to": "home",
+      "label": "skill/tool",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "codegen-python",
-      "from": "codegen",
-      "to": "python"
+      "id": "executor-apps",
+      "from": "executor",
+      "to": "apps",
+      "label": "skill/tool",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
-      "id": "codegen-verify",
-      "from": "codegen",
-      "to": "verify"
+      "id": "executor-providers",
+      "from": "executor",
+      "to": "providers",
+      "label": "LLM",
+      "fromSide": "top",
+      "toSide": "bottom"
     },
     {
-      "id": "python-files",
-      "from": "python",
-      "to": "files"
+      "id": "executor-verifier",
+      "from": "executor",
+      "to": "verifier",
+      "label": "output"
+    },
+    {
+      "id": "verifier-runner",
+      "from": "verifier",
+      "to": "runner",
+      "label": "evidence / repair",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "top"
+    },
+    {
+      "id": "verifier-answer",
+      "from": "verifier",
+      "to": "answer",
+      "label": "accept"
+    },
+    {
+      "id": "proactive-vm",
+      "from": "proactive",
+      "to": "vm",
+      "label": "push / chat",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "left"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Layers",
+      "title": "Principles",
       "items": [
-        "Compose UI → ViewModel → AiRepository",
-        "Agent core is UI-independent"
+        "One supervised runtime instead of direct skill calls",
+        "The plan is validated before execution",
+        "Every step leaves evidence and a journal entry"
       ]
     },
     {
       "dot": "emerald",
-      "title": "Agent",
+      "title": "Memory",
       "items": [
-        "DecisionEngine picks: plan / ReAct / task",
-        "Code generation and Python execution"
+        "Profile and graph are injected into context",
+        "Candidates are explicitly marked",
+        "Facts can be corrected and deleted"
       ]
     },
     {
       "dot": "rose",
       "title": "Control",
       "items": [
-        "Generated code is verified before execution",
-        "Paths stay inside the workspace"
+        "Risk/approval policy for external and irreversible actions",
+        "Replan/repair after a failed step",
+        "The final answer passes a type check"
       ]
     }
   ]

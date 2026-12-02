@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="archify 3.0.1">
   <meta name="archify-reader-contract" content="declared-wide-v1">
-  <title>PAi Android — AI Assistant Architecture Diagram</title>
+  <title>PAi Android — supervised agent architecture Diagram</title>
   <script>
     // Resolve the theme before first paint so light-preference users don't
     // see a dark flash. The toolbar script below re-applies with UI state.
@@ -4868,12 +4868,29 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       svg [data-node-id], svg [data-edge-from], svg [data-detail], svg [data-detail-anchor], svg [data-legend-hit], svg { transition: none !important; }
     }
   </style>
+
+  <style id="pai-doc-nav-style">
+    .pai-doc-nav { display:flex; align-items:center; gap:.0625rem; padding:0 .25rem; margin-right:.25rem; position:relative; isolation:isolate; font-size:.75rem; font-weight:600; white-space:nowrap; }
+    .pai-doc-nav::before { content:""; position:absolute; z-index:-1; inset:.25rem 0; border:1px solid color-mix(in srgb, var(--panel-border) 85%, transparent); border-radius:.6875rem; background:color-mix(in srgb, var(--panel) 78%, transparent); box-shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 20px -14px rgba(15,23,42,.22); backdrop-filter:blur(12px); }
+    .pai-doc-nav a { display:inline-flex; align-items:center; min-height:2.25rem; padding:0 .55rem; border-radius:.5rem; color:var(--text-muted); text-decoration:none; }
+    .pai-doc-nav a:hover { color:var(--text); background:color-mix(in srgb, var(--text) 6%, transparent); }
+    .pai-doc-nav a[aria-current="page"] { color:var(--text); background:color-mix(in srgb, var(--text) 8%, transparent); }
+    .pai-doc-nav .pai-doc-alt { font-weight:500; }
+    .pai-doc-sep { width:1px; height:1rem; background:var(--panel-border); margin:0 .15rem; }
+    @media (max-width: 900px) { .pai-doc-nav .pai-doc-alt, .pai-doc-sep { display:none; } }
+  </style>
 </head>
 <body>
   <!-- Toolbar: theme, live visual style, trace motion, presentation stage, and export.
        Motion appears only for trace-enabled artifacts and has no shortcut;
        Keyboard: T toggles theme, S cycles style, F toggles the stage, E opens export. -->
-  <div class="toolbar" role="toolbar" aria-label="Diagram actions"><div class="toolbar-group no-print" id="lang-switch" role="group" aria-label="Язык схемы / Diagram language"><span class="lang-pill" aria-current="true">EN</span><a class="lang-pill" href="pai-agent-architecture.ru.html" title="Русская версия">RU</a><span class="lang-sep" aria-hidden="true"></span><a class="lang-scheme" href="pai-agent-workflow.en.html" title="Agent task lifecycle diagram">Task lifecycle</a></div>
+  <div class="toolbar" role="toolbar" aria-label="Diagram actions">
+    <nav class="pai-doc-nav" aria-label="Diagram versions">
+      <a href="pai-agent-architecture.ru.html">RU</a>
+      <a href="pai-agent-architecture.en.html" aria-current="page">EN</a>
+      <span class="pai-doc-sep" aria-hidden="true"></span>
+      <a class="pai-doc-alt" href="pai-agent-workflow.en.html">Request flow</a>
+    </nav>
     <div class="toolbar-group">
     <button id="btn-theme" type="button"
             title="Toggle theme (T)"
@@ -4978,17 +4995,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
            data-preset-badge-blueprint="BLUEPRINT / REV 01"
            data-preset-badge-editorial="EDITORIAL / FIELD NOTE">
         <div class="pulse-dot"></div>
-        <h1>PAi Android — AI Assistant Architecture</h1>
+        <h1>PAi Android — supervised agent architecture</h1>
       </div>
     </div>
 
-    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/Psycho051378/PAi_Android","revision":"3b21f0e872f63892a1e2a7a22411669e3e11be8d","shortRevision":"3b21f0e","label":"Psycho051378/PAi_Android","href":"https://github.com/Psycho051378/PAi_Android/tree/3b21f0e872f63892a1e2a7a22411669e3e11be8d"},"referenceCount":19,"nodes":{"ui":[{"path":"app/src/main/java/com/pai/android/MainActivity.kt","line":32,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/MainActivity.kt#L32"},{"path":"app/src/main/java/com/pai/android/ui/screens/ChatDetailScreen.kt","line":144,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/ui/screens/ChatDetailScreen.kt#L144"}],"vm":[{"path":"app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt","line":93,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt#L93"}],"repo":[{"path":"app/src/main/java/com/pai/android/data/repository/AiRepository.kt","line":56,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/data/repository/AiRepository.kt#L56"}],"providers":[{"path":"app/src/main/java/com/pai/android/data/model/ProviderSettings.kt","line":12,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/data/model/ProviderSettings.kt#L12"}],"localai":[{"path":"app/src/main/java/com/pai/android/agent/LocalAiInteraction.kt","line":40,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/LocalAiInteraction.kt#L40"}],"core":[{"path":"app/src/main/java/com/pai/android/agent/DecisionEngine.kt","line":352,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/DecisionEngine.kt#L352"}],"planner":[{"path":"app/src/main/java/com/pai/android/agent/AgentPlanner.kt","line":37,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/AgentPlanner.kt#L37"},{"path":"app/src/main/java/com/pai/android/agent/PlanningAgent.kt","line":64,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/PlanningAgent.kt#L64"}],"react":[{"path":"app/src/main/java/com/pai/android/agent/ReActAgent.kt","line":25,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/ReActAgent.kt#L25"}],"taskqueue":[{"path":"app/src/main/java/com/pai/android/agent/TaskQueue.kt","line":17,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/TaskQueue.kt#L17"},{"path":"app/src/main/java/com/pai/android/agent/ProjectStore.kt","line":15,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/ProjectStore.kt#L15"}],"codegen":[{"path":"app/src/main/java/com/pai/android/agent/CodeGenerator.kt","line":12,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/CodeGenerator.kt#L12"}],"skills":[{"path":"app/src/main/java/com/pai/android/agent/Skill.kt","line":99,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/Skill.kt#L99"}],"python":[{"path":"app/src/main/java/com/pai/android/agent/skills/PythonSkill.kt","line":17,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/skills/PythonSkill.kt#L17"}],"verify":[{"path":"app/src/main/java/com/pai/android/agent/skills/PythonVerifier.kt","line":13,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/skills/PythonVerifier.kt#L13"},{"path":"app/src/main/java/com/pai/android/agent/WebAssetVerifier.kt","line":7,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/WebAssetVerifier.kt#L7"}],"files":[{"path":"app/src/main/java/com/pai/android/agent/FileManager.kt","line":19,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/FileManager.kt#L19"},{"path":"app/src/main/java/com/pai/android/agent/WorkspacePaths.kt","line":9,"href":"https://github.com/Psycho051378/PAi_Android/blob/3b21f0e872f63892a1e2a7a22411669e3e11be8d/app/src/main/java/com/pai/android/agent/WorkspacePaths.kt#L9"}]}}</script>
+    <script id="archify-source-evidence-data" type="application/json">{"schemaVersion":1,"verified":true,"repository":{"url":"https://github.com/Psycho051378/PAi_Android","revision":"9d75a760e210244498b60c2d3736b20b5b60c7c4","shortRevision":"9d75a76","label":"Psycho051378/PAi_Android","href":"https://github.com/Psycho051378/PAi_Android/tree/9d75a760e210244498b60c2d3736b20b5b60c7c4"},"referenceCount":16,"nodes":{"ui":[{"path":"app/src/main/java/com/pai/android/ui/screens/ChatDetailScreen.kt","line":1,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/ui/screens/ChatDetailScreen.kt#L1"}],"vm":[{"path":"app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt","line":119,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt#L119"}],"runner":[{"path":"app/src/main/java/com/pai/android/agent/runtime/AgentTaskRunner.kt","line":41,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/runtime/AgentTaskRunner.kt#L41"}],"planner":[{"path":"app/src/main/java/com/pai/android/agent/AgentPlanner.kt","line":40,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/AgentPlanner.kt#L40"}],"policy":[{"path":"app/src/main/java/com/pai/android/agent/runtime/AgentPlanValidator.kt","line":1,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/runtime/AgentPlanValidator.kt#L1"},{"path":"app/src/main/java/com/pai/android/agent/runtime/AgentActionPolicy.kt","line":15,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/runtime/AgentActionPolicy.kt#L15"}],"executor":[{"path":"app/src/main/java/com/pai/android/agent/runtime/AgentStepExecutor.kt","line":24,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/runtime/AgentStepExecutor.kt#L24"}],"verifier":[{"path":"app/src/main/java/com/pai/android/agent/runtime/AgentVerifier.kt","line":14,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/runtime/AgentVerifier.kt#L14"}],"context":[{"path":"app/src/main/java/com/pai/android/data/memory/MemoryContextBuilder.kt","line":24,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/data/memory/MemoryContextBuilder.kt#L24"}],"memory":[{"path":"app/src/main/java/com/pai/android/data/repository/MemoryRepository.kt","line":1,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/data/repository/MemoryRepository.kt#L1"}],"room":[{"path":"app/src/main/java/com/pai/android/data/local/AppDatabase.kt","line":37,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/data/local/AppDatabase.kt#L37"}],"home":[{"path":"app/src/main/java/com/pai/android/agent/skills/HomeSkill.kt","line":57,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/skills/HomeSkill.kt#L57"}],"apps":[{"path":"app/src/main/java/com/pai/android/agent/AppLaunchSkill.kt","line":27,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/AppLaunchSkill.kt#L27"}],"proactive":[{"path":"app/src/main/java/com/pai/android/agent/ProactiveTrigger.kt","line":65,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/ProactiveTrigger.kt#L65"},{"path":"app/src/main/java/com/pai/android/agent/ContextEngine.kt","line":55,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/agent/ContextEngine.kt#L55"}],"providers":[{"path":"app/src/main/java/com/pai/android/data/repository/AiRepository.kt","line":33,"href":"https://github.com/Psycho051378/PAi_Android/blob/9d75a760e210244498b60c2d3736b20b5b60c7c4/app/src/main/java/com/pai/android/data/repository/AiRepository.kt#L33"}]}}</script>
     <script id="archify-i18n-data" type="application/json">{"locale":"en","messages":{"viewer.kind.frontend":"Frontend","viewer.kind.backend":"Backend","viewer.kind.database":"Database","viewer.kind.cloud":"Cloud","viewer.kind.security":"Security","viewer.kind.messagebus":"Message bus","viewer.kind.external":"External","viewer.kind.neutral":"Neutral","viewer.kind.node":"Node","viewer.kind.start":"Start","viewer.kind.active":"Active","viewer.kind.waiting":"Waiting","viewer.kind.decision":"Decision","viewer.kind.success":"Success","viewer.kind.failure":"Failure","viewer.toolbar.actions":"Diagram actions","viewer.theme.toggle.title":"Toggle theme (T)","viewer.theme.toggle":"Toggle color theme","viewer.theme.dark":"Dark","viewer.theme.light":"Light","viewer.preset.choose.title":"Choose visual style (S cycles)","viewer.preset.choose":"Choose visual style","viewer.preset.style":"Style","viewer.preset.menu":"Visual style","viewer.preset.identity":"Visual identity","viewer.preset.cycles":"to cycle","viewer.preset.classic":"Classic","viewer.preset.classic.short":"Classic","viewer.preset.classic.hint":"Stable technical default","viewer.preset.flow":"Signal Flow","viewer.preset.flow.short":"Flow","viewer.preset.flow.hint":"Motion-forward presentation","viewer.preset.blueprint":"Blueprint","viewer.preset.blueprint.hint":"Engineering review","viewer.preset.editorial":"Editorial","viewer.preset.editorial.hint":"Publication and launch notes","viewer.preset.badge.signalFlow":"SIGNAL FLOW","viewer.preset.badge.blueprint":"BLUEPRINT / REV 01","viewer.preset.badge.editorial":"EDITORIAL / FIELD NOTE","viewer.preset.badge.editorialPlate":"ARCHIFY / PLATE 04","viewer.preset.current":"Visual style: {style}. Choose visual style","viewer.motion.live":"Live","viewer.motion.still":"Still","viewer.motion.pause":"Pause motion","viewer.motion.resume":"Resume motion","viewer.motion.reduced":"Motion paused by reduced-motion preference","viewer.motion.hidden":"Motion paused while this page is hidden","viewer.motion.yielding":"Pause motion; currently yielding to {owner}","viewer.motion.yielding.title":"Live preview enabled · yielding to {owner}","viewer.owner.route":"Route Probe","viewer.owner.lens":"Semantic Lens","viewer.owner.relationship":"Relationship Preview","viewer.owner.intent":"Intent Trace","viewer.owner.focus":"semantic focus","viewer.owner.legend":"legend preview","viewer.owner.reader":"reader interaction","viewer.present.enter":"Enter presentation stage","viewer.present.enter.title":"Presentation stage (F)","viewer.present.exit":"Exit presentation stage","viewer.present.exit.title":"Exit presentation stage (F or Escape)","viewer.present.present":"Present","viewer.present.exit.label":"Exit","viewer.export.button":"Export","viewer.export.button.title":"Export diagram (E)","viewer.export.diagram":"Export diagram","viewer.export.menu":"Export","viewer.export.subtitle":"Portable, clean outputs","viewer.export.share":"Share","viewer.export.shareCard":"Share Card","viewer.export.routeShareCard":"Route Share Card","viewer.export.reachShareCard":"Reach Share Card","viewer.export.copyDiagram":"Copy diagram","viewer.export.clipboardPng":"PNG to clipboard","viewer.export.raster":"Raster images","viewer.export.image":"Image","viewer.export.lossless":"Lossless image","viewer.export.compact":"Compact image","viewer.export.modern":"Modern image","viewer.export.vectorMotion":"Vector and motion","viewer.export.vectorMotion.heading":"Vector \u0026 motion","viewer.export.editable":"Editable vector","viewer.export.svg.auto":"SVG · Auto","viewer.export.svg.auto.hint":"Matches host theme","viewer.export.svg.light":"SVG · Light","viewer.export.svg.light.hint":"Always light","viewer.export.svg.dark":"SVG · Dark","viewer.export.svg.dark.hint":"Always dark","viewer.export.motion6s":"6s motion","viewer.export.unsupported":"Not supported by this browser","viewer.export.clipboardUnsupported":"Clipboard image write not supported by this browser","viewer.export.clipboardUnsupported.short":"Clipboard image write not supported in this browser.","viewer.export.motionUnavailable":"Motion capture unavailable in this browser","viewer.export.webmUnavailable":"WebM unavailable in this browser","viewer.export.failed":"Export failed: {message}","viewer.export.unknownVariant":"Unknown Share Card variant: {variant}","viewer.export.routeRequired":"Trace a route before exporting a Route Share Card","viewer.export.reachRequired":"Trace authored reach before exporting a Reach Share Card","viewer.export.unknown":"unknown","viewer.export.routeFailed":"Route Share Card export failed: {message}","viewer.export.reachFailed":"Reach Share Card export failed: {message}","viewer.export.copyFailed":"Copy failed: {message}","viewer.export.copiedPng":"Copied PNG to clipboard","viewer.export.downloadedRoute":"Downloaded Route Share Card","viewer.export.downloadedReach":"Downloaded Reach Share Card","viewer.export.downloadedWebm":"Downloaded WebM","viewer.export.recording":"Recording 6 seconds of motion…","viewer.export.card.routeSummary.one":"Path: {source} → {target} · {count} step","viewer.export.card.routeSummary.other":"Path: {source} → {target} · {count} steps","viewer.export.card.reachSummary":"Authored {direction} from {origin} · {nodes} · {links} · max {hops}","viewer.export.card.node.one":"{count} node","viewer.export.card.node.other":"{count} nodes","viewer.export.card.link.one":"{count} link","viewer.export.card.link.other":"{count} links","viewer.export.card.hop.one":"{count} hop","viewer.export.card.hop.other":"{count} hops","viewer.export.card.routeBadge":"ARCHIFY · ROUTE · {hops}","viewer.export.card.reachBadge":"ARCHIFY · {direction} REACH","viewer.export.direction.upstream":"Upstream","viewer.export.direction.downstream":"Downstream","viewer.export.error.canvasUnavailable":"Canvas unavailable for {label}","viewer.export.error.contextUnavailable":"2D canvas context unavailable for {label}","viewer.export.error.toBlobUnavailable":"canvas.toBlob unavailable for {label}","viewer.export.error.toBlobNull":"canvas.toBlob returned no data for {label}","viewer.export.error.variantsCombined":"Share Card variants cannot be combined","viewer.export.error.viewerState":"Share Card export could not remove temporary viewer state","viewer.export.error.routeState":"Route Card export could not preserve the resolved route safely","viewer.export.error.reachState":"Reach Card export could not preserve authored reach safely","viewer.export.error.webmRequirements":"WebM motion export requires a trace animation and browser MediaRecorder support","viewer.export.error.mediaRecorder":"MediaRecorder failed","viewer.export.error.emptyWebm":"MediaRecorder produced an empty WebM","viewer.export.error.webmBackground":"SVG background could not be loaded for WebM export","viewer.guide.title":"Explore this system","viewer.focus.selectedNodes":"{count} selected nodes","viewer.guide.eyebrow":"Diagram guide","viewer.guide.close":"Close diagram guide","viewer.guide.inspecting":"Inspecting compiled semantics","viewer.guide.actions":"Diagram exploration actions","viewer.guide.find":"Find any node","viewer.guide.find.hint":"Search labels, responsibilities, kinds, and stable IDs.","viewer.guide.route":"Trace a route","viewer.guide.route.aria":"Trace a directed route","viewer.guide.route.hint":"Ask how two semantic nodes connect in authored direction.","viewer.guide.map":"See the whole system","viewer.guide.map.hint":"Open Semantic Radar with a live viewport and stable nodes.","viewer.guide.lens":"Compare semantic kinds","viewer.guide.lens.hint":"Count roles, reveal their traffic, and compare direct authored links.","viewer.guide.present":"Enter Presentation Stage","viewer.guide.present.hint":"Give the live diagram the viewport without changing export.","viewer.guide.shortcuts":"Additional keyboard shortcuts","viewer.guide.shortcut.export":"Export","viewer.guide.shortcut.theme":"Theme","viewer.guide.shortcut.style":"Style","viewer.guide.shortcut.reset":"Reset","viewer.guide.shortcut.zoomIn":"Zoom in","viewer.guide.shortcut.zoomOut":"Zoom out","viewer.guide.shortcut.close":"Close","viewer.guide.facts":"{nodes} · {relationships}","viewer.guide.fact.node.one":"{count} semantic node","viewer.guide.fact.node.other":"{count} semantic nodes","viewer.guide.fact.relationship.one":"{count} relationship","viewer.guide.fact.relationship.other":"{count} relationships","viewer.guide.open":"Open diagram guide","viewer.finder.title":"Find a node","viewer.finder.close":"Close node finder","viewer.finder.placeholder":"Search labels or IDs","viewer.finder.search":"Search diagram nodes","viewer.finder.results":"Diagram nodes","viewer.finder.empty":"No matching nodes","viewer.finder.result.focus":"Focus {label}","viewer.finder.result.routeStart":"Choose {label} as route start","viewer.finder.result.routeTarget":"Choose {label} as route destination, {links}","viewer.finder.status.empty":"No matching nodes","viewer.finder.status.count.one":"{count} matching node","viewer.finder.status.count.other":"{count} matching nodes","viewer.finder.noun.nodes":"nodes","viewer.finder.link.one":"{count} link","viewer.finder.link.other":"{count} links","viewer.finder.result.focus.one":"Focus {label}, {count} related connection","viewer.finder.result.focus.other":"Focus {label}, {count} related connections","viewer.finder.status.filtered":"{visible} of {available} {noun}","viewer.finder.status.all":"{available} {noun}","viewer.passport.eyebrow":"Semantic passport","viewer.passport.metadata":"Node metadata","viewer.passport.evidence":"Verified source evidence","viewer.passport.verified":"Verified source","viewer.passport.verificationScope":"Verified against local Git at the pinned revision. Remote access has not been checked.","viewer.passport.reach":"Authored reach","viewer.passport.reach.trace":"Trace authored reachability","viewer.passport.upstream":"Upstream","viewer.passport.downstream":"Downstream","viewer.passport.upstream.trace":"Trace upstream authored reachability","viewer.passport.downstream.trace":"Trace downstream authored reachability","viewer.passport.close":"Close semantic passport","viewer.passport.move":"Move semantic passport. Drag, use arrow keys, or press Home to reset.","viewer.passport.copy":"Copy link","viewer.passport.copy.focus":"Copy link to focused node","viewer.passport.relations":"Relations","viewer.passport.relations.show":"Show connected relationships","viewer.passport.relations.hide":"Hide connected relationships","viewer.passport.relations.list":"Connected relationships","viewer.passport.copyRelation":"Copy relation","viewer.passport.copyNode":"Copy node","viewer.passport.copyPinned":"Copy link to pinned relationship","viewer.passport.copySource":"Copy link to source node","viewer.passport.copy.focused.success":"Focused node link copied","viewer.passport.copy.pinned.success":"Pinned relationship link copied","viewer.passport.copy.focused.failed":"Could not copy focused node link","viewer.passport.copy.pinned.failed":"Could not copy pinned relationship link","viewer.passport.relationship.none":"No connected relationships","viewer.passport.relationship.count.one":"{count} relation","viewer.passport.relationship.count.other":"{count} relations","viewer.passport.relationship.show.one":"Show {count} connected relationship","viewer.passport.relationship.show.other":"Show {count} connected relationships","viewer.passport.relationship.summary":"{out} outgoing · {in} incoming{loops}","viewer.passport.relationship.loops":" · {count} loop","viewer.passport.relationship.explorer":"Direct relationship explorer","viewer.passport.relationship.help":"Use arrow keys to explore relationships. Press Enter or Space to pin details; Escape clears.","viewer.passport.relationship.loopsBack":"loops back","viewer.passport.relationship.connectsTo":"connects to","viewer.passport.relationship.connectsFrom":"connects from","viewer.passport.relationship.pinned":"Pinned relationship · {from} → {to} · {label}","viewer.passport.relationship.inspect":"Inspect relationship {index} of {total}: {from} to {to}, {label}. Press Enter for details.","viewer.passport.relationship.group.out":"Outgoing","viewer.passport.relationship.group.in":"Incoming","viewer.passport.relationship.group.loop":"Self loops","viewer.passport.relationship.row":"{group}: {relationship}, {neighbor}","viewer.passport.relationship.direction.out":"OUT →","viewer.passport.relationship.direction.in":"← IN","viewer.passport.relationship.direction.loop":"LOOP","viewer.passport.sourceCount.one":"{count} verified source reference","viewer.passport.sourceCount.other":"{count} verified source references","viewer.passport.sourceMarker":"SRC","viewer.passport.beacon.one":"{count} verified source; focus this node to inspect","viewer.passport.beacon.other":"{count} verified sources; focus this node to inspect","viewer.passport.repository.open":"Open verified repository revision {revision}","viewer.passport.source.open":"Open verified source {path} at revision {revision}","viewer.passport.source.openLink":"Open ↗","viewer.passport.reach.upstream.one":"Trace {count} upstream authored node","viewer.passport.reach.upstream.other":"Trace {count} upstream authored nodes","viewer.passport.reach.downstream.one":"Trace {count} downstream authored node","viewer.passport.reach.downstream.other":"Trace {count} downstream authored nodes","viewer.passport.reach.noUpstream":"No upstream authored nodes","viewer.passport.reach.noDownstream":"No downstream authored nodes","viewer.passport.reach.status":"{direction} · {nodes} nodes · {links} links · max {hops} hops","viewer.route.eyebrow":"Path","viewer.route.start":"Click where the path starts","viewer.route.start.find":"Find start","viewer.route.start.find.aria":"Find a route start","viewer.route.copy":"Copy link","viewer.route.copy.aria":"Copy link to traced route","viewer.route.clear":"Clear","viewer.route.clear.aria":"Clear route probe","viewer.route.traced":"Path","viewer.route.pickTwo":"Click two nodes on the diagram","viewer.route.pickOne":"Click a node on the diagram","viewer.route.controls":"Route journey controls","viewer.route.previous":"Previous route position","viewer.route.play":"Play route journey","viewer.route.pause":"Pause route journey","viewer.route.replay":"Replay route journey","viewer.route.next":"Next route position","viewer.route.journey":"Journey","viewer.route.pause.label":"Pause","viewer.route.replay.label":"Replay","viewer.route.overview":"Overview","viewer.route.overview.aria":"Show complete route overview","viewer.route.instructions":"Click a start, then an end. Paths follow the arrows.","viewer.route.destination":"Where does the path from {label} end?","viewer.route.destination.find":"Find target","viewer.route.destination.find.aria":"Find a reachable route destination","viewer.route.differentDestination":"Choose a different destination","viewer.route.distinct":"Pick two different nodes.","viewer.route.unreachable":"Cannot reach {label} from here","viewer.route.unreachable.detail":"{target} cannot be reached from {source} along the arrows. Pick a highlighted node.","viewer.route.start.instructions":"Next, pick the end. Only nodes you can reach will light up.","viewer.route.copy.success":"Traced route link copied","viewer.route.copy.failed":"Could not copy traced route link","viewer.route.position":"Route position {index} of {total}: {label}","viewer.route.step":"Step {index} of {total} · {phase} · {label}","viewer.route.motionRequired":"Automatic journey requires Live motion","viewer.route.trigger.clear":"Clear traced route","viewer.route.overview.status":"{nodes} · {hops} · shortest path","viewer.route.overview.node.one":"{count} node","viewer.route.overview.node.other":"{count} nodes","viewer.route.overview.hop.one":"{count} step","viewer.route.overview.hop.other":"{count} steps","viewer.route.phase.playing":"Playing","viewer.route.phase.complete":"Complete","viewer.route.phase.inspecting":"Inspecting","viewer.route.destination.count.one":"{count} reachable node is highlighted. Click it.","viewer.route.destination.count.other":"{count} reachable nodes are highlighted. Click one.","viewer.route.noOutgoing":"No arrows lead out of this node. Clear it and pick another start.","viewer.route.result.title":"{source} to {target}","viewer.route.finder.source.title":"Choose route start","viewer.route.finder.source.placeholder":"Search route sources","viewer.route.finder.source.empty":"No matching route sources","viewer.route.finder.source.results":"Nodes that can start a route","viewer.route.finder.source.noun":"route sources","viewer.route.finder.source.badge":"start","viewer.route.finder.target.title":"Destination from {label}","viewer.route.finder.target.placeholder":"Search reachable destinations","viewer.route.finder.target.empty":"No matching reachable destinations","viewer.route.finder.target.results":"Reachable route destinations","viewer.route.finder.target.noun":"reachable destinations","viewer.route.hop.one":"{count} hop","viewer.route.hop.other":"{count} hops","viewer.lens.eyebrow":"Semantic lens","viewer.lens.title":"Compare system roles","viewer.lens.close":"Close semantic lens","viewer.lens.instruction":"Choose up to two semantic kinds. One reveals its real traffic; two compare only direct authored relationships.","viewer.lens.kinds":"Semantic kinds","viewer.lens.choose":"Choose a kind to inspect its nodes and touching relationships.","viewer.lens.copy":"Copy link to semantic lens","viewer.lens.clear":"Clear semantic lens","viewer.lens.open":"Open semantic lens","viewer.lens.openActive":"Open active semantic lens","viewer.lens.legend":"Semantic legend","viewer.lens.legend.inspect.one":"Inspect {label}, {count} node","viewer.lens.legend.inspect.other":"Inspect {label}, {count} nodes","viewer.lens.kind.count.one":"{label}, {count} node","viewer.lens.kind.count.other":"{label}, {count} nodes","viewer.lens.compare.one":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} direct relationship","viewer.lens.compare.other":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} direct relationships","viewer.lens.single":"{nodes} · {relationships} · connected peers remain visible","viewer.lens.node.one":"{count} {label} node","viewer.lens.node.other":"{count} {label} nodes","viewer.lens.relationship.one":"{count} touching relationship","viewer.lens.relationship.other":"{count} touching relationships","viewer.radar.title":"Semantic radar","viewer.radar.building":"Building overview","viewer.radar.openFull":"Open full semantic radar","viewer.radar.open":"Open radar","viewer.radar.close":"Close semantic radar","viewer.radar.surface":"Diagram overview. Click a node to focus it, or use arrow keys to pan.","viewer.radar.click":"Click node","viewer.radar.drag":"Drag to pan","viewer.radar.space":"Semantic radar needs more MAP space.","viewer.radar.nodes":"Semantic diagram radar nodes","viewer.radar.focus":"Focus {label} from Semantic Radar","viewer.radar.status":"{count} nodes · {viewport}","viewer.radar.fullMap":"{count} nodes · full map","viewer.radar.compacted":"Radar compacted to avoid covering the Semantic Passport or MAP controls.","viewer.radar.cancelWaiting":"Cancel semantic radar waiting for more MAP space","viewer.radar.needsSpace":"Semantic radar needs more visible MAP space","viewer.radar.viewport.full":"full map","viewer.radar.viewport.width":"{percent}% width","viewer.radar.viewport.scale":"{percent}% viewport","viewer.nav.controls":"Diagram view controls","viewer.nav.route":"Trace a directed route","viewer.nav.route.title":"Trace route (R)","viewer.nav.route.short":"PATH","viewer.nav.radar":"Open semantic radar","viewer.nav.radar.title":"Semantic radar (M)","viewer.nav.radar.short":"MAP","viewer.nav.lens":"Open semantic lens","viewer.nav.lens.title":"Semantic lens (L)","viewer.nav.lens.short":"LENS","viewer.nav.find":"Find a node","viewer.nav.find.title":"Find a node (/)","viewer.outline.title":"Node index","viewer.rail.show":"Notes \u0026 index","viewer.rail.controls":"Side panel","viewer.rail.collapse":"Collapse side panel","viewer.rail.bottom":"Move panel below the diagram","viewer.rail.right":"Move panel beside the diagram","viewer.nav.guide":"Open diagram guide","viewer.nav.guide.title":"Diagram guide (?)","viewer.nav.zoomOut":"Zoom out","viewer.nav.zoomOut.title":"Zoom out (-)","viewer.nav.reset":"Reset diagram view","viewer.nav.reset.title":"Reset view (0)","viewer.nav.read":"READ","viewer.nav.zoomIn":"Zoom in","viewer.nav.zoomIn.title":"Zoom in (+)","viewer.nav.camera":"{hint}. Reset diagram view","viewer.nav.camera.title":"{semantic}{hint} · reset view (0)","viewer.nav.camera.semantic":"Semantic camera active · ","viewer.nav.level.map":"MAP","viewer.nav.level.read":"READ","viewer.nav.level.full":"FULL","viewer.nav.level.auto":"AUTO","viewer.nav.detail.map":"Zoom in to reveal relationship labels and node context","viewer.nav.detail.read":"Zoom in again to reveal tags and annotations","viewer.nav.detail.full":"Full diagram detail","viewer.intent.summary":"{label}. {out} outgoing, {in} incoming{loops}. {total} connections. Press Enter for details.","viewer.intent.loops":", {count} self loop","viewer.common.copied":"Copied","viewer.common.copyFailed":"Copy failed","viewer.common.copyLink":"Copy link","viewer.common.clear":"Clear","viewer.common.close":"Close"}}</script>
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / PLATE 04">
-      <svg viewBox="0 0 1595 648" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="classic" data-quality-profile="showcase" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
-        <title id="archify-diagram-title">PAi Android — AI Assistant Architecture</title>
+      <svg viewBox="0 0 1680 808" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="classic" data-quality-profile="showcase" data-reader-fit="intrinsic-height" data-reader-min-text="7.5" data-reader-primary-text="14">
+        <title id="archify-diagram-title">PAi Android — supervised agent architecture</title>
         <desc id="archify-diagram-description">An architecture diagram generated by Archify.</desc>
         <!-- Definitions -->
         <defs>
@@ -5013,342 +5030,404 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <!-- Boundaries (behind everything) -->
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="Client" x="200" y="270" width="420" height="110" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="Client" x="10" y="290" width="590" height="110" rx="12" class="c-region" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="Data &amp; Models" x="400" y="110" width="490" height="430" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="1" data-composition-frame-label="Supervised runtime" x="630" y="110" width="800" height="294" rx="12" class="c-region" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="2" data-composition-frame-label="Agent Core" x="920" y="110" width="410" height="470" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="2" data-composition-frame-label="Memory &amp; data" x="360" y="490" width="780" height="110" rx="12" class="c-region" stroke-width="1"/>
 
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="3" data-composition-frame-label="Extensions &amp; Control" x="1320" y="110" width="235" height="470" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="3" data-composition-frame-label="Capabilities" x="1190" y="490" width="240" height="250" rx="12" class="c-region" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="4" data-composition-frame-label="Models" x="1190" y="110" width="230" height="110" rx="12" class="c-region" stroke-width="1"/>
+
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="5" data-composition-frame-label="Background" x="10" y="490" width="250" height="110" rx="12" class="c-region" stroke-width="1"/>
 
         <!-- Connection paths (before components for correct z-order) -->
         <g data-graph-role="automatic-crossover" style="--step:0">
-          <path data-graph-role="automatic-crossover-underlay" d="M 180 330 L 230 330" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="user" data-edge-to="ui" data-edge-key="0" data-edge-id="u-ui" data-composition-points="180,330;230,330" data-composition-crossover="halo" data-composition-independent="true" d="M 180 330 L 230 330" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 170 350 L 200 350" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="user" data-edge-to="ui" data-edge-key="0" data-edge-id="user-ui" data-composition-points="170,350;200,350" data-composition-crossover="halo" data-composition-independent="true" d="M 170 350 L 200 350" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:1">
-          <path data-graph-role="automatic-crossover-underlay" d="M 390 330 L 430 330" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="ui" data-edge-to="vm" data-edge-key="1" data-edge-id="ui-vm" data-composition-points="390,330;430,330" data-composition-crossover="halo" data-composition-independent="true" d="M 390 330 L 430 330" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 350 343 L 390 343" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="ui" data-edge-to="vm" data-edge-key="1" data-edge-id="ui-vm" data-composition-points="350,343;390,343" data-composition-crossover="halo" data-composition-independent="true" d="M 350 343 L 390 343" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:2">
-          <path data-graph-role="automatic-crossover-underlay" d="M 590 330 L 680 330" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="vm" data-edge-to="repo" data-edge-label="sendMessage" data-edge-key="2" data-edge-id="vm-repo" data-composition-points="590,330;680,330" data-composition-crossover="halo" data-composition-independent="true" d="M 590 330 L 680 330" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 570 350 L 660 350" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="vm" data-edge-to="runner" data-edge-label="run(request)" data-edge-key="2" data-edge-id="vm-runner" data-composition-points="570,350;660,350" data-composition-crossover="halo" data-composition-independent="true" d="M 570 350 L 660 350" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:3">
-          <path data-graph-role="automatic-crossover-underlay" d="M 762.5 300 L 762.5 200" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="repo" data-edge-to="providers" data-edge-label="LLM request" data-edge-key="3" data-edge-id="repo-prov" data-composition-points="762.5,300;762.5,200" data-composition-crossover="halo" data-composition-independent="true" d="M 762.5 300 L 762.5 200" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 480 380 L 480 396 Q 480 404 488 404 L 493 404 Q 501 404 501 412 L 501 488 Q 501 496 493 496 L 493 496 Q 485 496 485 504 L 485 520" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="vm" data-edge-to="context" data-edge-label="build context" data-edge-key="3" data-edge-id="vm-context" data-composition-points="480,380;480,404;501,404;501,496;485,496;485,520" data-composition-crossover="halo" data-composition-independent="true" d="M 480 380 L 480 396 Q 480 404 488 404 L 493 404 Q 501 404 501 412 L 501 488 Q 501 496 493 496 L 493 496 Q 485 496 485 504 L 485 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:4">
-          <path data-graph-role="automatic-crossover-underlay" d="M 762.5 360 L 762.5 460" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="repo" data-edge-to="localai" data-edge-label="local" data-edge-key="4" data-edge-id="repo-local" data-composition-points="762.5,360;762.5,460" data-composition-crossover="halo" data-composition-independent="true" d="M 762.5 360 L 762.5 460" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 580 550 L 670 550" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="context" data-edge-to="memory" data-edge-label="facts + graph" data-edge-key="4" data-edge-id="context-memory" data-composition-points="580,550;670,550" data-composition-crossover="halo" data-composition-independent="true" d="M 580 550 L 670 550" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:5">
-          <path data-graph-role="automatic-crossover-underlay" d="M 510 360 L 510 460" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="vm" data-edge-to="room" data-edge-label="history" data-edge-key="5" data-edge-id="vm-room" data-composition-points="510,360;510,460" data-composition-crossover="halo" data-composition-independent="true" d="M 510 360 L 510 460" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 860 550 L 940 550" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="memory" data-edge-to="room" data-edge-label="persist" data-edge-key="5" data-edge-id="memory-room" data-composition-points="860,550;940,550" data-composition-crossover="halo" data-composition-independent="true" d="M 860 550 L 940 550" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:6">
-          <path data-graph-role="automatic-crossover-underlay" d="M 845 330 L 950 330" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="repo" data-edge-to="core" data-edge-label="processQuery" data-edge-key="6" data-edge-id="repo-core" data-composition-points="845,330;950,330" data-composition-crossover="halo" data-composition-independent="true" d="M 845 330 L 950 330" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 748 320 L 748 200" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="runner" data-edge-to="planner" data-edge-label="plan" data-edge-key="6" data-edge-id="runner-planner" data-composition-points="748,320;748,200" data-composition-crossover="halo" data-composition-independent="true" d="M 748 320 L 748 200" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:7">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1032.5 300 L 1032.5 178 Q 1032.5 170 1040.5 170 L 1130 170" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="planner" data-edge-key="7" data-edge-id="core-planner" data-composition-points="1032.5,300;1032.5,170;1130,170" data-composition-crossover="halo" data-composition-independent="true" d="M 1032.5 300 L 1032.5 178 Q 1032.5 170 1040.5 170 L 1130 170" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 850 170 L 940 170" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="planner" data-edge-to="policy" data-edge-label="validate" data-edge-key="7" data-edge-id="planner-policy" data-composition-points="850,170;940,170" data-composition-crossover="halo" data-composition-independent="true" d="M 850 170 L 940 170" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:8">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1115 332 L 1306 332 Q 1314 332 1314 324 L 1314 284 Q 1314 276 1306 276 L 1290 276" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="react" data-edge-key="8" data-edge-id="core-react" data-composition-points="1115,332;1314,332;1314,276;1290,276" data-composition-crossover="halo" data-composition-independent="true" d="M 1115 332 L 1306 332 Q 1314 332 1314 324 L 1314 284 Q 1314 276 1306 276 L 1290 276" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 1028 204 L 1028 320" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="policy" data-edge-to="executor" data-edge-label="allow / fallback" data-edge-key="8" data-edge-id="policy-executor" data-composition-points="1028,204;1028,320" data-composition-crossover="halo" data-composition-independent="true" d="M 1028 204 L 1028 320" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:9">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1115 346 L 1204.5 346 Q 1212.5 346 1212.5 354 L 1212.5 380" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="core" data-edge-to="taskqueue" data-edge-key="9" data-edge-id="core-task" data-composition-points="1115,346;1212.5,346;1212.5,380" data-composition-crossover="halo" data-composition-independent="true" d="M 1115 346 L 1204.5 346 Q 1212.5 346 1212.5 354 L 1212.5 380" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 850 352 L 940 352" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="runner" data-edge-to="executor" data-edge-label="steps" data-edge-key="9" data-edge-id="runner-executor" data-composition-points="850,352;940,352" data-composition-crossover="halo" data-composition-independent="true" d="M 850 352 L 940 352" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:10">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1203 440 L 1203 500" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="taskqueue" data-edge-to="codegen" data-edge-key="10" data-edge-id="task-codegen" data-composition-points="1203,440;1203,500" data-composition-crossover="halo" data-composition-independent="true" d="M 1203 440 L 1203 500" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 1021 384 L 1021 520" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="executor" data-edge-to="room" data-edge-label="journal" data-edge-key="10" data-edge-id="executor-room" data-composition-points="1021,384;1021,520" data-composition-crossover="halo" data-composition-independent="true" d="M 1021 384 L 1021 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:11">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1210 260 L 1210 244 Q 1210 236 1218 236 L 1318 236 Q 1326 236 1326 228 L 1326 178 Q 1326 170 1334 170 L 1350 170" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="react" data-edge-to="skills" data-edge-key="11" data-edge-id="react-skills" data-composition-points="1210,260;1210,236;1326,236;1326,170;1350,170" data-composition-crossover="halo" data-composition-independent="true" d="M 1210 260 L 1210 244 Q 1210 236 1218 236 L 1318 236 Q 1326 236 1326 228 L 1326 178 Q 1326 170 1334 170 L 1350 170" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 1049 384 L 1049 444 Q 1049 452 1057 452 L 1302 452 Q 1310 452 1310 460 L 1310 520" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="executor" data-edge-to="home" data-edge-label="skill/tool" data-edge-key="11" data-edge-id="executor-home" data-composition-points="1049,384;1049,452;1310,452;1310,520" data-composition-crossover="halo" data-composition-independent="true" d="M 1049 384 L 1049 444 Q 1049 452 1057 452 L 1302 452 Q 1310 452 1310 460 L 1310 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:12">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1290 516 L 1306 516 Q 1314 516 1314 508 L 1314 352 Q 1314 344 1322 344 L 1415 344 Q 1423 344 1423 336 L 1423 320" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="codegen" data-edge-to="python" data-edge-key="12" data-edge-id="codegen-python" data-composition-points="1290,516;1314,516;1314,344;1423,344;1423,320" data-composition-crossover="halo" data-composition-independent="true" d="M 1290 516 L 1306 516 Q 1314 516 1314 508 L 1314 352 Q 1314 344 1322 344 L 1415 344 Q 1423 344 1423 336 L 1423 320" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 1035 384 L 1035 509 Q 1035 517 1043 517 L 1174 517 Q 1182 517 1182 525 L 1182 628 Q 1182 636 1190 636 L 1302 636 Q 1310 636 1310 644 L 1310 660" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="executor" data-edge-to="apps" data-edge-label="skill/tool" data-edge-key="12" data-edge-id="executor-apps" data-composition-points="1035,384;1035,517;1182,517;1182,636;1310,636;1310,660" data-composition-crossover="halo" data-composition-independent="true" d="M 1035 384 L 1035 509 Q 1035 517 1043 517 L 1174 517 Q 1182 517 1182 525 L 1182 628 Q 1182 636 1190 636 L 1302 636 Q 1310 636 1310 644 L 1310 660" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:13">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1290 530 L 1318 530 Q 1326 530 1326 522 L 1326 420 Q 1326 412 1334 412 L 1350 412" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="codegen" data-edge-to="verify" data-edge-key="13" data-edge-id="codegen-verify" data-composition-points="1290,530;1326,530;1326,412;1350,412" data-composition-crossover="halo" data-composition-independent="true" d="M 1290 530 L 1318 530 Q 1326 530 1326 522 L 1326 420 Q 1326 412 1334 412 L 1350 412" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 1042 320 L 1042 268 Q 1042 260 1050 260 L 1297 260 Q 1305 260 1305 252 L 1305 200" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="executor" data-edge-to="providers" data-edge-label="LLM" data-edge-key="13" data-edge-id="executor-providers" data-composition-points="1042,320;1042,260;1305,260;1305,200" data-composition-crossover="halo" data-composition-independent="true" d="M 1042 320 L 1042 268 Q 1042 260 1050 260 L 1297 260 Q 1305 260 1305 252 L 1305 200" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         </g>
         <g data-graph-role="automatic-crossover" style="--step:14">
-          <path data-graph-role="automatic-crossover-underlay" d="M 1510 290 L 1541 290 Q 1549 290 1549 298 L 1549 522 Q 1549 530 1541 530 L 1525 530" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-          <path data-edge-from="python" data-edge-to="files" data-edge-key="14" data-edge-id="python-files" data-composition-points="1510,290;1549,290;1549,530;1525,530" data-composition-crossover="halo" data-composition-independent="true" d="M 1510 290 L 1541 290 Q 1549 290 1549 298 L 1549 522 Q 1549 530 1541 530 L 1525 530" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+          <path data-graph-role="automatic-crossover-underlay" d="M 1130 352 L 1220 352" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="executor" data-edge-to="verifier" data-edge-label="output" data-edge-key="14" data-edge-id="executor-verifier" data-composition-points="1130,352;1220,352" data-composition-crossover="halo" data-composition-independent="true" d="M 1130 352 L 1220 352" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:15">
+          <path data-graph-role="automatic-crossover-underlay" d="M 1310 320 L 1310 304 Q 1310 296 1302 296 L 770 296 Q 762 296 762 304 L 762 320" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="verifier" data-edge-to="runner" data-edge-label="evidence / repair" data-edge-key="15" data-edge-id="verifier-runner" data-composition-points="1310,320;1310,296;762,296;762,320" data-composition-crossover="halo" data-composition-independent="true" d="M 1310 320 L 1310 304 Q 1310 296 1302 296 L 770 296 Q 762 296 762 304 L 762 320" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:16">
+          <path data-graph-role="automatic-crossover-underlay" d="M 1400 352 L 1490 352" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="verifier" data-edge-to="answer" data-edge-label="accept" data-edge-key="16" data-edge-id="verifier-answer" data-composition-points="1400,352;1490,352" data-composition-crossover="halo" data-composition-independent="true" d="M 1400 352 L 1490 352" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        </g>
+        <g data-graph-role="automatic-crossover" style="--step:17">
+          <path data-graph-role="automatic-crossover-underlay" d="M 135 520 L 135 504 Q 135 496 143 496 L 358 496 Q 366 496 366 488 L 366 365 Q 366 357 374 357 L 390 357" fill="none" stroke="var(--mask)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+          <path data-edge-from="proactive" data-edge-to="vm" data-edge-label="push / chat" data-edge-key="17" data-edge-id="proactive-vm" data-composition-points="135,520;135,496;366,496;366,357;390,357" data-composition-crossover="halo" data-composition-independent="true" d="M 135 520 L 135 504 Q 135 496 143 496 L 358 496 Q 366 496 366 488 L 366 365 Q 366 357 374 357 L 390 357" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
         </g>
 
         <!-- Components -->
-        <g id="node-user" data-node-id="user" data-node-label="User" tabindex="0" role="button" aria-label="Focus User, text or voice, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="text or voice" data-node-context="Architecture component">
-          <title>User · text or voice · Architecture component</title>
-          <rect x="40" y="300" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="40" y="300" width="140" height="60" rx="6" class="c-external" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(46 306) scale(0.6875)">
+        <g id="node-user" data-node-id="user" data-node-label="User" tabindex="0" role="button" aria-label="Focus User, text or voice, Client" aria-pressed="false" data-node-kind="external" data-node-sublabel="text or voice" data-node-context="Client">
+          <title>User · text or voice · Client</title>
+          <rect x="40" y="320" width="130" height="60" rx="6" class="c-mask"/>
+          <rect x="40" y="320" width="130" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(46 326) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="110" y="328" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">User</text>
-        <text data-detail="context" x="110" y="344" class="t-muted" font-size="9" text-anchor="middle">text or voice</text>
+          <text data-node-label="" data-detail-anchor="" x="105" y="348" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">User</text>
+        <text data-detail="context" x="105" y="364" class="t-muted" font-size="9" text-anchor="middle">text or voice</text>
         </g>
 
-        <g id="node-ui" data-node-id="ui" data-node-label="Compose UI" tabindex="0" role="button" aria-label="Focus Compose UI, chat and screens, Client" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="chat and screens" data-node-context="Client">
-          <title>Compose UI · chat and screens · Client</title>
-          <rect x="230" y="300" width="160" height="60" rx="6" class="c-mask"/>
-          <rect x="230" y="300" width="160" height="60" rx="6" class="c-frontend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(236 306) scale(0.6875)">
+        <g id="node-ui" data-node-id="ui" data-node-label="Compose UI" tabindex="0" role="button" aria-label="Focus Compose UI, chat · tasks · projects, Client" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="chat · tasks · projects" data-node-context="Client">
+          <title>Compose UI · chat · tasks · projects · Client</title>
+          <rect x="200" y="320" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="200" y="320" width="150" height="60" rx="6" class="c-frontend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(206 326) scale(0.6875)">
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="310" y="328" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Compose UI</text>
-        <text data-detail="context" x="310" y="344" class="t-muted" font-size="9" text-anchor="middle">chat and screens</text>
+          <text data-node-label="" data-detail-anchor="" x="275" y="348" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Compose UI</text>
+        <text data-detail="context" x="275" y="364" class="t-muted" font-size="9" text-anchor="middle">chat · tasks · projects</text>
         </g>
 
-        <g id="node-vm" data-node-id="vm" data-node-label="ViewModel" tabindex="0" role="button" aria-label="Focus ViewModel, chat state, Client" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="chat state" data-node-context="Client">
-          <title>ViewModel · chat state · Client</title>
-          <rect x="430" y="300" width="160" height="60" rx="6" class="c-mask"/>
-          <rect x="430" y="300" width="160" height="60" rx="6" class="c-frontend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(436 306) scale(0.6875)">
+        <g id="node-vm" data-node-id="vm" data-node-label="ChatDetailViewModel" tabindex="0" role="button" aria-label="Focus ChatDetailViewModel, request · context · stream, Client" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="request · context · stream" data-node-context="Client">
+          <title>ChatDetailViewModel · request · context · stream · Client</title>
+          <rect x="390" y="320" width="180" height="60" rx="6" class="c-mask"/>
+          <rect x="390" y="320" width="180" height="60" rx="6" class="c-frontend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(396 326) scale(0.6875)">
             <rect x="2" y="3" width="12" height="10" rx="2"/>
             <path d="M2 6.5h12"/>
             <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
             <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="510" y="328" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ViewModel</text>
-        <text data-detail="context" x="510" y="344" class="t-muted" font-size="9" text-anchor="middle">chat state</text>
+          <text data-node-label="" data-detail-anchor="" x="480" y="348" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ChatDetailViewModel</text>
+        <text data-detail="context" x="480" y="364" class="t-muted" font-size="9" text-anchor="middle">request · context · stream</text>
         </g>
 
-        <g id="node-repo" data-node-id="repo" data-node-label="AiRepository" tabindex="0" role="button" aria-label="Focus AiRepository, send · context window, Data &amp; Models" aria-pressed="false" data-node-kind="backend" data-node-sublabel="send · context window" data-node-context="Data &amp; Models">
-          <title>AiRepository · send · context window · Data &amp; Models</title>
-          <rect x="680" y="300" width="165" height="60" rx="6" class="c-mask"/>
-          <rect x="680" y="300" width="165" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(686 306) scale(0.6875)">
+        <g id="node-runner" data-node-id="runner" data-node-label="AgentTaskRunner" tabindex="0" role="button" aria-label="Focus AgentTaskRunner, journal · steps · control, Supervised runtime" aria-pressed="false" data-node-kind="backend" data-node-sublabel="journal · steps · control" data-node-context="Supervised runtime">
+          <title>AgentTaskRunner · journal · steps · control · Supervised runtime</title>
+          <rect x="660" y="320" width="190" height="64" rx="6" class="c-mask"/>
+          <rect x="660" y="320" width="190" height="64" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(666 326) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="762.5" y="328" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AiRepository</text>
-        <text data-detail="context" x="762.5" y="344" class="t-muted" font-size="9" text-anchor="middle">send · context window</text>
+          <text data-node-label="" data-detail-anchor="" x="755" y="350" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentTaskRunner</text>
+        <text data-detail="context" x="755" y="366" class="t-muted" font-size="9" text-anchor="middle">journal · steps · control</text>
         </g>
 
-        <g id="node-providers" data-node-id="providers" data-node-label="LLM Providers" tabindex="0" role="button" aria-label="Focus LLM Providers, DeepSeek · OpenAI · OpenRouter, Data &amp; Models" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="DeepSeek · OpenAI · OpenRouter" data-node-context="Data &amp; Models">
-          <title>LLM Providers · DeepSeek · OpenAI · OpenRouter · Data &amp; Models</title>
-          <rect x="680" y="140" width="180" height="60" rx="6" class="c-mask"/>
-          <rect x="680" y="140" width="180" height="60" rx="6" class="c-cloud" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(686 146) scale(0.6875)">
-            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="770" y="168" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">LLM Providers</text>
-        <text data-detail="context" x="770" y="184" class="t-muted" font-size="9" text-anchor="middle">DeepSeek · OpenAI · OpenRouter</text>
-        </g>
-
-        <g id="node-localai" data-node-id="localai" data-node-label="Local Models" tabindex="0" role="button" aria-label="Focus Local Models, LiteRT (Gemma / Qwen), Data &amp; Models" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="LiteRT (Gemma / Qwen)" data-node-context="Data &amp; Models">
-          <title>Local Models · LiteRT (Gemma / Qwen) · Data &amp; Models</title>
-          <rect x="680" y="460" width="170" height="60" rx="6" class="c-mask"/>
-          <rect x="680" y="460" width="170" height="60" rx="6" class="c-cloud" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(686 466) scale(0.6875)">
-            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="765" y="488" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Local Models</text>
-        <text data-detail="context" x="765" y="504" class="t-muted" font-size="9" text-anchor="middle">LiteRT (Gemma / Qwen)</text>
-        </g>
-
-        <g id="node-room" data-node-id="room" data-node-label="Room (DB)" tabindex="0" role="button" aria-label="Focus Room (DB), messages · memory, Data &amp; Models" aria-pressed="false" data-node-kind="database" data-node-sublabel="messages · memory" data-node-context="Data &amp; Models">
-          <title>Room (DB) · messages · memory · Data &amp; Models</title>
-          <rect x="430" y="460" width="150" height="60" rx="6" class="c-mask"/>
-          <rect x="430" y="460" width="150" height="60" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(436 466) scale(0.6875)">
-            <ellipse cx="8" cy="4" rx="5" ry="2"/>
-            <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="505" y="488" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Room (DB)</text>
-        <text data-detail="context" x="505" y="504" class="t-muted" font-size="9" text-anchor="middle">messages · memory</text>
-        </g>
-
-        <g id="node-core" data-node-id="core" data-node-label="Agent Core" tabindex="0" role="button" aria-label="Focus Agent Core, DecisionEngine, Agent Core" aria-pressed="false" data-node-kind="backend" data-node-sublabel="DecisionEngine" data-node-context="Agent Core">
-          <title>Agent Core · DecisionEngine · Agent Core</title>
-          <rect x="950" y="300" width="165" height="64" rx="6" class="c-mask"/>
-          <rect x="950" y="300" width="165" height="64" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(956 306) scale(0.6875)">
+        <g id="node-planner" data-node-id="planner" data-node-label="AgentPlanner" tabindex="0" role="button" aria-label="Focus AgentPlanner, semantic tool choice, Supervised runtime" aria-pressed="false" data-node-kind="backend" data-node-sublabel="semantic tool choice" data-node-context="Supervised runtime">
+          <title>AgentPlanner · semantic tool choice · Supervised runtime</title>
+          <rect x="660" y="140" width="190" height="60" rx="6" class="c-mask"/>
+          <rect x="660" y="140" width="190" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(666 146) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1032.5" y="330" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Agent Core</text>
-        <text data-detail="context" x="1032.5" y="346" class="t-muted" font-size="9" text-anchor="middle">DecisionEngine</text>
+          <text data-node-label="" data-detail-anchor="" x="755" y="168" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentPlanner</text>
+        <text data-detail="context" x="755" y="184" class="t-muted" font-size="9" text-anchor="middle">semantic tool choice</text>
         </g>
 
-        <g id="node-planner" data-node-id="planner" data-node-label="Planner" tabindex="0" role="button" aria-label="Focus Planner, AgentPlanner · PlanningAgent, Agent Core" aria-pressed="false" data-node-kind="backend" data-node-sublabel="AgentPlanner · PlanningAgent" data-node-context="Agent Core">
-          <title>Planner · AgentPlanner · PlanningAgent · Agent Core</title>
-          <rect x="1130" y="140" width="170" height="60" rx="6" class="c-mask"/>
-          <rect x="1130" y="140" width="170" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1136 146) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1215" y="168" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Planner</text>
-        <text data-detail="context" x="1215" y="184" class="t-muted" font-size="9" text-anchor="middle">AgentPlanner · PlanningAgent</text>
-        </g>
-
-        <g id="node-react" data-node-id="react" data-node-label="ReAct Loop" tabindex="0" role="button" aria-label="Focus ReAct Loop, agent steps, Agent Core" aria-pressed="false" data-node-kind="backend" data-node-sublabel="agent steps" data-node-context="Agent Core">
-          <title>ReAct Loop · agent steps · Agent Core</title>
-          <rect x="1130" y="260" width="160" height="60" rx="6" class="c-mask"/>
-          <rect x="1130" y="260" width="160" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1136 266) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1210" y="288" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ReAct Loop</text>
-        <text data-detail="context" x="1210" y="304" class="t-muted" font-size="9" text-anchor="middle">agent steps</text>
-        </g>
-
-        <g id="node-taskqueue" data-node-id="taskqueue" data-node-label="Task Runner" tabindex="0" role="button" aria-label="Focus Task Runner, TaskQueue · ProjectStore, Agent Core" aria-pressed="false" data-node-kind="backend" data-node-sublabel="TaskQueue · ProjectStore" data-node-context="Agent Core">
-          <title>Task Runner · TaskQueue · ProjectStore · Agent Core</title>
-          <rect x="1130" y="380" width="165" height="60" rx="6" class="c-mask"/>
-          <rect x="1130" y="380" width="165" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1136 386) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1212.5" y="408" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Task Runner</text>
-        <text data-detail="context" x="1212.5" y="424" class="t-muted" font-size="9" text-anchor="middle">TaskQueue · ProjectStore</text>
-        </g>
-
-        <g id="node-codegen" data-node-id="codegen" data-node-label="Code Generator" tabindex="0" role="button" aria-label="Focus Code Generator, CodeGenerator, Agent Core" aria-pressed="false" data-node-kind="backend" data-node-sublabel="CodeGenerator" data-node-context="Agent Core">
-          <title>Code Generator · CodeGenerator · Agent Core</title>
-          <rect x="1130" y="500" width="160" height="60" rx="6" class="c-mask"/>
-          <rect x="1130" y="500" width="160" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1136 506) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1210" y="528" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Code Generator</text>
-        <text data-detail="context" x="1210" y="544" class="t-muted" font-size="9" text-anchor="middle">CodeGenerator</text>
-        </g>
-
-        <g id="node-skills" data-node-id="skills" data-node-label="Skills &amp; Tools" tabindex="0" role="button" aria-label="Focus Skills &amp; Tools, SkillRegistry · tools, Extensions &amp; Control" aria-pressed="false" data-node-kind="backend" data-node-sublabel="SkillRegistry · tools" data-node-context="Extensions &amp; Control">
-          <title>Skills &amp; Tools · SkillRegistry · tools · Extensions &amp; Control</title>
-          <rect x="1350" y="140" width="175" height="60" rx="6" class="c-mask"/>
-          <rect x="1350" y="140" width="175" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1356 146) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1437.5" y="168" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Skills &amp; Tools</text>
-        <text data-detail="context" x="1437.5" y="184" class="t-muted" font-size="9" text-anchor="middle">SkillRegistry · tools</text>
-        </g>
-
-        <g id="node-python" data-node-id="python" data-node-label="Python (Chaquopy)" tabindex="0" role="button" aria-label="Focus Python (Chaquopy), PythonSkill, Extensions &amp; Control" aria-pressed="false" data-node-kind="backend" data-node-sublabel="PythonSkill" data-node-context="Extensions &amp; Control">
-          <title>Python (Chaquopy) · PythonSkill · Extensions &amp; Control</title>
-          <rect x="1350" y="260" width="160" height="60" rx="6" class="c-mask"/>
-          <rect x="1350" y="260" width="160" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1356 266) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1430" y="288" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Python (Chaquopy)</text>
-        <text data-detail="context" x="1430" y="304" class="t-muted" font-size="9" text-anchor="middle">PythonSkill</text>
-        </g>
-
-        <g id="node-verify" data-node-id="verify" data-node-label="Code Verification" tabindex="0" role="button" aria-label="Focus Code Verification, syntax · smoke · HTML/JS, Extensions &amp; Control" aria-pressed="false" data-node-kind="security" data-node-sublabel="syntax · smoke · HTML/JS" data-node-context="Extensions &amp; Control">
-          <title>Code Verification · syntax · smoke · HTML/JS · Extensions &amp; Control</title>
-          <rect x="1350" y="380" width="175" height="64" rx="6" class="c-mask"/>
-          <rect x="1350" y="380" width="175" height="64" rx="6" class="c-security" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(1356 386) scale(0.6875)">
+        <g id="node-policy" data-node-id="policy" data-node-label="PlanValidator + Policy" tabindex="0" role="button" aria-label="Focus PlanValidator + Policy, approval · risk · fallback, Supervised runtime" aria-pressed="false" data-node-kind="security" data-node-sublabel="approval · risk · fallback" data-node-context="Supervised runtime">
+          <title>PlanValidator + Policy · approval · risk · fallback · Supervised runtime</title>
+          <rect x="940" y="140" width="190" height="64" rx="6" class="c-mask"/>
+          <rect x="940" y="140" width="190" height="64" rx="6" class="c-security" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(946 146) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1437.5" y="410" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Code Verification</text>
-        <text data-detail="context" x="1437.5" y="426" class="t-muted" font-size="9" text-anchor="middle">syntax · smoke · HTML/JS</text>
+          <text data-node-label="" data-detail-anchor="" x="1035" y="170" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">PlanValidator + Policy</text>
+        <text data-detail="context" x="1035" y="186" class="t-muted" font-size="9" text-anchor="middle">approval · risk · fallback</text>
         </g>
 
-        <g id="node-files" data-node-id="files" data-node-label="Workspace Files" tabindex="0" role="button" aria-label="Focus Workspace Files, FileManager · safe paths, Extensions &amp; Control" aria-pressed="false" data-node-kind="database" data-node-sublabel="FileManager · safe paths" data-node-context="Extensions &amp; Control">
-          <title>Workspace Files · FileManager · safe paths · Extensions &amp; Control</title>
-          <rect x="1350" y="500" width="175" height="60" rx="6" class="c-mask"/>
-          <rect x="1350" y="500" width="175" height="60" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(1356 506) scale(0.6875)">
+        <g id="node-executor" data-node-id="executor" data-node-label="AgentStepExecutor" tabindex="0" role="button" aria-label="Focus AgentStepExecutor, skills · tools · LLM, Supervised runtime" aria-pressed="false" data-node-kind="backend" data-node-sublabel="skills · tools · LLM" data-node-context="Supervised runtime">
+          <title>AgentStepExecutor · skills · tools · LLM · Supervised runtime</title>
+          <rect x="940" y="320" width="190" height="64" rx="6" class="c-mask"/>
+          <rect x="940" y="320" width="190" height="64" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(946 326) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1035" y="350" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentStepExecutor</text>
+        <text data-detail="context" x="1035" y="366" class="t-muted" font-size="9" text-anchor="middle">skills · tools · LLM</text>
+        </g>
+
+        <g id="node-verifier" data-node-id="verifier" data-node-label="AgentVerifier" tabindex="0" role="button" aria-label="Focus AgentVerifier, evidence · contract, Supervised runtime" aria-pressed="false" data-node-kind="security" data-node-sublabel="evidence · contract" data-node-context="Supervised runtime">
+          <title>AgentVerifier · evidence · contract · Supervised runtime</title>
+          <rect x="1220" y="320" width="180" height="64" rx="6" class="c-mask"/>
+          <rect x="1220" y="320" width="180" height="64" rx="6" class="c-security" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(1226 326) scale(0.6875)">
+            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
+            <path d="m5.8 8 1.5 1.5 3-3"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1310" y="350" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AgentVerifier</text>
+        <text data-detail="context" x="1310" y="366" class="t-muted" font-size="9" text-anchor="middle">evidence · contract</text>
+        </g>
+
+        <g id="node-answer" data-node-id="answer" data-node-label="Answer" tabindex="0" role="button" aria-label="Focus Answer, text · file · refusal, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="text · file · refusal" data-node-context="Architecture component">
+          <title>Answer · text · file · refusal · Architecture component</title>
+          <rect x="1490" y="320" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="1490" y="320" width="150" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1496 326) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1565" y="348" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Answer</text>
+        <text data-detail="context" x="1565" y="364" class="t-muted" font-size="9" text-anchor="middle">text · file · refusal</text>
+        </g>
+
+        <g id="node-context" data-node-id="context" data-node-label="MemoryContextBuilder" tabindex="0" role="button" aria-label="Focus MemoryContextBuilder, profile · graph · history, Memory &amp; data" aria-pressed="false" data-node-kind="backend" data-node-sublabel="profile · graph · history" data-node-context="Memory &amp; data">
+          <title>MemoryContextBuilder · profile · graph · history · Memory &amp; data</title>
+          <rect x="390" y="520" width="190" height="60" rx="6" class="c-mask"/>
+          <rect x="390" y="520" width="190" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(396 526) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="485" y="548" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">MemoryContextBuilder</text>
+        <text data-detail="context" x="485" y="564" class="t-muted" font-size="9" text-anchor="middle">profile · graph · history</text>
+        </g>
+
+        <g id="node-memory" data-node-id="memory" data-node-label="MemoryRepository" tabindex="0" role="button" aria-label="Focus MemoryRepository, facts · candidates · graph, Memory &amp; data" aria-pressed="false" data-node-kind="backend" data-node-sublabel="facts · candidates · graph" data-node-context="Memory &amp; data">
+          <title>MemoryRepository · facts · candidates · graph · Memory &amp; data</title>
+          <rect x="670" y="520" width="190" height="60" rx="6" class="c-mask"/>
+          <rect x="670" y="520" width="190" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(676 526) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="765" y="548" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">MemoryRepository</text>
+        <text data-detail="context" x="765" y="564" class="t-muted" font-size="9" text-anchor="middle">facts · candidates · graph</text>
+        </g>
+
+        <g id="node-room" data-node-id="room" data-node-label="Room v28" tabindex="0" role="button" aria-label="Focus Room v28, chat · memory · journal, Memory &amp; data" aria-pressed="false" data-node-kind="database" data-node-sublabel="chat · memory · journal" data-node-context="Memory &amp; data">
+          <title>Room v28 · chat · memory · journal · Memory &amp; data</title>
+          <rect x="940" y="520" width="170" height="60" rx="6" class="c-mask"/>
+          <rect x="940" y="520" width="170" height="60" rx="6" class="c-database" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(946 526) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1437.5" y="528" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Workspace Files</text>
-        <text data-detail="context" x="1437.5" y="544" class="t-muted" font-size="9" text-anchor="middle">FileManager · safe paths</text>
+          <text data-node-label="" data-detail-anchor="" x="1025" y="548" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Room v28</text>
+        <text data-detail="context" x="1025" y="564" class="t-muted" font-size="9" text-anchor="middle">chat · memory · journal</text>
+        </g>
+
+        <g id="node-home" data-node-id="home" data-node-label="HomeSkill" tabindex="0" role="button" aria-label="Focus HomeSkill, LAN · devices · HA REST, Capabilities" aria-pressed="false" data-node-kind="backend" data-node-sublabel="LAN · devices · HA REST" data-node-context="Capabilities">
+          <title>HomeSkill · LAN · devices · HA REST · Capabilities</title>
+          <rect x="1220" y="520" width="180" height="60" rx="6" class="c-mask"/>
+          <rect x="1220" y="520" width="180" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1226 526) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1310" y="548" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">HomeSkill</text>
+        <text data-detail="context" x="1310" y="564" class="t-muted" font-size="9" text-anchor="middle">LAN · devices · HA REST</text>
+        </g>
+
+        <g id="node-apps" data-node-id="apps" data-node-label="AppLaunchSkill" tabindex="0" role="button" aria-label="Focus AppLaunchSkill, search · launch · manage, Capabilities" aria-pressed="false" data-node-kind="backend" data-node-sublabel="search · launch · manage" data-node-context="Capabilities">
+          <title>AppLaunchSkill · search · launch · manage · Capabilities</title>
+          <rect x="1220" y="660" width="180" height="60" rx="6" class="c-mask"/>
+          <rect x="1220" y="660" width="180" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1226 666) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1310" y="688" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">AppLaunchSkill</text>
+        <text data-detail="context" x="1310" y="704" class="t-muted" font-size="9" text-anchor="middle">search · launch · manage</text>
+        </g>
+
+        <g id="node-proactive" data-node-id="proactive" data-node-label="Proactive + ContextEngine" tabindex="0" role="button" aria-label="Focus Proactive + ContextEngine, rules · LLM · digest, Background" aria-pressed="false" data-node-kind="backend" data-node-sublabel="rules · LLM · digest" data-node-context="Background">
+          <title>Proactive + ContextEngine · rules · LLM · digest · Background</title>
+          <rect x="40" y="520" width="190" height="60" rx="6" class="c-mask"/>
+          <rect x="40" y="520" width="190" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(46 526) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="135" y="548" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Proactive + ContextEngine</text>
+        <text data-detail="context" x="135" y="564" class="t-muted" font-size="9" text-anchor="middle">rules · LLM · digest</text>
+        </g>
+
+        <g id="node-providers" data-node-id="providers" data-node-label="LLM providers" tabindex="0" role="button" aria-label="Focus LLM providers, cloud · local · tools, Models" aria-pressed="false" data-node-kind="cloud" data-node-sublabel="cloud · local · tools" data-node-context="Models">
+          <title>LLM providers · cloud · local · tools · Models</title>
+          <rect x="1220" y="140" width="170" height="60" rx="6" class="c-mask"/>
+          <rect x="1220" y="140" width="170" height="60" rx="6" class="c-cloud" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="cloud" class="semantic-sigil s-cloud" transform="translate(1226 146) scale(0.6875)">
+            <path d="M4.3 12.5h7.3a2.4 2.4 0 0 0 .2-4.8 4 4 0 0 0-7.5-1.3A3.1 3.1 0 0 0 4.3 12.5Z"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="1305" y="168" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">LLM providers</text>
+        <text data-detail="context" x="1305" y="184" class="t-muted" font-size="9" text-anchor="middle">cloud · local · tools</text>
         </g>
 
         <!-- Connection labels -->
 
 
-        <g data-detail="context" data-edge-from="vm" data-edge-to="repo" data-edge-label="sendMessage" data-edge-key="2" data-edge-id="vm-repo">
-          <rect x="603.6" y="310" width="62.8" height="14" rx="3" class="c-mask"/>
-          <text x="635" y="320" class="t-edge-default" font-size="8" text-anchor="middle">sendMessage</text>
+        <g data-detail="context" data-edge-from="vm" data-edge-to="runner" data-edge-label="run(request)" data-edge-key="2" data-edge-id="vm-runner">
+          <rect x="581.2" y="330" width="67.6" height="14" rx="3" class="c-mask"/>
+          <text x="615" y="340" class="t-edge-default" font-size="8" text-anchor="middle">run(request)</text>
         </g>
-        <g data-detail="context" data-edge-from="repo" data-edge-to="providers" data-edge-label="LLM request" data-edge-key="3" data-edge-id="repo-prov">
-          <rect x="731.1" y="280" width="62.8" height="14" rx="3" class="c-mask"/>
-          <text x="762.5" y="290" class="t-edge-default" font-size="8" text-anchor="middle">LLM request</text>
+        <g data-detail="context" data-edge-from="vm" data-edge-to="context" data-edge-label="build context" data-edge-key="3" data-edge-id="vm-context">
+          <rect x="454.3" y="384" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="490.5" y="394" class="t-edge-default" font-size="8" text-anchor="middle">build context</text>
         </g>
-        <g data-detail="context" data-edge-from="repo" data-edge-to="localai" data-edge-label="local" data-edge-key="4" data-edge-id="repo-local">
-          <rect x="722.5" y="403" width="34" height="14" rx="3" class="c-mask"/>
-          <text x="739.5" y="413" class="t-edge-default" font-size="8" text-anchor="middle">local</text>
+        <g data-detail="context" data-edge-from="context" data-edge-to="memory" data-edge-label="facts + graph" data-edge-key="4" data-edge-id="context-memory">
+          <rect x="588.8" y="530" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="625" y="540" class="t-edge-default" font-size="8" text-anchor="middle">facts + graph</text>
         </g>
-        <g data-detail="context" data-edge-from="vm" data-edge-to="room" data-edge-label="history" data-edge-key="5" data-edge-id="vm-room">
-          <rect x="460.4" y="403" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="482.2" y="413" class="t-edge-default" font-size="8" text-anchor="middle">history</text>
+        <g data-detail="context" data-edge-from="memory" data-edge-to="room" data-edge-label="persist" data-edge-key="5" data-edge-id="memory-room">
+          <rect x="878.2" y="530" width="43.6" height="14" rx="3" class="c-mask"/>
+          <text x="900" y="540" class="t-edge-default" font-size="8" text-anchor="middle">persist</text>
         </g>
-        <g data-detail="context" data-edge-from="repo" data-edge-to="core" data-edge-label="processQuery" data-edge-key="6" data-edge-id="repo-core">
-          <rect x="863.7" y="310" width="67.6" height="14" rx="3" class="c-mask"/>
-          <text x="897.5" y="320" class="t-edge-default" font-size="8" text-anchor="middle">processQuery</text>
+        <g data-detail="context" data-edge-from="runner" data-edge-to="planner" data-edge-label="plan" data-edge-key="6" data-edge-id="runner-planner">
+          <rect x="712" y="253" width="30" height="14" rx="3" class="c-mask"/>
+          <text x="727" y="263" class="t-edge-default" font-size="8" text-anchor="middle">plan</text>
         </g>
-
-
-
-
-
-
-
-
+        <g data-detail="context" data-edge-from="planner" data-edge-to="policy" data-edge-label="validate" data-edge-key="7" data-edge-id="planner-policy">
+          <rect x="870.8" y="150" width="48.4" height="14" rx="3" class="c-mask"/>
+          <text x="895" y="160" class="t-edge-default" font-size="8" text-anchor="middle">validate</text>
+        </g>
+        <g data-detail="context" data-edge-from="policy" data-edge-to="executor" data-edge-label="allow / fallback" data-edge-key="8" data-edge-id="policy-executor">
+          <rect x="935.2" y="255" width="86.8" height="14" rx="3" class="c-mask"/>
+          <text x="978.6" y="265" class="t-edge-default" font-size="8" text-anchor="middle">allow / fallback</text>
+        </g>
+        <g data-detail="context" data-edge-from="runner" data-edge-to="executor" data-edge-label="steps" data-edge-key="9" data-edge-id="runner-executor">
+          <rect x="878" y="332" width="34" height="14" rx="3" class="c-mask"/>
+          <text x="895" y="342" class="t-edge-default" font-size="8" text-anchor="middle">steps</text>
+        </g>
+        <g data-detail="context" data-edge-from="executor" data-edge-to="room" data-edge-label="journal" data-edge-key="10" data-edge-id="executor-room">
+          <rect x="971.4000000000001" y="445" width="43.6" height="14" rx="3" class="c-mask"/>
+          <text x="993.2" y="455" class="t-edge-default" font-size="8" text-anchor="middle">journal</text>
+        </g>
+        <g data-detail="context" data-edge-from="executor" data-edge-to="home" data-edge-label="skill/tool" data-edge-key="11" data-edge-id="executor-home">
+          <rect x="1150.5" y="432" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="1179.5" y="442" class="t-edge-default" font-size="8" text-anchor="middle">skill/tool</text>
+        </g>
+        <g data-detail="context" data-edge-from="executor" data-edge-to="apps" data-edge-label="skill/tool" data-edge-key="12" data-edge-id="executor-apps">
+          <rect x="1079.5" y="497" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="1108.5" y="507" class="t-edge-default" font-size="8" text-anchor="middle">skill/tool</text>
+        </g>
+        <g data-detail="context" data-edge-from="executor" data-edge-to="providers" data-edge-label="LLM" data-edge-key="13" data-edge-id="executor-providers">
+          <rect x="1158.5" y="240" width="30" height="14" rx="3" class="c-mask"/>
+          <text x="1173.5" y="250" class="t-edge-default" font-size="8" text-anchor="middle">LLM</text>
+        </g>
+        <g data-detail="context" data-edge-from="executor" data-edge-to="verifier" data-edge-label="output" data-edge-key="14" data-edge-id="executor-verifier">
+          <rect x="1155.6" y="332" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="1175" y="342" class="t-edge-default" font-size="8" text-anchor="middle">output</text>
+        </g>
+        <g data-detail="context" data-edge-from="verifier" data-edge-to="runner" data-edge-label="evidence / repair" data-edge-key="15" data-edge-id="verifier-runner">
+          <rect x="1127.2" y="276" width="91.6" height="14" rx="3" class="c-mask"/>
+          <text x="1173" y="286" class="t-edge-dashed" font-size="8" text-anchor="middle">evidence / repair</text>
+        </g>
+        <g data-detail="context" data-edge-from="verifier" data-edge-to="answer" data-edge-label="accept" data-edge-key="16" data-edge-id="verifier-answer">
+          <rect x="1425.6" y="332" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="1445" y="342" class="t-edge-default" font-size="8" text-anchor="middle">accept</text>
+        </g>
+        <g data-detail="context" data-edge-from="proactive" data-edge-to="vm" data-edge-label="push / chat" data-edge-key="17" data-edge-id="proactive-vm">
+          <rect x="219.1" y="476" width="62.8" height="14" rx="3" class="c-mask"/>
+          <text x="250.5" y="486" class="t-edge-dashed" font-size="8" text-anchor="middle">push / chat</text>
+        </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
         <g data-graph-role="structural-frame-label" data-composition-frame-id="0" data-composition-frame-kind="region" data-composition-frame-label="Client">
-          <rect data-graph-role="structural-frame-label-mask" x="204" y="278" width="47.045164890322575" height="18" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="208" y="292.2903235806452" class="t-cloud" font-size="10.29032358064516" font-weight="600">Client</text>
+          <rect data-graph-role="structural-frame-label-mask" x="14" y="298" width="49.019358438709666" height="18" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="18" y="312.83871067741933" class="t-cloud" font-size="10.838710677419353" font-weight="600">Client</text>
         </g>
 
-        <g data-graph-role="structural-frame-label" data-composition-frame-id="1" data-composition-frame-kind="region" data-composition-frame-label="Data &amp; Models">
-          <rect data-graph-role="structural-frame-label-mask" x="404" y="118" width="90.26452392903224" height="18" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="408" y="132.29032358064515" class="t-cloud" font-size="10.29032358064516" font-weight="600">Data &amp; Models</text>
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="1" data-composition-frame-kind="region" data-composition-frame-label="Supervised runtime">
+          <rect data-graph-role="structural-frame-label-mask" x="634" y="118" width="127.05807531612902" height="18" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="638" y="132.83871067741936" class="t-cloud" font-size="10.838710677419353" font-weight="600">Supervised runtime</text>
         </g>
 
-        <g data-graph-role="structural-frame-label" data-composition-frame-id="2" data-composition-frame-kind="region" data-composition-frame-label="Agent Core">
-          <rect data-graph-role="structural-frame-label-mask" x="924" y="118" width="71.74194148387096" height="18" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="928" y="132.29032358064515" class="t-cloud" font-size="10.29032358064516" font-weight="600">Agent Core</text>
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="2" data-composition-frame-kind="region" data-composition-frame-label="Memory &amp; data">
+          <rect data-graph-role="structural-frame-label-mask" x="364" y="498" width="94.54194328387095" height="18" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="368" y="512.8387106774194" class="t-cloud" font-size="10.838710677419353" font-weight="600">Memory &amp; data</text>
         </g>
 
-        <g data-graph-role="structural-frame-label" data-composition-frame-id="3" data-composition-frame-kind="region" data-composition-frame-label="Extensions &amp; Control">
-          <rect data-graph-role="structural-frame-label-mask" x="1324" y="118" width="133.48388296774192" height="18" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="1328" y="132.29032358064515" class="t-cloud" font-size="10.29032358064516" font-weight="600">Extensions &amp; Control</text>
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="3" data-composition-frame-kind="region" data-composition-frame-label="Capabilities">
+          <rect data-graph-role="structural-frame-label-mask" x="1194" y="498" width="88.03871687741933" height="18" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="1198" y="512.8387106774194" class="t-cloud" font-size="10.838710677419353" font-weight="600">Capabilities</text>
+        </g>
+
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="4" data-composition-frame-kind="region" data-composition-frame-label="Models">
+          <rect data-graph-role="structural-frame-label-mask" x="1194" y="118" width="49.019358438709666" height="18" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="1198" y="132.83871067741936" class="t-cloud" font-size="10.838710677419353" font-weight="600">Models</text>
+        </g>
+
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="5" data-composition-frame-kind="region" data-composition-frame-label="Background">
+          <rect data-graph-role="structural-frame-label-mask" x="14" y="498" width="75.03226406451613" height="18" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="18" y="512.8387106774194" class="t-cloud" font-size="10.838710677419353" font-weight="600">Background</text>
         </g>
 
         <!-- Legend -->
         <g data-legend="" data-legend-bridge="">
-          <text x="40" y="612" class="t-primary" font-size="12" font-weight="650">Legend</text>
-          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="Frontend" data-legend-x="40" data-legend-baseline="632" data-legend-width="83">
-            <rect x="40" y="623" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
-            <text x="62" y="632" class="t-muted" font-size="10" font-weight="500">Frontend</text>
+          <text x="40" y="772" class="t-primary" font-size="12" font-weight="650">Legend</text>
+          <g data-legend-semantic-kind="frontend" data-legend-kind="frontend" data-legend-label="Frontend" data-legend-x="40" data-legend-baseline="792" data-legend-width="83">
+            <rect x="40" y="783" width="16" height="10" rx="2.5" class="c-frontend" stroke-width="1"/>
+            <text x="62" y="792" class="t-muted" font-size="10" font-weight="500">Frontend</text>
           </g>
-          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Backend" data-legend-x="145" data-legend-baseline="632" data-legend-width="78">
-            <rect x="145" y="623" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
-            <text x="167" y="632" class="t-muted" font-size="10" font-weight="500">Backend</text>
+          <g data-legend-semantic-kind="backend" data-legend-kind="backend" data-legend-label="Backend" data-legend-x="145" data-legend-baseline="792" data-legend-width="78">
+            <rect x="145" y="783" width="16" height="10" rx="2.5" class="c-backend" stroke-width="1"/>
+            <text x="167" y="792" class="t-muted" font-size="10" font-weight="500">Backend</text>
           </g>
-          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Database" data-legend-x="245" data-legend-baseline="632" data-legend-width="83">
-            <rect x="245" y="623" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
-            <text x="267" y="632" class="t-muted" font-size="10" font-weight="500">Database</text>
+          <g data-legend-semantic-kind="database" data-legend-kind="database" data-legend-label="Database" data-legend-x="245" data-legend-baseline="792" data-legend-width="83">
+            <rect x="245" y="783" width="16" height="10" rx="2.5" class="c-database" stroke-width="1"/>
+            <text x="267" y="792" class="t-muted" font-size="10" font-weight="500">Database</text>
           </g>
-          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="Cloud" data-legend-x="350" data-legend-baseline="632" data-legend-width="68">
-            <rect x="350" y="623" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
-            <text x="372" y="632" class="t-muted" font-size="10" font-weight="500">Cloud</text>
+          <g data-legend-semantic-kind="cloud" data-legend-kind="cloud" data-legend-label="Cloud" data-legend-x="350" data-legend-baseline="792" data-legend-width="68">
+            <rect x="350" y="783" width="16" height="10" rx="2.5" class="c-cloud" stroke-width="1"/>
+            <text x="372" y="792" class="t-muted" font-size="10" font-weight="500">Cloud</text>
           </g>
-          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="Security" data-legend-x="440" data-legend-baseline="632" data-legend-width="83">
-            <rect x="440" y="623" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
-            <text x="462" y="632" class="t-muted" font-size="10" font-weight="500">Security</text>
+          <g data-legend-semantic-kind="security" data-legend-kind="security" data-legend-label="Security" data-legend-x="440" data-legend-baseline="792" data-legend-width="83">
+            <rect x="440" y="783" width="16" height="10" rx="2.5" class="c-security" stroke-width="1"/>
+            <text x="462" y="792" class="t-muted" font-size="10" font-weight="500">Security</text>
           </g>
-          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="External" data-legend-x="545" data-legend-baseline="632" data-legend-width="83">
-            <rect x="545" y="623" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
-            <text x="567" y="632" class="t-muted" font-size="10" font-weight="500">External</text>
+          <g data-legend-semantic-kind="external" data-legend-kind="external" data-legend-label="External" data-legend-x="545" data-legend-baseline="792" data-legend-width="83">
+            <rect x="545" y="783" width="16" height="10" rx="2.5" class="c-external" stroke-width="1"/>
+            <text x="567" y="792" class="t-muted" font-size="10" font-weight="500">External</text>
           </g>
         </g>
       </svg>
@@ -5530,22 +5609,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="card">
         <div class="card-header">
           <div class="card-dot cyan"></div>
-          <h3>Layers</h3>
+          <h3>Principles</h3>
         </div>
         <ul>
-          <li>Compose UI → ViewModel → AiRepository</li>
-          <li>Agent core is UI-independent</li>
+          <li>One supervised runtime instead of direct skill calls</li>
+          <li>The plan is validated before execution</li>
+          <li>Every step leaves evidence and a journal entry</li>
         </ul>
       </div>
 
       <div class="card">
         <div class="card-header">
           <div class="card-dot emerald"></div>
-          <h3>Agent</h3>
+          <h3>Memory</h3>
         </div>
         <ul>
-          <li>DecisionEngine picks: plan / ReAct / task</li>
-          <li>Code generation and Python execution</li>
+          <li>Profile and graph are injected into context</li>
+          <li>Candidates are explicitly marked</li>
+          <li>Facts can be corrected and deleted</li>
         </ul>
       </div>
 
@@ -5555,8 +5636,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>Control</h3>
         </div>
         <ul>
-          <li>Generated code is verified before execution</li>
-          <li>Paths stay inside the workspace</li>
+          <li>Risk/approval policy for external and irreversible actions</li>
+          <li>Replan/repair after a failed step</li>
+          <li>The final answer passes a type check</li>
         </ul>
       </div>
     </div>
@@ -13914,12 +13996,5 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     });
   </script>
-<style id="lang-switch-style">
-#lang-switch .lang-pill{display:inline-flex;align-items:center;justify-content:center;min-width:2.2rem;padding:0.35rem 0.5rem;border-radius:0.5rem;font:600 0.75rem/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.02em;text-decoration:none;color:var(--text-muted);border:1px solid transparent;transition:background .15s,color .15s}
-#lang-switch a.lang-pill:hover{color:var(--text);background:color-mix(in srgb,var(--panel-border) 55%,transparent)}
-#lang-switch .lang-pill[aria-current="true"]{color:var(--text);background:color-mix(in srgb,#E08A1E 20%,transparent);border-color:color-mix(in srgb,#E08A1E 50%,transparent)}
-#lang-switch .lang-sep{width:1px;height:1.05rem;margin:0 .22rem;background:color-mix(in srgb,var(--panel-border) 90%,transparent)}
-#lang-switch a.lang-scheme{display:inline-flex;align-items:center;padding:0.35rem 0.6rem;border-radius:0.5rem;font:500 0.75rem/1 system-ui,-apple-system,"Segoe UI",sans-serif;text-decoration:none;color:var(--text-muted);border:1px solid transparent;transition:background .15s,color .15s;white-space:nowrap}
-#lang-switch a.lang-scheme:hover{color:var(--text);background:color-mix(in srgb,var(--panel-border) 55%,transparent)}
-</style></body>
+</body>
 </html>

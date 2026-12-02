@@ -2,15 +2,9 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "PAi Android — жизненный цикл задачи агента",
+    "title": "PAi Android — путь запроса в supervised-агенте",
     "output": "docs/pai-agent-workflow.ru.html",
-    "quality_profile": "showcase",
-    "repository": {
-      "url": "https://github.com/Psycho051378/PAi_Android",
-      "revision": "3b21f0e872f63892a1e2a7a22411669e3e11be8d",
-      "provider": "github",
-      "link_mode": "web"
-    }
+    "quality_profile": "showcase"
   },
   "lanes": [
     {
@@ -18,25 +12,17 @@
       "label": "Клиент"
     },
     {
-      "id": "core",
-      "label": "Ядро: репозиторий и решение"
+      "id": "runtime",
+      "label": "Supervised runtime"
     },
     {
-      "id": "model",
-      "label": "Модели",
+      "id": "control",
+      "label": "Контроль и восстановление",
       "variant": "exception"
     },
     {
-      "id": "exec",
-      "label": "Исполнение агента"
-    },
-    {
-      "id": "skills",
-      "label": "Скиллы и Python"
-    },
-    {
-      "id": "out",
-      "label": "Ответ"
+      "id": "capabilities",
+      "label": "Память и состояние"
     }
   ],
   "phases": [
@@ -44,36 +30,31 @@
       "id": "intake",
       "label": "Приём",
       "fromCol": 0,
-      "toCol": 0
+      "toCol": 1
     },
     {
-      "id": "route",
-      "label": "Маршрут",
-      "fromCol": 1,
-      "toCol": 2,
-      "variant": "emphasis"
+      "id": "prepare",
+      "label": "Контекст и журнал",
+      "fromCol": 2,
+      "toCol": 3
     },
     {
-      "id": "process",
-      "label": "Обработка",
-      "fromCol": 3,
-      "toCol": 4
-    },
-    {
-      "id": "reply",
-      "label": "Ответ",
-      "fromCol": 5,
+      "id": "act",
+      "label": "План · исполнение · проверка",
+      "fromCol": 4,
       "toCol": 5,
-      "variant": "dashed"
+      "variant": "emphasis"
     }
   ],
   "mainPath": [
     "user",
     "ui",
     "vm",
-    "repo",
-    "de",
-    "react",
+    "runner",
+    "planner",
+    "policy",
+    "executor",
+    "verifier",
     "answer"
   ],
   "nodes": [
@@ -92,192 +73,89 @@
       "col": 1,
       "type": "frontend",
       "label": "Compose UI",
-      "sublabel": "чат и экраны",
-      "width": 132,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/MainActivity.kt",
-          "line": 32
-        }
-      ]
+      "sublabel": "чат · задачи",
+      "width": 132
     },
     {
       "id": "vm",
       "lane": "client",
       "col": 2,
       "type": "frontend",
-      "label": "ViewModel",
-      "sublabel": "ChatDetailViewModel",
-      "width": 134,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/presentation/chat/ChatDetailViewModel.kt",
-          "line": 340
-        }
-      ]
-    },
-    {
-      "id": "repo",
-      "lane": "core",
-      "col": 2,
-      "type": "backend",
-      "label": "AiRepository",
-      "sublabel": "контекст-окно",
-      "width": 134,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/data/repository/AiRepository.kt",
-          "line": 56
-        }
-      ]
-    },
-    {
-      "id": "de",
-      "lane": "core",
-      "col": 3,
-      "type": "backend",
-      "label": "DecisionEngine",
-      "sublabel": "навык · план · ReAct",
-      "width": 140,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/DecisionEngine.kt",
-          "line": 352
-        }
-      ]
-    },
-    {
-      "id": "net",
-      "lane": "model",
-      "col": 3,
-      "type": "cloud",
-      "label": "Сетевой провайдер",
-      "sublabel": "DeepSeek · OpenAI",
-      "width": 140,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/data/model/ProviderSettings.kt",
-          "line": 12
-        }
-      ]
-    },
-    {
-      "id": "planner",
-      "lane": "exec",
-      "col": 4,
-      "type": "backend",
-      "label": "Планировщик",
-      "sublabel": "запрос · AgentPlanner",
-      "width": 134,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/AgentPlanner.kt",
-          "line": 37
-        }
-      ],
-      "yOffset": -140
-    },
-    {
-      "id": "taskq",
-      "lane": "exec",
-      "col": 4,
-      "yOffset": 96,
-      "type": "backend",
-      "label": "TaskQueue",
-      "sublabel": "проект · по шагам",
-      "width": 134,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/TaskQueue.kt",
-          "line": 17
-        }
-      ]
-    },
-    {
-      "id": "react",
-      "lane": "exec",
-      "col": 5,
-      "type": "backend",
-      "label": "ReAct-цикл",
-      "sublabel": "шаги агента",
-      "width": 124,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/ReActAgent.kt",
-          "line": 25
-        }
-      ],
-      "yOffset": -140
-    },
-    {
-      "id": "codegen",
-      "lane": "exec",
-      "col": 5,
-      "yOffset": 96,
-      "type": "backend",
-      "label": "CodeGenerator",
-      "sublabel": "файлы и exec",
-      "width": 124,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/CodeGenerator.kt",
-          "line": 12
-        }
-      ]
-    },
-    {
-      "id": "skills",
-      "lane": "skills",
-      "col": 3,
-      "type": "backend",
-      "label": "Скиллы и инструменты",
-      "sublabel": "SkillRegistry · tools",
-      "width": 150,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/Skill.kt",
-          "line": 99
-        }
-      ]
-    },
-    {
-      "id": "python",
-      "lane": "skills",
-      "col": 4,
-      "type": "backend",
-      "label": "Python (Chaquopy)",
-      "sublabel": "PythonSkill",
-      "width": 140,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/skills/PythonSkill.kt",
-          "line": 17
-        }
-      ]
-    },
-    {
-      "id": "files",
-      "lane": "skills",
-      "col": 5,
-      "type": "database",
-      "label": "Файлы workspace",
-      "sublabel": "проверка и запись",
-      "width": 140,
-      "sources": [
-        {
-          "path": "app/src/main/java/com/pai/android/agent/FileManager.kt",
-          "line": 19
-        }
-      ]
+      "label": "ChatDetailViewModel",
+      "sublabel": "запрос · контекст",
+      "width": 160
     },
     {
       "id": "answer",
-      "lane": "out",
+      "lane": "client",
       "col": 5,
       "type": "backend",
-      "label": "Ответ пользователю",
-      "sublabel": "текст или файл",
+      "label": "Ответ агента",
+      "sublabel": "текст · файл · отказ",
       "width": 140
+    },
+    {
+      "id": "runner",
+      "lane": "runtime",
+      "col": 3,
+      "type": "backend",
+      "label": "AgentTaskRunner",
+      "sublabel": "журнал · шаги",
+      "width": 150
+    },
+    {
+      "id": "planner",
+      "lane": "runtime",
+      "col": 4,
+      "type": "backend",
+      "label": "AgentPlanner",
+      "sublabel": "semantic tool choice",
+      "width": 150
+    },
+    {
+      "id": "executor",
+      "lane": "runtime",
+      "col": 5,
+      "type": "backend",
+      "label": "AgentStepExecutor",
+      "sublabel": "skills · tools · LLM",
+      "width": 150
+    },
+    {
+      "id": "policy",
+      "lane": "control",
+      "col": 4,
+      "type": "security",
+      "label": "Policy / Approval",
+      "sublabel": "risk · consent",
+      "width": 150
+    },
+    {
+      "id": "verifier",
+      "lane": "control",
+      "col": 5,
+      "type": "security",
+      "label": "AgentVerifier",
+      "sublabel": "evidence · contract",
+      "width": 150
+    },
+    {
+      "id": "memory",
+      "lane": "capabilities",
+      "col": 2,
+      "type": "backend",
+      "label": "MemoryContextBuilder",
+      "sublabel": "профиль · граф",
+      "width": 160
+    },
+    {
+      "id": "room",
+      "lane": "capabilities",
+      "col": 3,
+      "type": "database",
+      "label": "Room v28",
+      "sublabel": "журнал · память",
+      "width": 150
     }
   ],
   "edges": [
@@ -292,117 +170,130 @@
       "to": "vm"
     },
     {
-      "id": "vm-repo",
+      "id": "vm-runner",
       "from": "vm",
-      "to": "repo",
-      "label": "sendMessage"
+      "to": "runner",
+      "label": "run(request)"
     },
     {
-      "id": "repo-de",
-      "from": "repo",
-      "to": "de",
-      "label": "processQuery"
+      "id": "vm-memory",
+      "from": "vm",
+      "to": "memory",
+      "label": "build context",
+      "variant": "dashed"
     },
     {
-      "id": "repo-net",
-      "from": "repo",
-      "to": "net",
-      "label": "LLM"
-    },
-    {
-      "id": "de-planner",
-      "from": "de",
+      "id": "runner-planner",
+      "from": "runner",
       "to": "planner",
-      "label": "план",
-      "role": "branch"
+      "label": "plan"
     },
     {
-      "id": "de-taskq",
-      "from": "de",
-      "to": "taskq",
-      "label": "проект",
-      "role": "branch"
-    },
-    {
-      "id": "de-react",
-      "from": "de",
-      "to": "react",
-      "label": "шаги",
-      "role": "branch"
-    },
-    {
-      "id": "de-skills",
-      "from": "de",
-      "to": "skills",
-      "label": "навык",
-      "role": "branch"
-    },
-    {
-      "id": "taskq-codegen",
-      "from": "taskq",
-      "to": "codegen"
-    },
-    {
-      "id": "codegen-files",
-      "from": "codegen",
-      "to": "files",
-      "label": "запись"
-    },
-    {
-      "id": "skills-python",
-      "from": "skills",
-      "to": "python"
-    },
-    {
-      "id": "python-files",
-      "from": "python",
-      "to": "files"
-    },
-    {
-      "id": "react-answer",
-      "from": "react",
-      "to": "answer",
-      "label": "ответ"
-    },
-    {
-      "id": "files-answer",
-      "from": "files",
-      "to": "answer",
-      "label": "файл-ответ"
-    },
-    {
-      "id": "planner-react",
+      "id": "planner-policy",
       "from": "planner",
-      "to": "react",
-      "label": "план >2 шагов",
-      "role": "branch"
+      "to": "policy",
+      "label": "validate",
+      "variant": "security"
+    },
+    {
+      "id": "policy-executor",
+      "from": "policy",
+      "to": "executor",
+      "label": "allow",
+      "variant": "emphasis"
+    },
+    {
+      "id": "executor-verifier",
+      "from": "executor",
+      "to": "verifier",
+      "label": "output"
+    },
+    {
+      "id": "verifier-answer",
+      "from": "verifier",
+      "to": "answer",
+      "label": "accept",
+      "fromSide": "right",
+      "toSide": "right",
+      "via": [
+        [
+          1055,
+          367
+        ],
+        [
+          1055,
+          119
+        ]
+      ],
+      "labelAt": [
+        1055,
+        240
+      ]
+    },
+    {
+      "id": "verifier-planner",
+      "from": "verifier",
+      "to": "planner",
+      "label": "repair / replan",
+      "variant": "dashed",
+      "role": "return",
+      "toSide": "top",
+      "fromSide": "bottom",
+      "via": [
+        [
+          957,
+          421
+        ],
+        [
+          700,
+          421
+        ],
+        [
+          700,
+          207
+        ],
+        [
+          799,
+          207
+        ]
+      ],
+      "labelAt": [
+        800,
+        421
+      ]
+    },
+    {
+      "id": "runner-room",
+      "from": "runner",
+      "to": "room",
+      "label": "journal",
+      "variant": "dashed"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "Решение",
+      "title": "Один контур",
       "items": [
-        "DecisionEngine выбирает: навык / план / ReAct",
-        "Контекст-окно и провайдер берёт AiRepository",
-        "Планировщик запроса (AgentPlanner) собирает план шагов и сам зовёт LLM",
-        "План >2 шагов → делегирование в ReAct-цикл"
-      ]
-    },
-    {
-      "dot": "emerald",
-      "title": "Исполнение",
-      "items": [
-        "TaskQueue ведёт проект по шагам",
-        "CodeGenerator пишет файлы и запускает Python"
+        "Запрос всегда входит через ViewModel и AgentTaskRunner",
+        "План проверяется Policy до исполнения",
+        "Шаги и evidence остаются в Room"
       ]
     },
     {
       "dot": "rose",
-      "title": "Контроль",
+      "title": "Восстановление",
       "items": [
-        "Сгенерированный код проверяется перед запуском",
-        "Пути не выходят за workspace"
+        "Verifier возвращает задачу на repair/replan",
+        "Read-only задачи возобновляются после рестарта"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Возможности",
+      "items": [
+        "Home Network, приложения, Python и память — обычные tools",
+        "Проактивные подсказки доставляются отдельным потоком"
       ]
     }
   ]
