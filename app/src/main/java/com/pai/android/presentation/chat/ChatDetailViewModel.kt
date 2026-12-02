@@ -22,6 +22,7 @@ import com.pai.android.data.repository.SummaryRepository
 import com.pai.android.data.model.SummaryType
 import com.pai.android.data.memory.FactExtractionService
 import com.pai.android.data.memory.MemoryContextBuilder
+import com.pai.android.data.memory.RecentDialogueFormatter
 import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.FileManager
@@ -1475,9 +1476,21 @@ class ChatDetailViewModel @Inject constructor(
         // не трогаем состояние и не пишем ответ в чат.
         if (currentJob !== sendMessageJob) return
         try {
-            // Получаем контекст чата
+            // Получаем контекст чата. Предыдущий диалог даём агенту явно:
+            // память может обрезать recent-секцию, и follow-up «зачем ты
+            // прислал код?» терял исходную задачу.
             val chatHistory = chatRepository.getMessages(chatId)
-            val context = buildEnhancedContext(chatId, query)
+            val dialogueContext = RecentDialogueFormatter.format(
+                chatHistory,
+                excludeMessageId = userMessage.id
+            )
+            val context = buildString {
+                if (dialogueContext.isNotBlank()) {
+                    appendLine(dialogueContext)
+                    appendLine()
+                }
+                append(buildEnhancedContext(chatId, query))
+            }
             
             println("🧠 DecisionEngine: обрабатываю запрос через AI")
             

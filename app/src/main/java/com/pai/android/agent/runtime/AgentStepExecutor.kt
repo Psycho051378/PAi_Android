@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentResponse
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.SkillRegistry
@@ -349,14 +350,19 @@ class AgentStepExecutor @Inject constructor(
         request: AgentRunRequest
     ): StepExecution {
         val query = params["query"]?.toString()?.takeIf { it.isNotBlank() } ?: request.query
-        val isCodeTask = isCodeRequest(query)
+        // Код пишем только тогда, когда его просит сам пользователь, а не
+        // когда планировщик случайно назвал шаг «напиши скрипт».
+        val isCodeTask = AgentPlanQuality.isCodeTask(request.query) && isCodeRequest(query)
         val maxTokens = if (isCodeTask) 4096 else null
         val messages = listOf(Message.createUserMessage("agent_step", query))
+        val originalIntent = request.query.take(800)
         val baseSystem = if (isCodeTask) {
-            "Ты выполняешь шаг задачи агента. Верни полный рабочий код без пояснений " +
-                "и без markdown-обёрток. Не оставляй заглушек."
+            "Ты выполняешь шаг задачи агента. Исходный запрос пользователя: $originalIntent. " +
+                "Верни полный рабочий код без пояснений и без markdown-обёрток. Не оставляй заглушек."
         } else {
-            "Ты выполняешь шаг задачи агента. Ответь по делу и не выдумывай результат."
+            "Ты выполняешь шаг задачи агента. Исходный запрос пользователя: $originalIntent. " +
+                "Ответь по делу и не выдумывай результат. Не создавай программы и скрипты, " +
+                "если пользователь не просил код: верни готовый текст."
         }
 
         suspend fun request(system: String): Result<com.pai.android.data.model.AiResponse> =
@@ -430,6 +436,26 @@ class AgentStepExecutor @Inject constructor(
                 return StepExecution(success = true, output = text)
             }
         }
+        // Не принимаем код как ответ на не-кодовую задачу. Иначе модель
+        // «сохраняет вывод в файл» генерацией скрипта, а пользователь
+        // получает исходник вместо результата.
+        if (!isCodeTask && looksLikeCodeAnswer(text)) {
+            println("⚠️ AgentStepExecutor: получен код вместо текста, повторяю с явным запретом")
+            result = request(
+                "$baseSystem\nПредыдущий ответ содержал исходный код. Пользователь не просил код. " +
+                    "Верни готовый текстовый результат без кода, скриптов и markdown-обёрток."
+            )
+            val retryText = clean(result.getOrNull()?.text.orEmpty())
+            if (retryText.isNotBlank() && !looksLikeCodeAnswer(retryText)) {
+                text = retryText
+            } else {
+                return StepExecution(
+                    success = false,
+                    output = text.take(4000),
+                    error = "Модель вернула исходный код вместо готового текста"
+                )
+            }
+        }
         return if (text.isNotBlank()) {
             StepExecution(success = true, output = text)
         } else {
@@ -445,6 +471,44 @@ class AgentStepExecutor @Inject constructor(
     private fun isCodeRequest(text: String): Boolean = Regex(
         "html|css|javascript|\\bjs\\b|код|игр|тетрис|tetris|сайт|страниц|script|python|kotlin|java|программ"
     ).containsMatchIn(text.lowercase())
+
+    /** Ответ содержит исходник, а не готовый текст. */
+    private fun looksLikeCodeAnswer(text: String): Boolean {
+        val trimmed = text.trimStart()
+        if (trimmed.isBlank()) return false
+        val codeLanguages = setOf(
+            "python", "py", "javascript", "js", "html", "css", "java", "kotlin",
+            "kt", "typescript", "ts", "bash", "sh", "sql", "xml", "json"
+        )
+        if (trimmed.startsWith("```")) {
+            val language = trimmed.removePrefix("```")
+                .lineSequence().firstOrNull()?.trim()?.lowercase().orEmpty()
+            if (language !in setOf("markdown", "md", "text", "txt")) return true
+        }
+        if (trimmed.startsWith("#!") ||
+            trimmed.startsWith("<!DOCTYPE", ignoreCase = true) ||
+            trimmed.startsWith("<html", ignoreCase = true)
+        ) {
+            return true
+        }
+        val fenced = Regex(
+            """```([A-Za-z0-9_+-]*)[ \t]*\r?\n(.*?)```""",
+            RegexOption.DOT_MATCHES_ALL
+        ).find(trimmed)
+        if (fenced != null) {
+            val language = fenced.groupValues[1].lowercase()
+            val looksLikeCode = language in codeLanguages ||
+                (language.isBlank() && fenced.value.length * 2 >= trimmed.length)
+            if (looksLikeCode) return true
+        }
+        val firstLine = trimmed.lineSequence()
+            .firstOrNull { it.isNotBlank() }
+            ?.trim()
+            .orEmpty()
+        return Regex(
+            """^(def |class |import |from |function |package |public\s+(class|interface)|fun\s+\w+\s*\()"""
+        ).containsMatchIn(firstLine)
+    }
 
     private fun stripCodeFences(text: String): String {
         val blocks = Regex(

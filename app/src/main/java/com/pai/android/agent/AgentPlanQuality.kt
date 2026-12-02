@@ -1,0 +1,144 @@
+package com.pai.android.agent
+
+import com.pai.android.agent.runtime.ToolCommandAliases
+
+/**
+ * Дешёвые детерминированные проверки плана до его выполнения.
+ *
+ * Планировщик — языковая модель, и она иногда подменяет задачу: например,
+ * на просьбу «найди курс и сохрани вывод в файл» предлагает написать
+ * Python-скрипт, который якобы сделает всё сам. Такой план нельзя исполнять:
+ * пользователь получит код вместо результата.
+ *
+ * Здесь нет попытки понять весь замысел — только отсекаются явно неверные
+ * планы, после чего планировщик получает второй шанс с точным замечанием.
+ */
+object AgentPlanQuality {
+
+    private val codeTaskWords = listOf(
+        "код", "скрипт", "программ", "python", "питон", "kotlin", "java",
+        "javascript", "html", "css", "игр", "сайт", "страниц", "приложен",
+        "code", "script", "program", "game", "website", "app"
+    )
+
+    private val createWords = listOf(
+        "сделай", "создай", "напиши", "написать", "сгенерируй", "исправь", "доработ",
+        "переделай", "create", "make", "build", "generate", "write", "fix"
+    )
+
+    /** Просит ли пользователь именно код/проект, а не готовый текст. */
+    fun isCodeTask(query: String): Boolean {
+        val lower = query.lowercase()
+        if (hasCodeNegation(lower)) return false
+        return createWords.any { lower.contains(it) } &&
+            codeTaskWords.any { lower.contains(it) }
+    }
+
+    /** Просит ли пользователь сохранить результат в файл. */
+    fun requiresFileOutput(query: String): Boolean {
+        val lower = query.lowercase()
+        val save = listOf(
+            "сохрани", "сохранить", "запиши", "записать", "выгрузи", "выгрузить",
+            "save", "write", "output", "export"
+        ).any { lower.contains(it) }
+        val file = lower.contains("файл") ||
+            Regex("""\bfile\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower) ||
+            lower.contains("to file")
+        return save && file
+    }
+
+    /** Есть ли в плане шаг записи готового содержимого в файл. */
+    fun hasFileWriteStep(plan: AgentPlan): Boolean = plan.steps.any { step ->
+        val skill = step.skillName.trim().lowercase().removePrefix("tool_")
+        if (skill == "office") {
+            val officeAction = (step.params["action"] ?: step.params["command"] ?: "")
+                .toString().lowercase()
+            return@any officeAction.contains("create") ||
+                officeAction.contains("word") ||
+                officeAction.contains("excel") ||
+                officeAction.contains("pptx")
+        }
+        val params = ToolCommandAliases.normalize(step.skillName, step.params)
+        val command = params["command"]?.toString()?.trim()?.lowercase().orEmpty()
+        skill == "file_system" && command in setOf("write_file", "append_file")
+    }
+
+    /**
+     * План просит модель написать программу, хотя пользователь просил
+     * обычный результат. Это главный признак «код вместо отчёта».
+     */
+    fun hasUnexpectedCodeStep(userQuery: String, plan: AgentPlan): Boolean {
+        if (isCodeTask(userQuery)) return false
+        return plan.steps.any { step ->
+            val skill = step.skillName.trim().lowercase().removePrefix("tool_")
+            if (skill == "python" || skill == "project_build") return@any true
+            if (skill != "ai_chat") return@any false
+            val text = buildString {
+                append(step.description)
+                append(' ')
+                append(step.params["query"]?.toString().orEmpty())
+                append(' ')
+                append(step.params["goal"]?.toString().orEmpty())
+            }.lowercase()
+            looksLikeCodeInstruction(text)
+        }
+    }
+
+    /** Первое нарушение качества плана или null, если план приемлем. */
+    fun issue(userQuery: String, plan: AgentPlan): String? {
+        if (plan.steps.isEmpty()) return "План не содержит шагов."
+        if (hasUnexpectedCodeStep(userQuery, plan)) {
+            return "Пользователь не просил писать код или скрипт. " +
+                "Нужен готовый текст результата, а не программа, которая его создаст."
+        }
+        if (!isCodeTask(userQuery) && requiresFileOutput(userQuery)) {
+            if (!hasFileWriteStep(plan)) {
+                return "Пользователь просит сохранить результат в файл, но в плане нет " +
+                    "шага file_system с командой write_file/append_file."
+            }
+            if (hasInvalidFileContentReference(plan)) {
+                return "Содержимое файла ссылается на результат шага, который ещё не " +
+                    "выполнен (или не имеет result_as). Сначала подготовь текст, потом записывай файл."
+            }
+        }
+        return null
+    }
+
+    /**
+     * content файловой записи может ссылаться только на уже выполненные шаги.
+     * Иначе в файл попадёт буквальная строка "{report}".
+     */
+    private fun hasInvalidFileContentReference(plan: AgentPlan): Boolean {
+        val definedBefore = mutableSetOf<String>()
+        val variable = Regex("""[{]([A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)?[}]""")
+        for (step in plan.steps) {
+            val skill = step.skillName.trim().lowercase().removePrefix("tool_")
+            if (skill == "file_system") {
+                val params = ToolCommandAliases.normalize(step.skillName, step.params)
+                val command = params["command"]?.toString()?.trim()?.lowercase().orEmpty()
+                if (command in setOf("write_file", "append_file")) {
+                    val content = params["content"]?.toString().orEmpty()
+                    val referenced = variable.findAll(content)
+                        .map { it.groupValues[1] }
+                        .toList()
+                    if (referenced.any { it !in definedBefore }) return true
+                }
+            }
+            step.outputVariable?.takeIf { it.isNotBlank() }?.let { definedBefore += it }
+        }
+        return false
+    }
+
+    private fun looksLikeCodeInstruction(text: String): Boolean {
+        if (hasCodeNegation(text)) return false
+        val asksToWrite = listOf(
+            "напиши", "создай", "сгенерируй", "подготовь код", "write", "generate", "create"
+        ).any { text.contains(it) }
+        if (!asksToWrite) return false
+        return codeTaskWords.any { text.contains(it) }
+    }
+
+    private fun hasCodeNegation(text: String): Boolean = listOf(
+        "не пиши код", "без кода", "не нужен код", "not code", "no code"
+    ).any { text.contains(it) }
+}

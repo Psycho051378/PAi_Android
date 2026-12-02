@@ -50,6 +50,12 @@ Thumbs.db
 *.html
 !docs/*.html
 memory/
+# The rule above is for workspace notes; source code lives in a package
+# named memory too and must stay versioned.
+!app/src/main/java/com/pai/android/data/memory/
+!app/src/main/java/com/pai/android/data/memory/**
+!app/src/test/java/com/pai/android/data/memory/
+!app/src/test/java/com/pai/android/data/memory/**
 log.txt
 temp_log.txt
 tmp_log.txt

@@ -529,50 +529,79 @@ class AgentTaskRunner @Inject constructor(
     fun reject(requestId: String): Boolean = approvalBroker.reject(requestId)
 
     /**
-     * «Попробуй ещё раз» в чате относится к последней задаче этого чата,
-     * а не к случайному активному проекту. Повторяем исходную формулировку.
+     * «Попробуй ещё раз» и «я просил другое» относятся к последней задаче
+     * этого чата, а не к случайному активному проекту. Повторяем исходную
+     * формулировку и прикладываем замечание пользователя.
      */
     private suspend fun resolveRetryRequest(request: AgentRunRequest): AgentRunRequest {
         if (request.chatId.isBlank()) return request
         val previous = repository.getLatestForChat(request.chatId) ?: return request
-        if (previous.status !in setOf(
-                AgentTaskStatus.FAILED.name,
-                AgentTaskStatus.CANCELLED.name
-            )
-        ) {
-            return request
-        }
         if (previous.query.isBlank() || RetryIntent.matches(previous.query)) return request
-        val deterministic = RetryIntent.analyze(request.query)
-        val semantic = if (!deterministic.isRetry) {
-            retryIntentResolver.isRetry(request.query, previous.query, previous.error)
-        } else {
-            false
+
+        val retryable = previous.status in setOf(
+            AgentTaskStatus.FAILED.name,
+            AgentTaskStatus.CANCELLED.name
+        )
+        val correction = !retryable &&
+            previous.status == AgentTaskStatus.COMPLETED.name &&
+            CorrectionIntent.matches(request.query)
+
+        if (!retryable && !correction) return request
+
+        if (retryable) {
+            val deterministic = RetryIntent.analyze(request.query)
+            val semantic = if (!deterministic.isRetry) {
+                retryIntentResolver.isRetry(request.query, previous.query, previous.error)
+            } else {
+                false
+            }
+            if (!deterministic.isRetry && !semantic) return request
+            println("[agent] retry intent: reusing query from task ${previous.id.take(8)}")
+            val clarification = deterministic.residualInstruction.ifBlank {
+                if (semantic) request.query else ""
+            }
+            val effectiveQuery = if (clarification.isBlank()) {
+                previous.query
+            } else {
+                previous.query + "\nУточнение пользователя: " + clarification.take(800)
+            }
+            val retryContext = buildString {
+                append(request.context)
+                appendLine()
+                appendLine("[ПОВТОР] Пользователь просит повторить предыдущую задачу этого чата.")
+                appendLine("Исходная задача: ${previous.query.take(1200)}")
+                if (clarification.isNotBlank()) {
+                    appendLine("Уточнение: ${clarification.take(800)}")
+                }
+                previous.error?.takeIf { it.isNotBlank() }?.let {
+                    appendLine("Предыдущая ошибка: ${it.take(600)}")
+                }
+                appendLine("Не переключайся на другие проекты или чаты.")
+            }.take(12_000)
+            return request.copy(query = effectiveQuery, context = retryContext)
         }
-        if (!deterministic.isRetry && !semantic) return request
-        println("[agent] retry intent: reusing query from task ${previous.id.take(8)}")
-        val clarification = deterministic.residualInstruction.ifBlank {
-            if (semantic) request.query else ""
-        }
-        val effectiveQuery = if (clarification.isBlank()) {
-            previous.query
-        } else {
-            previous.query + "\nУточнение пользователя: " + clarification.take(800)
-        }
-        val retryContext = buildString {
+
+        // Последняя задача завершилась, но пользователь говорит, что
+        // результат не тот. Не объясняем «задачи нет», а переделываем
+        // исходную задачу с явным замечанием.
+        println("[agent] correction intent: redoing task ${previous.id.take(8)}")
+        val effectiveQuery = previous.query +
+            "\nЗамечание пользователя: " + request.query.take(800)
+        val correctionContext = buildString {
             append(request.context)
             appendLine()
-            appendLine("[ПОВТОР] Пользователь просит повторить предыдущую задачу этого чата.")
+            appendLine("[ИСПРАВЛЕНИЕ] Пользователь недоволен предыдущим результатом этого чата.")
             appendLine("Исходная задача: ${previous.query.take(1200)}")
-            if (clarification.isNotBlank()) {
-                appendLine("Уточнение: ${clarification.take(800)}")
+            appendLine("Замечание: ${request.query.take(800)}")
+            previous.answer?.takeIf { it.isNotBlank() }?.let {
+                appendLine("Предыдущий ответ (не повторяй его ошибку): ${it.take(1200)}")
             }
             previous.error?.takeIf { it.isNotBlank() }?.let {
-                appendLine("Предыдущая ошибка: ${it.take(600)}")
+                appendLine("Ошибка: ${it.take(600)}")
             }
-            appendLine("Не переключайся на другие проекты или чаты.")
+            appendLine("Выполни исходную задачу заново с учётом замечания. Не переключайся на другие проекты или чаты.")
         }.take(12_000)
-        return request.copy(query = effectiveQuery, context = retryContext)
+        return request.copy(query = effectiveQuery, context = correctionContext)
     }
 
     private fun availableSkills(): Set<String> {
