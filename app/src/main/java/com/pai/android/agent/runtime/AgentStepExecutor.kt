@@ -306,8 +306,14 @@ class AgentStepExecutor @Inject constructor(
         compact: Boolean = false
     ): String {
         val goal = params["goal"]?.toString()?.takeIf { it.isNotBlank() } ?: step.title
-        val dependencies = step.dependsOn.mapNotNull { id ->
-            results[id]?.takeIf { it.isNotBlank() }?.let { id to it }
+        val dependencies = if (isSynthesis) {
+            // Финальный synthesis собирает всё, включая результаты шагов,
+            // выполненных до replan'а.
+            results.entries.take(16).map { it.key to it.value }
+        } else {
+            step.dependsOn.mapNotNull { id ->
+                results[id]?.takeIf { it.isNotBlank() }?.let { id to it }
+            }
         }
         val contextLimit = when {
             compact -> 2_000

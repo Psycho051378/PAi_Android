@@ -1,0 +1,125 @@
+package com.pai.android.agent.runtime
+
+import com.pai.android.agent.runtime.HybridPlanParser.StepDraft
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Перепланирование оставшейся части задачи после неустранимого сбоя шага.
+ *
+ * Получает исходную цель, уже выполненные результаты, упавший шаг и остаток
+ * старого плана. Manager возвращает новый план только для оставшейся работы;
+ * завершённые результаты сохраняются и доступны новым шагам.
+ */
+@Singleton
+class ReplanPlanner @Inject constructor(
+    private val gateway: HybridModelGateway,
+    private val hybridPlanFactory: HybridPlanFactory
+) {
+
+    suspend fun replan(
+        request: AgentRunRequest,
+        failedSpec: TaskStepSpec,
+        execution: StepExecution,
+        completed: List<Pair<TaskStepSpec, String>>,
+        remaining: List<TaskStepSpec>,
+        results: Map<String, String>,
+        replanNumber: Int
+    ): TaskPlan? {
+        val localAvailable = runCatching { gateway.localProfile().available }.getOrDefault(false)
+        val completedBlock = buildString {
+            var used = 0
+            for ((spec, output) in completed) {
+                if (used >= 5000) break
+                val part = output.take(900)
+                appendLine("- ${spec.title} [${spec.outputVariable ?: "step${spec.index}"}]: $part")
+                used += part.length
+            }
+        }.ifBlank { "(пока ничего не выполнено)" }
+        val remainingBlock = remaining.joinToString("\n") { "- ${it.title} (${it.skill})" }
+            .ifBlank { "(остальных шагов не было)" }
+        val resultKeys = results.keys.take(30).joinToString(", ").ifBlank { "(нет)" }
+
+        val prompt = buildString {
+            appendLine("Ты перепланируешь проваленную задачу мобильного агента.")
+            appendLine("Исходная задача: ${request.query.take(2000)}")
+            appendLine()
+            appendLine("Уже выполнено (не повторяй эти действия):")
+            appendLine(completedBlock)
+            appendLine()
+            appendLine("Провалившийся шаг:")
+            appendLine("- ${failedSpec.title}; skill=${failedSpec.skill}")
+            appendLine("- params=${failedSpec.params}")
+            appendLine("- error=${execution.error.orEmpty().take(1200)}")
+            if (execution.output.isNotBlank()) {
+                appendLine("- observation=${execution.output.take(1200)}")
+            }
+            appendLine()
+            appendLine("Оставшиеся шаги старого плана (можно заменить):")
+            appendLine(remainingBlock)
+            appendLine()
+            appendLine("Доступные результаты previous steps: $resultKeys")
+            appendLine("Контекст: ${request.context.take(2500)}")
+            appendLine()
+            appendLine("Правила:")
+            appendLine("- не повторяй уже успешные действия и тот же упавший шаг с теми же params;")
+            appendLine("- верни 1–6 новых шагов только для оставшейся работы;")
+            appendLine("- id шагов начинай с r${replanNumber}_;")
+            appendLine("- file_system: только list_files, read_file, write_file, append_file, create_folder,")
+            appendLine("  delete, move, rename, copy, get_file_info, edit_file;")
+            appendLine("- memory: только save_fact, search_facts, get_fact;")
+            appendLine("- для путей используй точные значения из результатов или {имя.path};")
+            appendLine("- заверши план шагом synthesis, который собирает ответ пользователю;")
+            appendLine("- если не хватает данных/подтверждения, synthesis должен прямо спросить пользователя;")
+            appendLine("- не выдумывай факты, пути и результаты.")
+            appendLine()
+            appendLine("Формат JSON:")
+            appendLine("""
+                {"goal":"...","reasoning":"...","steps":[
+                  {"id":"r${replanNumber}_1","kind":"tool","skill":"file_system","goal":"...","params":{"command":"read_file","path":"..."},"depends_on":[]},
+                  {"id":"r${replanNumber}_2","kind":"synthesis","goal":"собрать ответ","depends_on":["r${replanNumber}_1"]}
+                ]}
+            """.trimIndent())
+        }
+
+        val result = gateway.runCloud(
+            prompt = prompt,
+            systemPrompt = "Return only valid JSON for a replanned task graph.",
+            maxTokens = 2048
+        )
+        val text = result.getOrNull() ?: return null
+        val parsed = HybridPlanParser.parse(
+            jsonText = text,
+            fallbackGoal = request.query,
+            knownSkills = hybridPlanFactory.knownSkills(),
+            localAvailable = localAvailable
+        ) ?: return null
+
+        val idMap = parsed.steps.associate { it.id to "r${replanNumber}_${it.id}" }
+        val prefixed = parsed.copy(
+            steps = parsed.steps.map { draft ->
+                draft.copy(
+                    id = idMap.getValue(draft.id),
+                    dependsOn = draft.dependsOn.mapNotNull { idMap[it] }
+                )
+            }
+        )
+        val steps = hybridPlanFactory.buildSteps(prefixed, request, localAvailable)
+        if (steps.isEmpty()) return null
+        // Не разрешаем бесконечно повторять тот же упавший шаг.
+        if (steps.any {
+                it.executor == StepExecutor.TOOL &&
+                    it.skill == failedSpec.skill &&
+                    it.params == failedSpec.params
+            }
+        ) {
+            return null
+        }
+        return TaskPlan(
+            goal = prefixed.goal,
+            steps = steps,
+            reasoning = prefixed.reasoning,
+            riskLevel = steps.maxOfOrNull { it.risk } ?: RiskLevel.LOW
+        )
+    }
+}

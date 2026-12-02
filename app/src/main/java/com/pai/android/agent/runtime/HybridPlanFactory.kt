@@ -110,70 +110,77 @@ class HybridPlanFactory @Inject constructor(
             maxTokens = 1536
         )
         val text = result.getOrNull() ?: return null
-        val knownSkills = (
-            skillRegistry.getAllSkills().map { it.name } +
-                toolRegistry.getAllTools().map { it.name } +
-                setOf("ai_chat", "project_build", "project_fix", "project_test")
-            ).toSet()
         val parsed = HybridPlanParser.parse(
             jsonText = text,
             fallbackGoal = request.query,
-            knownSkills = knownSkills,
+            knownSkills = knownSkills(),
             localAvailable = profile.available
         ) ?: return null
 
-        val steps = parsed.steps.mapIndexed { index, draft ->
-            val localInputTooLarge = draft.goal.length + request.context.length > 6_000
-            val executor = when {
-                draft.kind == "tool" -> StepExecutor.TOOL
-                draft.kind == "synthesis" -> StepExecutor.SYNTHESIS
-                draft.localOnly -> StepExecutor.LOCAL
-                draft.kind == "local" && !localInputTooLarge -> StepExecutor.LOCAL
-                draft.kind == "local" -> StepExecutor.CLOUD
-                else -> StepExecutor.CLOUD
-            }
-            val params = if (executor == StepExecutor.TOOL) {
-                draft.params
-            } else {
-                mapOf(
-                    "goal" to draft.goal,
-                    "max_tokens" to draft.maxTokens,
-                    "local_only" to draft.localOnly
-                )
-            }
-            val decision = if (executor == StepExecutor.TOOL) {
-                policy.classify(draft.skill.orEmpty(), params)
-            } else {
-                ActionDecision(StepEffect.READ, RiskLevel.LOW, false, "модельный шаг")
-            }
-            TaskStepSpec(
-                index = index,
-                title = draft.goal.take(120),
-                skill = if (executor == StepExecutor.TOOL) draft.skill.orEmpty() else "ai_chat",
-                params = params,
-                outputVariable = draft.id,
-                effect = decision.effect,
-                risk = decision.risk,
-                verification = VerificationSpec.nonEmpty(),
-                expectation = draft.goal,
-                timeoutMs = when {
-                    draft.skill in setOf("project_build", "project_fix", "project_test") -> 600_000L
-                    executor == StepExecutor.LOCAL -> 90_000L
-                    else -> 120_000L
-                },
-                maxAttempts = 1,
-                idempotent = executor != StepExecutor.TOOL || decision.effect == StepEffect.READ,
-                executor = executor,
-                dependsOn = draft.dependsOn,
-                localOnly = draft.localOnly
-            )
-        }
+        val steps = buildSteps(parsed, request, profile.available)
         val risk = steps.maxOfOrNull { it.risk } ?: RiskLevel.LOW
         return TaskPlan(
             goal = parsed.goal,
             steps = steps,
             reasoning = parsed.reasoning,
             riskLevel = risk
+        )
+    }
+
+    fun knownSkills(): Set<String> = (
+        skillRegistry.getAllSkills().map { it.name } +
+            toolRegistry.getAllTools().map { it.name } +
+            setOf("ai_chat", "project_build", "project_fix", "project_test")
+        ).toSet()
+
+    fun buildSteps(
+        parsed: HybridPlanParser.Result,
+        request: AgentRunRequest,
+        localAvailable: Boolean
+    ): List<TaskStepSpec> = parsed.steps.mapIndexed { index, draft ->
+        val localInputTooLarge = draft.goal.length + request.context.length > 6_000
+        val executor = when {
+            draft.kind == "tool" -> StepExecutor.TOOL
+            draft.kind == "synthesis" -> StepExecutor.SYNTHESIS
+            draft.localOnly -> StepExecutor.LOCAL
+            draft.kind == "local" && !localInputTooLarge -> StepExecutor.LOCAL
+            draft.kind == "local" -> StepExecutor.CLOUD
+            else -> StepExecutor.CLOUD
+        }
+        val params = if (executor == StepExecutor.TOOL) {
+            draft.params
+        } else {
+            mapOf(
+                "goal" to draft.goal,
+                "max_tokens" to draft.maxTokens,
+                "local_only" to draft.localOnly
+            )
+        }
+        val decision = if (executor == StepExecutor.TOOL) {
+            policy.classify(draft.skill.orEmpty(), params)
+        } else {
+            ActionDecision(StepEffect.READ, RiskLevel.LOW, false, "модельный шаг")
+        }
+        TaskStepSpec(
+            index = index,
+            title = draft.goal.take(120),
+            skill = if (executor == StepExecutor.TOOL) draft.skill.orEmpty() else "ai_chat",
+            params = params,
+            outputVariable = draft.id,
+            effect = decision.effect,
+            risk = decision.risk,
+            verification = VerificationSpec.nonEmpty(),
+            expectation = draft.goal,
+            timeoutMs = when {
+                draft.skill in setOf("project_build", "project_fix", "project_test") -> 600_000L
+                executor == StepExecutor.LOCAL -> 90_000L
+                else -> 120_000L
+            },
+            maxAttempts = 1,
+            idempotent = executor != StepExecutor.TOOL || decision.effect == StepEffect.READ,
+            executor = executor,
+            dependsOn = draft.dependsOn,
+            localOnly = draft.localOnly && localAvailable
         )
     }
 }

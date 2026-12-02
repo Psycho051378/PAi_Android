@@ -26,6 +26,14 @@ import javax.inject.Singleton
  *  - опасный шаг не выполняется без подтверждения;
  *  - при сбое задача становится FAILED, а не «успешной» по словам модели.
  */
+/**
+ * Исполнитель плана агента.
+ *
+ * План — DAG шагов. Шаги пишутся в durable-журнал, проверяются evidence,
+ * а упавший безопасный шаг может быть точечно исправлен или заменён replan'ом.
+ */
+private const val MAX_REPLANS = 2
+
 @Singleton
 class AgentTaskRunner @Inject constructor(
     private val planner: AgentPlanner,
@@ -40,6 +48,7 @@ class AgentTaskRunner @Inject constructor(
     private val toolRegistry: ToolRegistry,
     private val hybridPlanFactory: HybridPlanFactory,
     private val stepRepairPlanner: StepRepairPlanner,
+    private val replanPlanner: ReplanPlanner,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
 
@@ -167,12 +176,14 @@ class AgentTaskRunner @Inject constructor(
 
         val outputs = mutableListOf<Pair<TaskStepSpec, String>>()
         val paths = linkedSetOf<String>()
+        var activePlan = plan
+        var replanCount = 0
 
         // Восстанавливаем результаты уже завершённых шагов (после resume).
         for (index in 0 until startIndex) {
             val done = steps.getOrNull(index) ?: continue
             if (done.status == AgentStepStatus.COMPLETED.name) {
-                val spec = plan.steps.getOrNull(index) ?: continue
+                val spec = activePlan.steps.getOrNull(index) ?: continue
                 val output = done.observation.orEmpty()
                 val key = spec.outputVariable ?: "step${spec.index}_result"
                 results[key] = output
@@ -180,8 +191,9 @@ class AgentTaskRunner @Inject constructor(
             }
         }
 
-        for (index in startIndex until plan.steps.size) {
-            var spec = plan.steps[index]
+        var index = startIndex
+        while (index < activePlan.steps.size) {
+            var spec = activePlan.steps[index]
             var stepEntity = steps.getOrNull(index)
                 ?: spec.toEntity(currentTask.id, AgentStepStatus.PENDING).also {
                     steps.add(it)
@@ -193,6 +205,7 @@ class AgentTaskRunner @Inject constructor(
                 val key = spec.outputVariable ?: "step${spec.index}_result"
                 results[key] = output
                 outputs += spec to output
+                index++
                 continue
             }
 
@@ -311,10 +324,71 @@ class AgentTaskRunner @Inject constructor(
                 )
                 steps[index] = stepEntity
                 repository.updateStep(stepEntity)
+
+                val failureText = finalExecution.error ?: finalEvidence.detail
+                val canReplan = replanCount < MAX_REPLANS &&
+                    !failureText.contains("Отклонено пользователем", ignoreCase = true) &&
+                    decision.effect != StepEffect.EXTERNAL &&
+                    decision.effect != StepEffect.IRREVERSIBLE
+                if (canReplan) {
+                    val remaining = activePlan.steps.drop(index + 1)
+                    val proposal = replanPlanner.replan(
+                        request = request,
+                        failedSpec = spec,
+                        execution = if (finalExecution.error.isNullOrBlank()) {
+                            finalExecution.copy(error = finalEvidence.detail)
+                        } else {
+                            finalExecution
+                        },
+                        completed = outputs.toList(),
+                        remaining = remaining,
+                        results = results,
+                        replanNumber = replanCount + 1
+                    )
+                    if (proposal != null) {
+                        val oldSize = activePlan.steps.size
+                        val merged = ReplanPlanMerger.merge(activePlan, proposal, index)
+                        // Незапущенные шаги старого плана заменены новым.
+                        for (oldIndex in merged.replacedIndexes) {
+                            val oldEntity = steps.getOrNull(oldIndex) ?: continue
+                            if (oldEntity.status == AgentStepStatus.COMPLETED.name) continue
+                            val skipped = oldEntity.copy(
+                                status = AgentStepStatus.SKIPPED.name,
+                                error = "Заменён replan #${replanCount + 1}",
+                                finishedAt = System.currentTimeMillis()
+                            )
+                            steps[oldIndex] = skipped
+                            repository.updateStep(skipped)
+                        }
+                        val appended = merged.appendedSteps
+                        activePlan = merged.plan
+                        appended.forEach { newStep ->
+                            val entity = newStep.toEntity(currentTask.id, AgentStepStatus.PENDING)
+                            steps.add(entity)
+                            repository.saveStep(entity)
+                        }
+                        currentTask = currentTask.copy(
+                            status = AgentTaskStatus.RUNNING.name,
+                            planJson = gson.toJson(activePlan),
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        repository.saveTask(currentTask)
+                        evidence += AgentEvidence(
+                            verified = true,
+                            type = "replan",
+                            detail = "Replan #${replanCount + 1}: ${proposal.reasoning.take(600)}"
+                        )
+                        AgentMetrics.replan()
+                        publish(currentTask, steps)
+                        replanCount++
+                        index = oldSize
+                        continue
+                    }
+                }
+
                 return fail(
                     currentTask,
-                    "Шаг ${spec.index + 1} не подтверждён: " +
-                        (finalExecution.error ?: finalEvidence.detail),
+                    "Шаг ${spec.index + 1} не подтверждён: $failureText",
                     steps
                 )
             }
@@ -344,6 +418,7 @@ class AgentTaskRunner @Inject constructor(
             steps[index] = stepEntity
             repository.updateStep(stepEntity)
             publish(currentTask, steps)
+            index++
         }
 
         currentTask = currentTask.copy(
