@@ -19,7 +19,8 @@ data class ProactiveSuggestion(
     val text: String,
     val priority: Int,          // 0-100: выше = важнее
     val category: String,       // "battery", "calendar", "location", "notification", "system"
-    val action: String = ""     // опциональное действие
+    val action: String = "",    // опциональное действие
+    val key: String = ""        // стабильный ключ сущности для dedupe
 )
 
 /**
@@ -52,8 +53,9 @@ data class ProactiveSettings(
 @Singleton
 class ProactiveTrigger @Inject constructor(
     private val locationService: LocationService,
-    private val skillRegistry: SkillRegistry,
+    private val calendarTool: com.pai.android.agent.tools.CalendarTool,
     private val geoTaskRepository: com.pai.android.data.repository.GeoTaskRepository,
+    private val feedbackStore: ProactiveFeedbackStore,
     @ApplicationContext private val context: Context
 ) {
     @Volatile
@@ -121,8 +123,23 @@ class ProactiveTrigger @Inject constructor(
             if (locationSuggestion != null) suggestions.add(locationSuggestion)
         }
 
-        // Фильтруем по минимальному приоритету
-        return suggestions.filter { it.priority >= settings.minPriority }
+        val now = System.currentTimeMillis()
+        val muted = feedbackStore.mutedCategories()
+        val snoozeUntil = feedbackStore.snoozeUntil()
+        // Обратная связь меняет приоритет, но не отменяет guardrails.
+        return suggestions
+            .filterNot {
+                ProactiveFeedbackPolicy.isSuppressed(it.category, muted, snoozeUntil, now)
+            }
+            .map {
+                it.copy(
+                    priority = ProactiveFeedbackPolicy.adjustedPriority(
+                        it.priority,
+                        feedbackStore.categoryScore(it.category)
+                    )
+                )
+            }
+            .filter { it.priority >= settings.minPriority }
             .sortedByDescending { it.priority }
     }
 
@@ -145,12 +162,14 @@ class ProactiveTrigger @Inject constructor(
             battery.batteryLevel <= 10 -> ProactiveSuggestion(
                 text = "🔋 Критический заряд: ${battery.batteryLevel}%. Поставьте на зарядку.",
                 priority = 90,
-                category = "battery"
+                category = "battery",
+                key = "battery"
             )
             battery.batteryLevel <= 20 -> ProactiveSuggestion(
                 text = "🔋 Заряд батареи: ${battery.batteryLevel}%. Скоро может понадобиться зарядка.",
                 priority = 40,
-                category = "battery"
+                category = "battery",
+                key = "battery"
             )
             else -> null
         }
@@ -158,76 +177,39 @@ class ProactiveTrigger @Inject constructor(
 
     /**
      * Правило: скоро событие в календаре.
-     * Пытается получить ближайшее событие через CalendarTool.
+     * Использует структурированный CalendarContract, а не разбор текста.
      */
     private fun checkUpcomingEvents(): ProactiveSuggestion? {
         return try {
-            val calendarSkill = skillRegistry.getSkill("tool_calendar")
-            if (calendarSkill == null) return null
+            val now = System.currentTimeMillis()
+            val event = calendarTool.upcomingEvents(
+                startTime = now,
+                endTime = now + 24L * 60 * 60 * 1000,
+                limit = 5
+            ).firstOrNull { it.startTime > now } ?: return null
 
-            val result = runBlocking {
-                calendarSkill.execute(mapOf("action" to "list_upcoming", "days" to 1))
+            val minutesUntil = ((event.startTime - now) / 60_000L).toInt()
+            when {
+                minutesUntil in 0..15 -> ProactiveSuggestion(
+                    text = "⏰ Через $minutesUntil мин: «${event.title}»! ${event.timeString}",
+                    priority = 85,
+                    category = "calendar",
+                    key = "calendar:${event.id}"
+                )
+                minutesUntil in 16..30 -> ProactiveSuggestion(
+                    text = "⏰ Через $minutesUntil мин: «${event.title}». ${event.timeString}",
+                    priority = 60,
+                    category = "calendar",
+                    key = "calendar:${event.id}"
+                )
+                minutesUntil in 31..60 -> ProactiveSuggestion(
+                    text = "⏰ Через ~$minutesUntil мин: «${event.title}» ${event.timeString}",
+                    priority = 40,
+                    category = "calendar",
+                    key = "calendar:${event.id}"
+                )
+                else -> null
             }
-            if (result !is SkillResult.Success) return null
-
-            val message = result.message
-            // Ищем событие, которое начинается скоро
-            // Парсим временные метки из ответа
-            val lines = message.lines()
-            var inEvent = false
-            var eventTitle = ""
-            var eventTime = ""
-
-            for (line in lines) {
-                val trimmed = line.trim()
-                if (trimmed.startsWith("**") && trimmed.contains(".**")) {
-                    inEvent = true
-                    eventTitle = trimmed.replace("**", "").replace(Regex("^\\d+\\.\\s*"), "")
-                    continue
-                }
-                if (inEvent && trimmed.startsWith("🕐")) {
-                    eventTime = trimmed
-                    inEvent = false
-
-                    // Парсим время: "🕐 пн, 08 июн 2026 12:00 — 13:00"
-                    val timeMatch = Regex("""(\d{2}:\d{2})""").find(eventTime)
-                    val startHour = timeMatch?.groupValues?.getOrNull(0) ?: continue
-
-                    val now = Calendar.getInstance()
-                    val currentHour = now.get(Calendar.HOUR_OF_DAY)
-                    val currentMin = now.get(Calendar.MINUTE)
-                    val parts = startHour.split(":")
-                    val eventHour = parts[0].toIntOrNull() ?: continue
-                    val eventMin = parts[1].toIntOrNull() ?: 0
-
-                    var minutesUntil = (eventHour - currentHour) * 60 + (eventMin - currentMin)
-                    // Событие завтра: в ответе календаря время без даты,
-                    // поэтому отрицательную разницу переносим на сутки.
-                    if (minutesUntil < 0 && minutesUntil > -24 * 60) {
-                        minutesUntil += 24 * 60
-                    }
-
-                    return when {
-                        minutesUntil in 0..15 -> ProactiveSuggestion(
-                            text = "⏰ Через $minutesUntil мин: «$eventTitle»! $eventTime",
-                            priority = 85,
-                            category = "calendar"
-                        )
-                        minutesUntil in 16..30 -> ProactiveSuggestion(
-                            text = "⏰ Через $minutesUntil мин: «$eventTitle». $eventTime",
-                            priority = 60,
-                            category = "calendar"
-                        )
-                        minutesUntil in 31..60 -> ProactiveSuggestion(
-                            text = "⏰ Через ~${minutesUntil}мин: «$eventTitle» $eventTime",
-                            priority = 40,
-                            category = "calendar"
-                        )
-                        else -> null
-                    }
-                }
-            }
-            null
         } catch (e: Exception) {
             android.util.Log.w("ProactiveTrigger", "checkUpcomingEvents error", e)
             null
@@ -253,7 +235,8 @@ class ProactiveTrigger @Inject constructor(
                 text = "📬 $highPriority важных уведомлений. Первое: «$preview». Проверить?",
                 priority = 50,
                 category = "notification",
-                action = "check_notifications"
+                action = "check_notifications",
+                key = "notifications:${first?.packageName ?: "unknown"}:$preview"
             )
         }
         return null
@@ -311,7 +294,8 @@ class ProactiveTrigger @Inject constructor(
                 text = "📍 Ты рядом$locationHint ($meters м)\n${nearest.label}",
                 priority = 70,
                 category = "location",
-                action = "geo_task_triggered"
+                action = "geo_task_triggered",
+                key = "geo:${nearest.id}"
             )
         } catch (e: Exception) {
             android.util.Log.w("ProactiveTrigger", "checkLocation error", e)

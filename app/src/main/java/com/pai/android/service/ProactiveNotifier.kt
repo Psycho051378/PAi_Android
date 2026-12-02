@@ -38,12 +38,12 @@ class ProactiveNotifier @Inject constructor(
     @Volatile
     private var lastAt: Long = 0L
 
-    fun postIfBackground(raw: String) {
+    fun postIfBackground(raw: String, category: String = "system") {
         if (com.pai.android.PaiApplication.isForeground) return
-        post(raw)
+        post(raw, category)
     }
 
-    fun post(raw: String) {
+    fun post(raw: String, category: String = "system") {
         val text = extractText(raw)
         if (text.isBlank()) return
         val now = System.currentTimeMillis()
@@ -61,6 +61,9 @@ class ProactiveNotifier @Inject constructor(
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val useful = actionIntent(category, ProactiveActionReceiver.ACTION_USEFUL, 1)
+        val snooze = actionIntent(category, ProactiveActionReceiver.ACTION_SNOOZE, 2)
+        val mute = actionIntent(category, ProactiveActionReceiver.ACTION_MUTE, 3)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("PAi")
@@ -69,6 +72,9 @@ class ProactiveNotifier @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            .addAction(0, "Полезно", useful)
+            .addAction(0, "Не сейчас", snooze)
+            .addAction(0, "Больше не предлагать", mute)
             .build()
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -76,6 +82,24 @@ class ProactiveNotifier @Inject constructor(
         } catch (e: Exception) {
             android.util.Log.w("ProactiveNotifier", "notify error", e)
         }
+    }
+
+    private fun actionIntent(
+        category: String,
+        action: String,
+        requestCode: Int
+    ): PendingIntent {
+        val intent = Intent(context, ProactiveActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(ProactiveActionReceiver.EXTRA_CATEGORY, category)
+            putExtra(ProactiveActionReceiver.EXTRA_NOTIFICATION_ID, NOTIFICATION_ID)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode + category.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     /** Старые источники иногда клали в поток JSON; в трее показываем текст. */

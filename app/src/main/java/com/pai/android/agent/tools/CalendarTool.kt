@@ -521,6 +521,11 @@ class CalendarTool @Inject constructor(
     /**
      * Запрос событий во временном диапазоне.
      */
+    /** Структурированный доступ для проактивных правил, без разбора текста. */
+    fun upcomingEvents(startTime: Long, endTime: Long, limit: Int = 20): List<CalendarEvent> {
+        return queryEvents(startTime, endTime, limit)
+    }
+
     private fun queryEvents(startTime: Long, endTime: Long, limit: Int = 20): List<CalendarEvent> {
         val events = mutableListOf<CalendarEvent>()
         val projection = arrayOf(
@@ -629,7 +634,7 @@ class CalendarTool @Inject constructor(
         return dateFormat.format(Date(millis))
     }
 
-    private data class CalendarEvent(
+    data class CalendarEvent(
         val id: Long,
         val title: String,
         val startTime: Long,

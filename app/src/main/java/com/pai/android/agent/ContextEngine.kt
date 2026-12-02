@@ -108,7 +108,7 @@ class ContextEngine @Inject constructor(
                 android.util.Log.w(TAG, "⚠️ Battery low: $percent%")
                 val text = "🔋 Критический заряд: $percent%. Поставьте на зарядку."
                 DecisionEngine.pendingNotificationResult = text
-                proactiveNotifier.postIfBackground(text)
+                proactiveNotifier.postIfBackground(text, "battery")
             }
         }
     }
@@ -178,7 +178,7 @@ class ContextEngine @Inject constructor(
                         lastProactiveText = best.text
                         lastProactiveAt = now
                         DecisionEngine.pendingNotificationResult = best.text
-                        proactiveNotifier.postIfBackground(best.text)
+                        proactiveNotifier.postIfBackground(best.text, best.category)
                     }
                 }
             } catch (_: Exception) {}

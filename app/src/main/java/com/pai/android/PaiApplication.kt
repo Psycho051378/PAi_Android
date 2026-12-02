@@ -114,6 +114,11 @@ class PaiApplication : Application(), Configuration.Provider {
         } catch (e: Throwable) {
             android.util.Log.e("PaiApp", "Memory consolidation scheduling failed", e)
         }
+        try {
+            com.pai.android.worker.ProactiveCheckWorker.schedule(this)
+        } catch (e: Throwable) {
+            android.util.Log.e("PaiApp", "Proactive check scheduling failed", e)
+        }
 
         // Автостарт голосового сервиса, если включён в настройках
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

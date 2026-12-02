@@ -126,6 +126,10 @@
         </service>
         
         <receiver
+            android:name=".service.ProactiveActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.BootReceiver"
             android:exported="true">
             <intent-filter>

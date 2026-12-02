@@ -204,6 +204,30 @@ fun ProactiveSettingsScreen(
 
             Spacer(Modifier.height(16.dp))
 
+            // Обратная связь: «Полезно / Не сейчас / Больше не предлагать»
+            // хранится в prefs; даём сбросить обучение и mute.
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("Обратная связь", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Кнопки в проактивных уведомлениях меняют приоритет или отключают категорию. Здесь можно сбросить это обучение.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                    )
+                    OutlinedButton(onClick = {
+                        val editor = prefs.edit().remove("muted_categories").remove("snooze_until")
+                        prefs.all.keys.filter { it.startsWith("category_score_") }
+                            .forEach { editor.remove(it) }
+                        editor.apply()
+                    }) {
+                        Text("Сбросить обучение")
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
             // Инфо
             Card(modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
                 Text(

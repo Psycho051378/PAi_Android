@@ -182,7 +182,7 @@ class NotificationListener : NotificationListenerService() {
                         Log.i(TAG, "✅ AI-driven response: ${answer.take(100)}...")
                         if (DecisionEngine.proactiveAllowed) {
                             DecisionEngine.pendingNotificationResult = answer
-                            proactiveNotifier.postIfBackground(answer)
+                            proactiveNotifier.postIfBackground(answer, "notification")
                         } else {
                             Log.d(TAG, "⏭️ Notifications forwarding disabled, skipping")
                         }
