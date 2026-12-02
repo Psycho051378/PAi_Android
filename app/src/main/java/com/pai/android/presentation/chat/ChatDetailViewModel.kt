@@ -24,6 +24,7 @@ import com.pai.android.data.memory.FactExtractionService
 import com.pai.android.data.memory.MemoryContextBuilder
 import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
+import com.pai.android.agent.FileManager
 import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.agent.runtime.AgentRunRequest
 import com.pai.android.agent.runtime.AgentTaskRunner
@@ -45,6 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONArray
 import com.google.gson.Gson
@@ -115,7 +117,8 @@ class ChatDetailViewModel @Inject constructor(
     private val agentTaskRunner: AgentTaskRunner,
     private val memoryContextBuilder: MemoryContextBuilder,
     private val factExtractionService: FactExtractionService,
-    private val projectSessionStore: ProjectSessionStore
+    private val projectSessionStore: ProjectSessionStore,
+    private val fileManager: FileManager
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
@@ -1419,8 +1422,44 @@ class ChatDetailViewModel @Inject constructor(
             }
         }.orEmpty()
         val combined = result + projectBlock
-        println("📊 Memory context: ${combined.length} символов, ${combined.length / 4} токенов (approx)")
-        return combined
+        // Агент должен видеть собственное окружение: свежие файлы и точные пути,
+        // иначе он путается при «прочитай/переименуй только что созданный файл».
+        val workspaceBlock = runCatching {
+            val activePath = activeProject?.path
+            val activeFiles = if (activePath != null) {
+                withContext(Dispatchers.IO) {
+                    fileManager.listFiles(activePath, recursive = true)
+                        .filterNot { it.isDirectory }
+                }
+            } else {
+                emptyList()
+            }
+            val recentFiles = withContext(Dispatchers.IO) {
+                fileManager.listFiles("", recursive = true)
+                    .filterNot { it.isDirectory }
+                    .sortedByDescending { it.lastModified }
+                    .take(12)
+            }
+            val files = (activeFiles + recentFiles)
+                .distinctBy { it.path }
+                .take(15)
+            if (files.isEmpty()) {
+                ""
+            } else {
+                buildString {
+                    appendLine()
+                    appendLine("[РАБОЧАЯ ОБЛАСТЬ]")
+                    appendLine("root: ${fileManager.workspaceRoot.absolutePath}")
+                    appendLine("Свежие файлы (используй точные относительные пути в file_system):")
+                    files.forEach { file ->
+                        appendLine("- ${file.path} (${file.sizeFormatted}, ${file.lastModifiedFormatted})")
+                    }
+                    appendLine("Не передавай в path весь вывод list_files — только один конкретный путь.")
+                }
+            }
+        }.getOrDefault("")
+        println("📊 Memory context: ${(combined + workspaceBlock).length} символов, ${(combined + workspaceBlock).length / 4} токенов (approx)")
+        return combined + workspaceBlock
     }
     
 

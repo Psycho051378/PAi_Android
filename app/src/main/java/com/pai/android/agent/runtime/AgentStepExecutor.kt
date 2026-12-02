@@ -34,7 +34,10 @@ class AgentStepExecutor @Inject constructor(
         request: AgentRunRequest,
         results: Map<String, String>
     ): StepExecution {
-        val params = AgentVariableResolver.resolve(step.params, results)
+        val params = ToolCommandAliases.normalize(
+            step.skill,
+            AgentVariableResolver.resolve(step.params, results)
+        )
         return try {
             when (step.executor) {
                 StepExecutor.LOCAL -> executeHybridLocal(step, params, request, results)

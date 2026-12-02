@@ -105,9 +105,9 @@ class MemoryTool constructor(
             } ?: return ToolResult.Error("Параметр 'command' не найден или имеет неверный тип")
             
             when (command) {
-                "search_facts" -> executeSearchFacts(params)
-                "save_fact" -> executeSaveFact(params)
-                "get_fact" -> executeGetFact(params)
+                "search_facts", "search", "find", "recall" -> executeSearchFacts(params)
+                "save_fact", "save", "remember", "store" -> executeSaveFact(params)
+                "get_fact", "get", "lookup" -> executeGetFact(params)
                 "search_daily" -> executeSearchDaily(params)
                 "summarize_period" -> executeSummarizePeriod(params)
                 else -> ToolResult.Error("Неизвестная команда: $command")

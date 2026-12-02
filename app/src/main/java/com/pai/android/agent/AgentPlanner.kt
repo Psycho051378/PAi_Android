@@ -235,6 +235,7 @@ RULES:
 27. For creating games, websites, apps, scripts, or any multi-file project: use project_build with params {"goal": "<original user request>"}. project_build itself chooses the stack, generates files, checks and repairs them. Do NOT generate a whole project in one ai_chat step and do NOT hardcode HTML for non-HTML requests.
 28. If the context contains [АКТИВНЫЙ ПРОЕКТ] and the user asks to fix/improve/continue/change that project (e.g. "не работает", "исправь", "добавь управление"), use project_fix with params {"feedback": "<original user request>"}. Do NOT use project_build for an existing project and do NOT answer that you don't know which project they mean.
 29. For a Python project, after a successful project_build add a project_test step (depends on the build step) to run generated tests; it requires user approval. Do not claim runtime correctness without project_test. For HTML/JS and Kotlin/Java project_test only reports that runtime verification is unavailable on the device, so do not add it unless the user explicitly asks to verify.
+30. For file_system use exact commands: list_files, read_file, write_file, append_file, create_folder, delete, move, rename, copy, get_file_info, edit_file. After list_files use {result.path} or {result.primary_path} in a following read_file, never the whole listing. For memory use save_fact, search_facts, get_fact.
 
 EXAMPLES:
 {

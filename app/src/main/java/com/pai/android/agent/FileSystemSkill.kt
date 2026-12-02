@@ -33,24 +33,32 @@ class FileSystemSkill(
             println("📁 FileSystemSkill: выполняю команду '$command'")
             
             when (command) {
-                "list_files", "search" -> executeListFiles(params)
-                "read_file" -> executeReadFile(params)
-                "write_file" -> executeWriteFile(params)
-                "append_file" -> executeAppendFile(params)
-                "create_folder" -> executeCreateFolder(params)
-                "delete" -> executeDelete(params)
-                "move", "перемести" -> executeMove(params)
-                "rename", "переименуй" -> executeMove(mapOf(
-                    "source" to (params["path"] ?: ""),
-                    "target" to (params["new_name"] ?: params["name"] ?: "")
-                ))
-                "copy", "копируй" -> executeCopy(params)
+                "list_files", "list", "ls", "find", "search" -> executeListFiles(params)
+                "read_file", "read", "open", "cat" -> executeReadFile(params)
+                "write_file", "write", "save" -> executeWriteFile(params)
+                "append_file", "append" -> executeAppendFile(params)
+                "create_folder", "mkdir" -> executeCreateFolder(params)
+                "delete", "remove", "rm" -> executeDelete(params)
+                "move", "mv", "перемести" -> executeMove(params)
+                "rename", "переименуй" -> {
+                    val source = params["path"] as? String ?: params["source"] as? String ?: ""
+                    val newName = params["new_name"] as? String ?: params["name"] as? String ?: ""
+                    val parent = source.substringBeforeLast('/', "")
+                    val target = when {
+                        newName.isBlank() -> ""
+                        newName.contains("/") -> newName
+                        parent.isBlank() -> newName
+                        else -> "$parent/$newName"
+                    }
+                    executeMove(mapOf("source" to source, "target" to target))
+                }
+                "copy", "cp", "копируй" -> executeCopy(params)
                 "create_report" -> executeCreateReport(params)
-                "get_file_info", "file_info" -> executeGetFileInfo(params)
-                "edit_file", "format_file" -> executeEditFile(params)
+                "get_file_info", "file_info", "stat", "info" -> executeGetFileInfo(params)
+                "edit_file", "edit", "format_file", "format" -> executeEditFile(params)
                 else -> SkillResult.Error(
                     message = "Неизвестная команда: $command",
-                    details = "Доступные команды: list_files, read_file, write_file, append_file, create_folder, delete, move, get_file_info, edit_file"
+                    details = "Доступные команды: list_files, read_file, write_file, append_file, create_folder, delete, move, rename, copy, get_file_info, edit_file"
                 )
             }
         } catch (e: Exception) {
@@ -179,9 +187,15 @@ class FileSystemSkill(
             builder.append("\n📁 *Папки отображаются вместе с файлами (рекурсивный поиск)*")
         }
         
+        val paths = fileList.map { it.path }
+        val data = mutableMapOf<String, Any>("files" to paths)
+        if (fileList.size == 1) {
+            data["path"] = paths.first()
+            data["primary_path"] = paths.first()
+        }
         return SkillResult.Success(
             message = builder.toString(),
-            data = mapOf("files" to fileList.map { it.path }),
+            data = data,
             responseType = ResponseType.LIST
         )
     }
@@ -341,9 +355,19 @@ class FileSystemSkill(
      * Чтение файла.
      */
     private fun executeReadFile(params: Map<String, Any>): SkillResult {
-        val path = params["path"] as? String
+        val rawPath = params["path"] as? String
             ?: return SkillResult.Error(message = "Не указан путь к файлу")
-        
+        val path = rawPath.trim()
+        if (path.isBlank()) {
+            return SkillResult.Error(message = "Пустой путь к файлу")
+        }
+        if (path.contains('\n') || path.contains("Найдено") || path.contains("📁")) {
+            return SkillResult.Error(
+                message = "В path попал вывод списка файлов, а не путь",
+                details = "Сначала list_files, затем read_file с конкретным путём из результата"
+            )
+        }
+
         var content = fileManager.readFile(path)
         
         // Если файл не найден по точному пути — ищем рекурсивно по имени
@@ -378,7 +402,7 @@ class FileSystemSkill(
         
         return SkillResult.Success(
             message = "📄 **Содержимое файла '$path':**\n\n```\n$preview\n```",
-            data = mapOf("content" to content),
+            data = mapOf("content" to content, "path" to path),
             responseType = ResponseType.RICH_TEXT
         )
     }
