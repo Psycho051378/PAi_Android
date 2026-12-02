@@ -41,8 +41,22 @@ class FileSystemSkill(
                 "delete", "remove", "rm" -> executeDelete(params)
                 "move", "mv", "перемести" -> executeMove(params)
                 "rename", "переименуй" -> {
-                    val source = params["path"] as? String ?: params["source"] as? String ?: ""
-                    val newName = params["new_name"] as? String ?: params["name"] as? String ?: ""
+                    val requestedSource = params["path"] as? String ?: params["source"] as? String ?: ""
+                    val existing = findExistingFiles(requestedSource)
+                    if (existing.size > 1) {
+                        return SkillResult.Error(
+                            message = "Найдено несколько файлов '$requestedSource'; укажите точный путь",
+                            details = existing.take(8).joinToString("\n")
+                        )
+                    }
+                    val source = existing.firstOrNull() ?: requestedSource
+                    var newName = params["new_name"] as? String ?: params["name"] as? String ?: ""
+                    val extension = params["extension"] as? String
+                        ?: params["format"] as? String
+                        ?: params["new_extension"] as? String
+                    if (newName.isBlank() && !extension.isNullOrBlank()) {
+                        newName = source.substringBeforeLast('.') + "." + extension.removePrefix(".")
+                    }
                     val parent = source.substringBeforeLast('/', "")
                     val target = when {
                         newName.isBlank() -> ""
