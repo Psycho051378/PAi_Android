@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -18,6 +19,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.pai.android.R
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import com.pai.android.ui.viewmodel.ManufacturerSettingsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,7 +31,9 @@ fun ManufacturerSettingsScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.manufacturer_auth_screen_title)) },
@@ -38,7 +43,8 @@ fun ManufacturerSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                 )
             )
         }
@@ -48,11 +54,12 @@ fun ManufacturerSettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(16.dp)
+                .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Инструкция
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         stringResource(R.string.manufacturer_auth_screen_title),
@@ -70,12 +77,7 @@ fun ManufacturerSettingsScreen(
 
             if (state.devices.isEmpty()) {
                 // Нет устройств
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(R.string.manufacturer_auth_no_devices),
                         modifier = Modifier.padding(16.dp),
@@ -85,7 +87,7 @@ fun ManufacturerSettingsScreen(
                 }
             } else {
                 // Карточка Xiaomi со списком устройств
-                Card(modifier = Modifier.fillMaxWidth()) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             stringResource(R.string.manufacturer_auth_mi_home),
@@ -137,7 +139,7 @@ fun ManufacturerSettingsScreen(
             }
 
             // TP-Link Kasa/Tapo
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("💡", fontSize = 20.sp)
@@ -223,12 +225,7 @@ fun ManufacturerSettingsScreen(
             }
 
             // Заглушка Яндекс
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("🔜", fontSize = 20.sp)
@@ -244,6 +241,7 @@ fun ManufacturerSettingsScreen(
                 }
             }
         }
+    }
     }
 }
 

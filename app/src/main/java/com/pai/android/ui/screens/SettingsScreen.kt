@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -95,7 +96,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_permissions_desc),
             icon = Icons.Default.Security,
             route = Screen.PermissionsSettings.route,
-            color = Color(0xFFE91E63)
+            color = Color(0xFFFF6B9A)
         ),
         SettingsItem(
             id = "approval_settings",
@@ -103,7 +104,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_approvals_desc),
             icon = Icons.Default.Security,
             route = Screen.ApprovalSettings.route,
-            color = Color(0xFFD32F2F)
+            color = Color(0xFFFF7A7A)
         ),
         SettingsItem(
             id = "ai_providers",
@@ -111,7 +112,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_ai_providers_desc),
             icon = Icons.Default.SettingsApplications,
             route = Screen.ProviderSettings.route,
-            color = Color(0xFF6200EE) // Material Purple 700
+            color = Color(0xFF9B7BFF) // Material Purple 700
         ),
         SettingsItem(
             id = "ai_roles",
@@ -119,7 +120,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_ai_roles_desc),
             icon = Icons.Default.Person,
             route = Screen.RoleList.route,
-            color = Color(0xFF03DAC6) // Material Teal 200
+            color = Color(0xFF2EE6D6) // Material Teal 200
         ),
         SettingsItem(
             id = "web_search",
@@ -127,7 +128,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_web_search_desc),
             icon = Icons.Default.Search,
             route = Screen.WebSearchSettings.route,
-            color = Color(0xFF4CAF50)
+            color = Color(0xFF6FCF97)
         ),
         SettingsItem(
             id = "appearance",
@@ -135,7 +136,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_appearance_desc),
             icon = Icons.Default.Palette,
             route = Screen.AppearanceSettings.route,
-            color = Color(0xFF9C27B0)
+            color = Color(0xFFC77DFF)
         ),
         SettingsItem(
             id = "proactive",
@@ -143,7 +144,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_proactive_desc),
             icon = Icons.Default.Notifications,
             route = Screen.ProactiveSettings.route,
-            color = Color(0xFFFF9800)
+            color = Color(0xFFFFB74D)
         ),
         // TODO: В будущем добавить эти разделы
         /*
@@ -177,7 +178,7 @@ fun SettingsScreen(
             description = "Отладка, логи, экспериментальные функции",
             icon = Icons.Default.DeveloperMode,
             route = "developer_settings",
-            color = Color(0xFF607D8B)
+            color = Color(0xFF90A4AE)
         ),
         */
         SettingsItem(
@@ -186,7 +187,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_memory_management_desc),
             icon = Icons.Default.Memory,
             route = Screen.MemoryManagement.route,
-            color = Color(0xFF8BC34A)
+            color = Color(0xFFAED581)
         ),
         SettingsItem(
             id = "projects",
@@ -194,7 +195,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_projects_desc),
             icon = Icons.Default.Code,
             route = Screen.Projects.route,
-            color = Color(0xFF009688)
+            color = Color(0xFF26C6B8)
         ),
         SettingsItem(
             id = "scheduler_tasks",
@@ -202,7 +203,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_scheduler_tasks_desc),
             icon = Icons.Default.DateRange,
             route = Screen.SchedulerTasks.route,
-            color = Color(0xFFFF9800)
+            color = Color(0xFFFFB74D)
         ),
         SettingsItem(
             id = "agent_tasks",
@@ -210,7 +211,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_agent_tasks_desc),
             icon = Icons.Default.List,
             route = Screen.AgentTasks.route,
-            color = Color(0xFF3F51B5)
+            color = Color(0xFF7C8CFF)
         ),
         SettingsItem(
             id = "skill_store",
@@ -218,7 +219,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_skill_store_desc),
             icon = Icons.Default.Extension,
             route = Screen.SkillStore.route,
-            color = Color(0xFF9C27B0)
+            color = Color(0xFFC77DFF)
         ),
         SettingsItem(
             id = "voice_settings",
@@ -226,7 +227,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_voice_desc),
             icon = Icons.Default.Mic,
             route = Screen.VoiceSettings.route,
-            color = Color(0xFF00BCD4)
+            color = Color(0xFF4DD0E1)
         ),
         SettingsItem(
             id = "log_terminal",
@@ -234,7 +235,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_log_terminal_desc),
             icon = Icons.Default.Storage,
             route = Screen.LogTerminal.route,
-            color = Color(0xFF607D8B)
+            color = Color(0xFF90A4AE)
         ),
         SettingsItem(
             id = "about",
@@ -242,7 +243,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_about_desc),
             icon = Icons.Default.Info,
             route = Screen.About.route,
-            color = Color(0xFF00BCD4)
+            color = Color(0xFF4DD0E1)
         )
     )
     
@@ -278,7 +279,9 @@ fun SettingsScreen(
                 .padding(paddingValues)
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
             ) {
 
                 // Основные настройки
@@ -449,7 +452,7 @@ fun SettingsItemCard(
             Icon(
                 Icons.Default.ChevronRight,
                 contentDescription = stringResource(R.string.settings_navigate),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
         }

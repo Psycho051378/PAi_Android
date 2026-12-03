@@ -47,11 +47,11 @@ fun AgentTaskTimeline(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.84f)
         ),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
@@ -154,12 +154,13 @@ private fun stepSymbol(status: AgentStepStatus): String = when (status) {
     AgentStepStatus.PENDING -> "·"
 }
 
+@Composable
 private fun stepColor(status: AgentStepStatus): Color = when (status) {
-    AgentStepStatus.COMPLETED -> Color(0xFF43A047)
-    AgentStepStatus.FAILED -> Color(0xFFE53935)
-    AgentStepStatus.RUNNING -> Color(0xFF1E88E5)
-    AgentStepStatus.AWAITING_APPROVAL -> Color(0xFFFB8C00)
-    else -> Color.Gray
+    AgentStepStatus.COMPLETED -> MaterialTheme.colorScheme.tertiary
+    AgentStepStatus.FAILED -> MaterialTheme.colorScheme.error
+    AgentStepStatus.RUNNING -> MaterialTheme.colorScheme.primary
+    AgentStepStatus.AWAITING_APPROVAL -> MaterialTheme.colorScheme.secondary
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 private fun taskStatusLabel(status: AgentTaskStatus): String = when (status) {

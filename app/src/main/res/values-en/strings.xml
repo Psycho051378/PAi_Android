@@ -163,6 +163,12 @@
     <!-- ProviderSettingsScreen -->
     <string name="provider_settings_title">AI Providers</string>
     <string name="provider_settings_empty">No providers</string>
+    <string name="provider_empty_desc">Add a provider to get started.</string>
+    <string name="provider_form_subtitle">Configure the connection, model and generation parameters.</string>
+    <string name="provider_section_provider">Provider</string>
+    <string name="provider_section_connection">Connection</string>
+    <string name="provider_section_model">Model &amp; runtime</string>
+    <string name="provider_local_model_downloading">Downloading…</string>
     <string name="provider_add_settings">Add settings</string>
     <string name="provider_no_settings">No settings</string>
     <string name="provider_settings_count">Settings (%d):</string>

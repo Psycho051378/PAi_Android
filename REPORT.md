@@ -787,3 +787,39 @@ Default-heartbeat выключен по умолчанию, чтобы не тр
 
 Проверено: **224 unit-теста**, **25 instrumented-тестов**, `assembleDebug`,
 установка и запуск на эмуляторе, клавиатура не перекрывает composer.
+
+## 30. Полировка контраста и вторичных экранов (03.12.2026)
+
+- Все экраны с `Scaffold`, кроме полноэкранной камеры, получили
+  `PaiAmbientBackground` и прозрачный контейнер; верхние панели больше не
+  перекрывают фон непрозрачным `primaryContainer`/`surface`.
+- Контраст тёмной темы усилен: `onSurfaceVariant` стал светлее, `outline`
+  заметнее, границы glass-карточек подняты до 30–32 % прозрачности; для
+  светлой темы аналогично увеличен контраст границ.
+- Убран прямоугольный двойной border у `OutlinedTextField`
+  (`focusAnimation` больше не рисует собственную рамку поверх Material3).
+- `SettingsScreen`: иконочные плитки переведены на более светлые акценты,
+  стрелки и подписи используют `onSurfaceVariant` без дополнительного alpha.
+- `ProviderSettingsScreen` переработан: список и форма разбиты на секции
+  «Провайдер», «Подключение», «Модель и запуск», «Параметры модели»,
+  «Параметры генерации»; убраны `fillMaxSize()` у карточек, FAB скрывается
+  в режиме редактирования.
+- `MemoryManagementScreen`: фильтры scope переведены на `PaiChipRow` и
+  `PaiFilterChip` с однострочными подписями; убран вертикальный разъезд
+  чипсов; заголовок не переносится на две строки.
+- `SchedulerTasksScreen`, `ApprovalSettingsScreen`: прозрачные top bar,
+  чипсы recurrence/weekday без сжатия, disabled-текст без alpha 0.4.
+- `ProjectList`, `AgentTaskHistory`, `LogTerminal`, `About`, `Router`,
+  `SmartRouter`, `Manufacturer`, `Email`, `Voice`, `WebSearch`, `Permissions`,
+  `RoleList`, `SkillStore`, `Proactive`: миграция на `PaiCard`, удаление
+  `Color.Gray`/`LightGray` и светлых «терминальных» палитр, theme-aware
+  статусы и ссылки.
+- `MarkdownRenderer` принимает цвета ссылок, кода и разделителя из темы.
+- Системные иконки статус-бара и навигации переключаются вместе с темой
+  приложения (`WindowCompat`), а не только с системной.
+- Добавлен `navigationBarsPadding()` на прокручиваемых экранах, чтобы
+  нижние кнопки и списки не уходили под gesture bar.
+- Проверены скриншоты light/dark: настройки, провайдеры, форма провайдера,
+  память, веб-поиск, чат; FATAL при обходе меню нет.
+
+Проверено: **224 unit-теста**, **25 instrumented-тестов**, `assembleDebug`.

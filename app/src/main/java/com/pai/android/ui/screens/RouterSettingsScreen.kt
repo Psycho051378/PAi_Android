@@ -24,6 +24,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import com.pai.android.R
 import com.pai.android.ui.navigation.Screen
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
+import com.pai.android.ui.theme.PaiChipRow
+import com.pai.android.ui.theme.PaiFilterChip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -62,7 +66,9 @@ fun RouterSettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
@@ -78,7 +84,8 @@ fun RouterSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                 )
             )
         }
@@ -89,6 +96,7 @@ fun RouterSettingsScreen(
                 .padding(paddingValues)
                 .verticalScroll(scrollState)
                 .padding(16.dp)
+                .navigationBarsPadding()
         ) {
             // Текущая сеть
             if (state.currentSsid != null) {
@@ -101,13 +109,10 @@ fun RouterSettingsScreen(
 
             // Подтверждение команд: для голосового управления неудобно
             // подтверждать каждое включение/выключение.
-            Card(
+            PaiCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+                    .padding(bottom = 16.dp)
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),
@@ -198,17 +203,14 @@ fun RouterSettingsScreen(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            PaiChipRow(contentPadding = PaddingValues(0.dp)) {
                 ProtocolType.entries
                     .filter { it != ProtocolType.SSH }
                     .forEach { protocol ->
-                        FilterChip(
+                        PaiFilterChip(
                             selected = state.protocol == protocol,
+                            label = protocol.name,
                             onClick = { if (fieldsEnabled) viewModel.updateProtocol(protocol) },
-                            label = { Text(protocol.name) },
                             enabled = fieldsEnabled
                         )
                     }
@@ -264,10 +266,9 @@ fun RouterSettingsScreen(
 
             // Ошибка
             if (state.error != null) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
-                    ),
+                PaiCard(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
@@ -279,12 +280,12 @@ fun RouterSettingsScreen(
                         Icon(
                             Icons.Default.Warning,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
+                            tint = MaterialTheme.colorScheme.onErrorContainer
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = state.error ?: "",
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -294,10 +295,9 @@ fun RouterSettingsScreen(
 
             // Сохранено уведомление
             if (state.saved) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                    ),
+                PaiCard(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
@@ -309,7 +309,7 @@ fun RouterSettingsScreen(
                         Icon(
                             Icons.Default.Check,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -367,12 +367,7 @@ fun RouterSettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Home Assistant как шлюз: REST + долгоживущий токен.
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -407,10 +402,14 @@ fun RouterSettingsScreen(
                         visualTransformation = PasswordVisualTransformation()
                     )
                     Spacer(modifier = Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OutlinedButton(
                             onClick = { viewModel.testHomeAssistant() },
-                            enabled = !state.haTesting
+                            enabled = !state.haTesting,
+                            modifier = Modifier.weight(1f)
                         ) {
                             if (state.haTesting) {
                                 CircularProgressIndicator(
@@ -421,7 +420,10 @@ fun RouterSettingsScreen(
                                 Text("Проверить")
                             }
                         }
-                        Button(onClick = { viewModel.saveHomeAssistant() }) {
+                        Button(
+                            onClick = { viewModel.saveHomeAssistant() },
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Text("Сохранить")
                         }
                     }
@@ -441,12 +443,7 @@ fun RouterSettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Manufacturer auth section
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -483,6 +480,7 @@ fun RouterSettingsScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -490,13 +488,17 @@ fun RouterSettingsScreen(
  */
 @Composable
 private fun TestResultCard(result: TestResult) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (result.success)
-                MaterialTheme.colorScheme.primaryContainer
-            else
-                MaterialTheme.colorScheme.errorContainer
-        ),
+    PaiCard(
+        containerColor = if (result.success) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.errorContainer
+        },
+        contentColor = if (result.success) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onErrorContainer
+        },
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -505,7 +507,7 @@ private fun TestResultCard(result: TestResult) {
                     Icon(
                         Icons.Default.NetworkCheck,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -528,14 +530,14 @@ private fun TestResultCard(result: TestResult) {
                     Icon(
                         Icons.Default.Warning,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
+                        tint = MaterialTheme.colorScheme.onErrorContainer
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "❌ Ошибка соединения",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.onErrorContainer
                     )
                 }
                 if (result.error != null) {
@@ -543,7 +545,7 @@ private fun TestResultCard(result: TestResult) {
                     Text(
                         text = result.error,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.onErrorContainer
                     )
                 }
             }

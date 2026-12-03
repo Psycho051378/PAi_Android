@@ -2,60 +2,96 @@ package com.pai.android.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import com.pai.android.data.model.ThemeMode
 
 /**
- * Modern light color scheme with elegant blue/gray palette.
+ * Modern light color scheme with an elegant blue/gray palette.
+ * All roles are defined explicitly so Material components never fall back
+ * to the baseline purple scheme or to a token that clashes with our surfaces.
  */
 private val ModernLightColorScheme = lightColorScheme(
     primary = PrimaryLight,
     onPrimary = OnPrimaryLight,
     primaryContainer = PrimaryContainerLight,
     onPrimaryContainer = OnPrimaryContainerLight,
+    inversePrimary = PrimaryDark,
     secondary = SecondaryLight,
     onSecondary = OnSecondaryLight,
     secondaryContainer = SecondaryContainerLight,
     onSecondaryContainer = OnSecondaryContainerLight,
     tertiary = TertiaryLight,
-    surface = SurfaceLight,
-    surfaceVariant = SurfaceVariantLight,
+    onTertiary = OnTertiaryLight,
+    tertiaryContainer = TertiaryContainerLight,
+    onTertiaryContainer = OnTertiaryContainerLight,
     background = BackgroundLight,
+    onBackground = OnSurfaceLight,
+    surface = SurfaceLight,
     onSurface = OnSurfaceLight,
+    surfaceVariant = SurfaceVariantLight,
     onSurfaceVariant = OnSurfaceVariantLight,
-    outline = OutlineLight,
+    surfaceTint = PrimaryLight,
+    inverseSurface = Color(0xFF2A313A),
+    inverseOnSurface = Color(0xFFF3F6FA),
     error = ErrorLight,
+    onError = OnErrorLight,
     errorContainer = ErrorContainerLight,
-    onErrorContainer = OnErrorContainerLight
+    onErrorContainer = OnErrorContainerLight,
+    outline = OutlineLight,
+    outlineVariant = OutlineVariantLight,
+    scrim = Color.Black,
+    surfaceDim = Color(0xFFDCE3EC),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F9FC),
+    surfaceContainer = Color(0xFFF0F4F9),
+    surfaceContainerHigh = Color(0xFFE9EFF6),
+    surfaceContainerHighest = Color(0xFFE2E9F2)
 )
 
 /**
- * Modern dark color scheme with sophisticated dark blue palette.
+ * Modern dark color scheme with a sophisticated blue-black palette.
  */
 private val ModernDarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
     onPrimary = OnPrimaryDark,
     primaryContainer = PrimaryContainerDark,
     onPrimaryContainer = OnPrimaryContainerDark,
+    inversePrimary = PrimaryLight,
     secondary = SecondaryDark,
     onSecondary = OnSecondaryDark,
     secondaryContainer = SecondaryContainerDark,
     onSecondaryContainer = OnSecondaryContainerDark,
     tertiary = TertiaryDark,
-    surface = SurfaceDark,
-    surfaceVariant = SurfaceVariantDark,
+    onTertiary = OnTertiaryDark,
+    tertiaryContainer = TertiaryContainerDark,
+    onTertiaryContainer = OnTertiaryContainerDark,
     background = BackgroundDark,
+    onBackground = OnSurfaceDark,
+    surface = SurfaceDark,
     onSurface = OnSurfaceDark,
+    surfaceVariant = SurfaceVariantDark,
     onSurfaceVariant = OnSurfaceVariantDark,
-    outline = OutlineDark,
+    surfaceTint = PrimaryDark,
+    inverseSurface = Color(0xFFF2F6FC),
+    inverseOnSurface = Color(0xFF10161F),
     error = ErrorDark,
+    onError = OnErrorDark,
     errorContainer = ErrorContainerDark,
-    onErrorContainer = OnErrorContainerDark
+    onErrorContainer = OnErrorContainerDark,
+    outline = OutlineDark,
+    outlineVariant = OutlineVariantDark,
+    scrim = Color.Black,
+    surfaceDim = Color(0xFF070A0F),
+    surfaceBright = Color(0xFF2A3442),
+    surfaceContainerLowest = Color(0xFF070A0F),
+    surfaceContainerLow = Color(0xFF0D131B),
+    surfaceContainer = Color(0xFF121A24),
+    surfaceContainerHigh = Color(0xFF18222E),
+    surfaceContainerHighest = Color(0xFF1E2A38)
 )
 
 /**
@@ -88,10 +124,6 @@ fun shouldUseDarkTheme(themeMode: ThemeMode): Boolean {
 /**
  * The main theme composable for the Pai Android application.
  * Supports three theme modes: SYSTEM, LIGHT, and DARK.
- *
- * @param themeMode The current theme mode (defaults to SYSTEM).
- * @param useModernColors Whether to use modern color scheme (defaults to true).
- * @param content The content to display with the applied theme.
  */
 @Composable
 fun PaiAndroidTheme(
@@ -100,22 +132,13 @@ fun PaiAndroidTheme(
     content: @Composable () -> Unit
 ) {
     val darkTheme = shouldUseDarkTheme(themeMode)
-    
+
     val colorScheme = if (useModernColors) {
         if (darkTheme) ModernDarkColorScheme else ModernLightColorScheme
     } else {
         if (darkTheme) LegacyDarkColorScheme else LegacyLightColorScheme
     }
-    
-    // Create remembered theme settings for performance
-    val themeSettings = remember {
-        mapOf(
-            "darkTheme" to darkTheme,
-            "themeMode" to themeMode,
-            "useModernColors" to useModernColors
-        )
-    }
-    
+
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,

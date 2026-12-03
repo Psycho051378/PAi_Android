@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import com.pai.android.R
 import com.pai.android.agent.LogLevel
 import com.pai.android.agent.Logger
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiFilterChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -68,29 +70,31 @@ fun LogTerminalScreen(navController: NavHostController) {
         }
     }
 
-    // Цвета для уровней
-    fun levelColor(level: LogLevel): Color = when (level) {
-        LogLevel.DEBUG -> Color(0xFF9E9E9E)
-        LogLevel.INFO -> Color(0xFF4CAF50)
-        LogLevel.WARN -> Color(0xFFFF9800)
-        LogLevel.ERROR -> Color(0xFFF44336)
-    }
-
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.log_terminal_title)) },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        // TODO: заменить на stringResource
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.Default.ArrowBack,
+                            contentDescription = stringResource(R.string.back)
+                        )
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                ),
                 actions = {
                     // Очистить
                     IconButton(onClick = { Logger.clear(); logs = emptyList() }) {
-                        // TODO: заменить на stringResource
-                        Icon(Icons.Default.Delete, contentDescription = "Clear")
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = stringResource(R.string.log_terminal_clear)
+                        )
                     }
                     // Экспорт (копирует логи в буфер + открывает Share Intent)
                     IconButton(onClick = {
@@ -148,17 +152,19 @@ fun LogTerminalScreen(navController: NavHostController) {
 
                 // Фильтр уровня
                 Box {
-                    FilterChip(
+                    PaiFilterChip(
                         selected = selectedLevel != null,
+                        label = selectedLevel?.tag ?: stringResource(R.string.log_terminal_filter_all),
                         onClick = { showFilterMenu = !showFilterMenu },
-                        label = { Text(selectedLevel?.tag ?: stringResource(R.string.log_terminal_filter_all), fontSize = 12.sp) },
-                        leadingIcon = { Icon(Icons.Default.FilterList, null, modifier = Modifier.size(16.dp)) }
+                        leadingIcon = {
+                            Icon(Icons.Default.FilterList, null, modifier = Modifier.size(16.dp))
+                        }
                     )
                     DropdownMenu(expanded = showFilterMenu, onDismissRequest = { showFilterMenu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.log_terminal_filter_all)) }, onClick = { selectedLevel = null; showFilterMenu = false })
                         LogLevel.values().forEach { level ->
                             DropdownMenuItem(
-                                text = { Text(level.tag, color = levelColor(level)) },
+                                text = { Text(level.tag, color = logLevelColor(level)) },
                                 onClick = { selectedLevel = level; showFilterMenu = false }
                             )
                         }
@@ -178,7 +184,8 @@ fun LogTerminalScreen(navController: NavHostController) {
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF1A1A1A)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .navigationBarsPadding(),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 items(logs, key = { System.identityHashCode(it) }) { entry ->
@@ -187,16 +194,20 @@ fun LogTerminalScreen(navController: NavHostController) {
             }
         }
     }
+    }
+}
+
+@Composable
+private fun logLevelColor(level: LogLevel): Color = when (level) {
+    LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
+    LogLevel.INFO -> MaterialTheme.colorScheme.tertiary
+    LogLevel.WARN -> MaterialTheme.colorScheme.secondary
+    LogLevel.ERROR -> MaterialTheme.colorScheme.error
 }
 
 @Composable
 private fun LogEntryRow(entry: com.pai.android.agent.LogEntry) {
-    val levelColor = when (entry.level) {
-        LogLevel.DEBUG -> Color(0xFF9E9E9E)
-        LogLevel.INFO -> Color(0xFF4CAF50)
-        LogLevel.WARN -> Color(0xFFFF9800)
-        LogLevel.ERROR -> Color(0xFFF44336)
-    }
+    val levelColor = logLevelColor(entry.level)
 
     Row(
         modifier = Modifier
@@ -204,8 +215,8 @@ private fun LogEntryRow(entry: com.pai.android.agent.LogEntry) {
             .padding(vertical = 1.dp)
             .background(
                 when (entry.level) {
-                    LogLevel.ERROR -> Color(0x33F44336)
-                    LogLevel.WARN -> Color(0x33FF9800)
+                    LogLevel.ERROR -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                    LogLevel.WARN -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
                     else -> Color.Transparent
                 },
                 shape = RoundedCornerShape(2.dp)
@@ -218,7 +229,7 @@ private fun LogEntryRow(entry: com.pai.android.agent.LogEntry) {
             text = entry.formattedTime,
             fontFamily = FontFamily.Monospace,
             fontSize = 10.sp,
-            color = Color(0xFF666666),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(72.dp)
         )
         // Уровень
@@ -234,7 +245,7 @@ private fun LogEntryRow(entry: com.pai.android.agent.LogEntry) {
             text = entry.tag,
             fontFamily = FontFamily.Monospace,
             fontSize = 10.sp,
-            color = Color(0xFF64B5F6),
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.width(80.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -244,7 +255,7 @@ private fun LogEntryRow(entry: com.pai.android.agent.LogEntry) {
             text = entry.message,
             fontFamily = FontFamily.Monospace,
             fontSize = 10.sp,
-            color = Color(0xFFE0E0E0),
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
             maxLines = 5,
             overflow = TextOverflow.Ellipsis

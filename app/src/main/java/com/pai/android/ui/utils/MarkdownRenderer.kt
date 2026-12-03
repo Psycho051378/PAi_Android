@@ -19,7 +19,10 @@ object MarkdownRenderer {
 
     fun render(
         text: String,
-        linkColor: Color = Color(0xFF1976D2)
+        linkColor: Color = Color(0xFF1976D2),
+        codeBackground: Color = Color(0xFFE8E8E8),
+        codeText: Color = Color(0xFFD63384),
+        ruleColor: Color = Color.Gray
     ): AnnotatedString = buildAnnotatedString {
         val lines = text.lines()
         
@@ -29,7 +32,7 @@ object MarkdownRenderer {
             when {
                 // Горизонтальный разделитель
                 line.matches(Regex("^\\s*[-*_]{3,}\\s*$")) -> {
-                    withStyle(SpanStyle(color = Color.Gray, fontWeight = FontWeight.Light)) {
+                    withStyle(SpanStyle(color = ruleColor, fontWeight = FontWeight.Light)) {
                         append("─".repeat(40))
                     }
                 }
@@ -44,7 +47,7 @@ object MarkdownRenderer {
                     }
                     append("\n")
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontSize = fontSize)) {
-                        renderInline(headerText, linkColor)
+                        renderInline(headerText, linkColor, codeBackground, codeText)
                     }
                     append("\n")
                 }
@@ -62,18 +65,23 @@ object MarkdownRenderer {
                         fontSize = 13.sp
                     )) {
                         append("│ ")  // leading bar
-                        renderInline(formatted, linkColor)
+                        renderInline(formatted, linkColor, codeBackground, codeText)
                         append(" │")
                     }
                 }
                 
                 // Всё остальное
-                else -> renderInline(line, linkColor)
+                else -> renderInline(line, linkColor, codeBackground, codeText)
             }
         }
     }
 
-    private fun AnnotatedString.Builder.renderInline(text: String, linkColor: Color) {
+    private fun AnnotatedString.Builder.renderInline(
+        text: String,
+        linkColor: Color,
+        codeBackground: Color,
+        codeText: Color
+    ) {
         val regex = Regex(
             """(`[^`\n]+`)|""" +
             """(\*\*\*[^*\n]+\*\*\*)|""" +
@@ -94,8 +102,8 @@ object MarkdownRenderer {
                     val code = match.groupValues[1].trim('`')
                     withStyle(SpanStyle(
                         fontFamily = FontFamily.Monospace,
-                        background = Color(0xFFE8E8E8),
-                        color = Color(0xFFD63384),
+                        background = codeBackground,
+                        color = codeText,
                         fontSize = 14.sp
                     )) {
                         append(code)

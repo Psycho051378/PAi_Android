@@ -286,6 +286,20 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 - Концепт: `docs/pai-interface-concept.html` и `.png`.
 - Проверено на эмуляторе в light/dark; 224 unit + 25 instrumented.
 
+### 4.11. Полировка контраста и вторичных экранов (03.12.2026)
+
+- Все Scaffold-экраны, кроме камеры, переведены на общий ambient-фон и
+  прозрачные top bar; вторичные разделы настроек используют `PaiCard`.
+- Усилен контраст dark/light: `onSurfaceVariant`, `outline` и границы
+  glass-карточек; удалены `Color.Gray`/`LightGray` и светлые terminal-цвета.
+- Форма провайдера разбита на секции, FAB скрыт в редактировании, убран
+  двойной прямоугольный border у `OutlinedTextField`.
+- Фильтры памяти и планировщика переведены на `PaiChipRow`/`PaiFilterChip`
+  с однострочными подписями; добавлен `navigationBarsPadding()`.
+- Системные иконки статус-бара/навигации следуют выбранной теме приложения.
+- `MarkdownRenderer` получает цвета ссылок/кода/разделителя из темы.
+- Проверены скриншоты и обход меню без FATAL; 224 unit + 25 instrumented.
+
 ---
 
 ## 5. Тесты и проверка

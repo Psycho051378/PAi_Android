@@ -39,6 +39,10 @@ import android.widget.Toast
 import com.pai.android.ui.components.FactItem
 import com.pai.android.ui.components.DailyMemoryItem
 import com.pai.android.ui.components.HintText
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
+import com.pai.android.ui.theme.PaiChipRow
+import com.pai.android.ui.theme.PaiFilterChip
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -89,7 +93,8 @@ private fun SelectionModeAppBar(
     CenterAlignedTopAppBar(
         title = { Text(stringResource(R.string.memory_selected_count, selectedCount), fontWeight = FontWeight.Bold) },
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
+            containerColor = Color.Transparent,
+            scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
         ),
         navigationIcon = {
             IconButton(
@@ -127,7 +132,9 @@ fun MemoryManagementScreen(
     val state by viewModel.state.collectAsState()
     var hintDialogVisible by remember { mutableStateOf(false) }
     
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             if (state.isSelectionMode) {
                 SelectionModeAppBar(
@@ -139,9 +146,17 @@ fun MemoryManagementScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.memory_title), fontWeight = FontWeight.Bold, fontSize = 20.sp) },
+                    title = {
+                        Text(
+                            text = stringResource(R.string.memory_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                     ),
                     navigationIcon = {
                         if (navController != null) {
@@ -219,7 +234,11 @@ fun MemoryManagementScreen(
             if (state.isLoading) {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                ) {
                     // Поиск
                     SearchBar(
                         query = state.searchQuery,
@@ -229,7 +248,10 @@ fun MemoryManagementScreen(
                     // Вкладки: факты / дневные записи
                     ScrollableTabRow(
                         selectedTabIndex = state.selectedTab,
-                        edgePadding = 0.dp
+                        edgePadding = 8.dp,
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        divider = {}
                     ) {
                         Tab(
                             selected = state.selectedTab == 0,
@@ -339,6 +361,7 @@ fun MemoryManagementScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -363,7 +386,7 @@ private fun FactListScreen(
                 Text(
                     text = stringResource(R.string.memory_facts_empty),
                     fontSize = 18.sp,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
@@ -411,7 +434,7 @@ private fun CandidateListScreen(
             Text(
                 text = stringResource(R.string.memory_candidates_empty),
                 fontSize = 18.sp,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -424,10 +447,7 @@ private fun CandidateListScreen(
         contentPadding = PaddingValues(16.dp)
     ) {
         items(state.candidates, key = { it.id }) { fact ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = "${fact.category} / ${fact.key}",
@@ -439,7 +459,7 @@ private fun CandidateListScreen(
                         text = "scope=${fact.scope} · confidence=${(fact.confidence * 100).toInt()}%" +
                             (fact.supersedesId?.let { " · заменяет ${it.take(8)}…" } ?: ""),
                         fontSize = 11.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { viewModel.confirmCandidate(fact) }) {
@@ -500,7 +520,7 @@ private fun GraphEntitiesScreen(
             Text(
                 text = stringResource(R.string.memory_graph_empty),
                 fontSize = 18.sp,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -551,7 +571,7 @@ private fun GraphEntitiesScreen(
                                         text = graphTypeLabel(target.entity.type) + " · " +
                                             graphStatusLabel(target.entity.status),
                                         fontSize = 11.sp,
-                                        color = Color.Gray
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -583,12 +603,9 @@ private fun GraphEntityItem(
 ) {
     val entity = card.entity
     val isCandidate = entity.status == PermanentMemory.STATUS_CANDIDATE
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -602,7 +619,7 @@ private fun GraphEntityItem(
                         text = "${graphTypeLabel(entity.type)} · ${graphStatusLabel(entity.status)} · " +
                             "${(entity.confidence * 100).toInt()}%",
                         fontSize = 11.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (isCandidate) {
@@ -725,7 +742,7 @@ private fun DailyMemoryScreen(
             Text(
                 text = stringResource(R.string.memory_daily_empty),
                 fontSize = 18.sp,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
         }
@@ -754,11 +771,9 @@ private fun ScopeFilterBar(
     selectedScope: String,
     onScopeSelected: (String) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    PaiChipRow(
+        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)
     ) {
         listOf(
             "all" to stringResource(R.string.memory_scope_all),
@@ -766,11 +781,10 @@ private fun ScopeFilterBar(
             "ai" to stringResource(R.string.memory_scope_ai),
             "global" to stringResource(R.string.memory_scope_global)
         ).forEach { (scope, label) ->
-            FilterChip(
+            PaiFilterChip(
                 selected = selectedScope == scope,
-                onClick = { onScopeSelected(scope) },
-                label = { Text(label) },
-                modifier = Modifier.padding(vertical = 4.dp)
+                label = label,
+                onClick = { onScopeSelected(scope) }
             )
         }
     }
@@ -954,15 +968,18 @@ private fun ImportResultView(
     result: MemoryImporter.ImportResult,
     onClear: () -> Unit
 ) {
-    Card(
+    PaiCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (result.isSuccess) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-            } else {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-            }
-        )
+        containerColor = if (result.isSuccess) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.errorContainer
+        },
+        contentColor = if (result.isSuccess) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onErrorContainer
+        }
     ) {
         Column(
             modifier = Modifier
@@ -979,7 +996,11 @@ private fun ImportResultView(
                     text = if (result.isSuccess) stringResource(R.string.memory_import_success) else stringResource(R.string.memory_import_errors),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (result.isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    color = if (result.isSuccess) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    }
                 )
                 
                 IconButton(
@@ -999,13 +1020,13 @@ private fun ImportResultView(
                 Text(
                     text = stringResource(R.string.memory_import_errors_label),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.onErrorContainer
                 )
                 result.errors.forEach { error ->
                     Text(
                         text = "• $error",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.onErrorContainer
                     )
                 }
             }

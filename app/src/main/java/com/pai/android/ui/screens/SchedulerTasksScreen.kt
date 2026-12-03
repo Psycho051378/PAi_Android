@@ -21,6 +21,9 @@ import com.pai.android.agent.ScheduleCalculator
 import com.pai.android.agent.ScheduledTask
 import com.pai.android.agent.TaskScheduler
 import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
+import com.pai.android.ui.theme.PaiChipRow
+import com.pai.android.ui.theme.PaiFilterChip
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -70,7 +73,11 @@ fun SchedulerTasksScreen(navController: NavHostController) {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                )
             )
         },
         floatingActionButton = {
@@ -96,7 +103,11 @@ fun SchedulerTasksScreen(navController: NavHostController) {
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp)
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 16.dp)
             ) {
@@ -228,43 +239,32 @@ private fun TaskCard(
         "ещё не запускалась"
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
-        ),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                val alpha = if (task.enabled) 1f else 0.4f
                 // TODO: заменить на stringResource
                 Text(text = task.name.ifBlank { "Unnamed" }, style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
+                    color = if (task.enabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = task.prompt.take(80), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(text = label + times, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = alpha))
+                    color = MaterialTheme.colorScheme.tertiary)
                 Text(
                     text = "$nextLabel · $lastLabel",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (task.lastResult.isNotBlank() && task.lastStatus == "FAILED") {
                     Text(
                         text = task.lastResult.take(120),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error.copy(alpha = alpha)
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
             }
@@ -391,12 +391,21 @@ private fun TaskEditDialog(
                     Text(stringResource(R.string.scheduler_every_n_min, intervalMinutes), style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text(stringResource(R.string.scheduler_recurrence_label), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(stringResource(R.string.scheduler_daily) to 0, stringResource(R.string.scheduler_weekly) to 1, stringResource(R.string.scheduler_monthly) to 2, stringResource(R.string.scheduler_once) to 3).forEach { (label, idx) ->
-                            FilterChip(selected = recurrence == idx, onClick = {
-                                recurrence = idx
-                                scheduleDirty = true
-                            }, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
+                    PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                        listOf(
+                            stringResource(R.string.scheduler_daily) to 0,
+                            stringResource(R.string.scheduler_weekly) to 1,
+                            stringResource(R.string.scheduler_monthly) to 2,
+                            stringResource(R.string.scheduler_once) to 3
+                        ).forEach { (label, idx) ->
+                            PaiFilterChip(
+                                selected = recurrence == idx,
+                                label = label,
+                                onClick = {
+                                    recurrence = idx
+                                    scheduleDirty = true
+                                }
+                            )
                         }
                     }
                 }
@@ -412,13 +421,16 @@ private fun TaskEditDialog(
 
                 if (recurrence == 1) {
                     Text(stringResource(R.string.scheduler_on_label), style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PaiChipRow(contentPadding = PaddingValues(0.dp)) {
                         weekDays.forEach { day ->
-                            FilterChip(selected = selectedWeekDay == day, onClick = {
-                                selectedWeekDay = day
-                                scheduleDirty = true
-                            }, label = { Text(day, style = MaterialTheme.typography.labelSmall) })
+                            PaiFilterChip(
+                                selected = selectedWeekDay == day,
+                                label = day,
+                                onClick = {
+                                    selectedWeekDay = day
+                                    scheduleDirty = true
+                                }
+                            )
                         }
                     }
                 }

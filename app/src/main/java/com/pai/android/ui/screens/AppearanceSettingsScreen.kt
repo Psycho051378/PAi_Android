@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,8 @@ import androidx.navigation.NavController
 import com.pai.android.data.model.ThemeMode
 import com.pai.android.presentation.settings.ThemeViewModel
 import com.pai.android.ui.components.HintText
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import com.pai.android.ui.utils.toggleSlideAnimation
 import kotlinx.coroutines.launch
 
@@ -79,7 +82,9 @@ fun AppearanceSettingsScreen(
         }
     }
     
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
@@ -92,7 +97,8 @@ fun AppearanceSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
@@ -113,7 +119,9 @@ fun AppearanceSettingsScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Раздел: Тема
@@ -123,7 +131,7 @@ fun AppearanceSettingsScreen(
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
                 
-                Card(
+                PaiCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -172,7 +180,7 @@ fun AppearanceSettingsScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 
-                Card(
+                PaiCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -203,7 +211,7 @@ fun AppearanceSettingsScreen(
                                     Text(
                                         text = stringResource(R.string.appearance_dynamic_colors_desc),
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -221,7 +229,7 @@ fun AppearanceSettingsScreen(
                 }
                 
                 // Раздел: Сброс
-                Card(
+                PaiCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -232,12 +240,6 @@ fun AppearanceSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.appearance_reset),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                            
                             Column(
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -249,7 +251,7 @@ fun AppearanceSettingsScreen(
                                 Text(
                                     text = stringResource(R.string.appearance_reset_defaults),
                                     fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             
@@ -267,7 +269,7 @@ fun AppearanceSettingsScreen(
                 }
                 
                 // Информация о текущей теме
-                Card(
+                PaiCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -328,6 +330,7 @@ fun AppearanceSettingsScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -370,7 +373,7 @@ private fun ThemeOptionItem(
             Text(
                 text = description,
                 fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

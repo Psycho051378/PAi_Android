@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
@@ -269,7 +270,7 @@ fun ChatListScreen(
                     Text(
                         text = stringResource(R.string.chat_list_empty),
                         fontSize = 18.sp,
-                        color = Color.Gray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.Center),
                         textAlign = TextAlign.Center
                     )
@@ -277,7 +278,11 @@ fun ChatListScreen(
                 else -> {
                     val chatGroups = groupChatsByDate(state.chats)
                     val expandedGroups = state.expandedGroups
-                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                    ) {
                         items(chatGroups) { group ->
                             ChatGroupSection(
                                 group = group,

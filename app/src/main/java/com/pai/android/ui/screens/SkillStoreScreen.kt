@@ -19,6 +19,8 @@ import androidx.navigation.NavHostController
 import com.pai.android.agent.skills.ExternalSkillRepository
 import com.pai.android.agent.skills.SkillIndexEntry
 import com.pai.android.agent.skills.SkillManifest
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
 
@@ -79,7 +81,9 @@ fun SkillStoreScreen(navController: NavHostController) {
         )
     }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.skill_store_title)) },
@@ -92,7 +96,11 @@ fun SkillStoreScreen(navController: NavHostController) {
                     IconButton(onClick = { refreshTrigger++ }) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.close))
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                )
             )
         }
     ) { padding ->
@@ -102,7 +110,11 @@ fun SkillStoreScreen(navController: NavHostController) {
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(16.dp)
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item {
@@ -222,6 +234,7 @@ fun SkillStoreScreen(navController: NavHostController) {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -233,7 +246,7 @@ private fun BuiltinSkillCard(
     onToggle: () -> Unit,
     onConfigure: (() -> Unit)? = null
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -241,7 +254,7 @@ private fun BuiltinSkillCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleSmall,
                     color = if (enabled) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                    else MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(description, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("v$version" + " · " + stringResource(R.string.skill_store_builtin_tag), style = MaterialTheme.typography.labelSmall,
@@ -267,7 +280,7 @@ private fun SkillStoreCard(
     isInstalling: Boolean,
     onInstall: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -297,7 +310,7 @@ private fun InstalledSkillCard(
     onToggle: () -> Unit,
     onRemove: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -305,7 +318,7 @@ private fun InstalledSkillCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(skill.name, style = MaterialTheme.typography.titleSmall,
                     color = if (skill.enabled) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                    else MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(skill.description, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (skill.triggers.isNotEmpty()) {
@@ -415,9 +428,15 @@ private fun EmailAccountsDialog(
                     emailSkill.addAccount(updated)
                     accounts = emailSkill.listAccounts()
                     editingAccount = null
-                }, enabled = editEmail.isNotBlank() && editPass.isNotBlank()) { Text("Сохранить") }
+                }, enabled = editEmail.isNotBlank() && editPass.isNotBlank()) {
+                    Text(stringResource(R.string.save))
+                }
             },
-            dismissButton = { TextButton(onClick = { editingAccount = null }) { Text("Отмена") } }
+            dismissButton = {
+                TextButton(onClick = { editingAccount = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
         )
     }
 

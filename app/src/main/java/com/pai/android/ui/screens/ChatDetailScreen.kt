@@ -191,7 +191,7 @@ fun ChatDetailScreen(
                     Text(
                         text = "Риск: ${approval.risk.name} · эффект: ${approval.effect.name}",
                         fontSize = 11.sp,
-                        color = Color(0xFFE53935),
+                        color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 6.dp)
                     )
                 }
@@ -586,7 +586,7 @@ fun ChatDetailScreen(
                         Text(
                             text = routerText,
                             fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -774,7 +774,7 @@ fun ChatDetailScreen(
                                 Text(
                                     text = state.activeModelName,
                                     fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -973,7 +973,7 @@ fun MessageItemWithActions(
                             Icon(
                                 Icons.Default.ContentCopy,
                                 contentDescription = stringResource(R.string.chat_detail_copy),
-                                tint = Color.Gray,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -987,7 +987,7 @@ fun MessageItemWithActions(
                                 Icon(
                                     Icons.Default.Redo,
                                     contentDescription = stringResource(R.string.chat_detail_resend),
-                                    tint = Color.Gray,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1000,7 +1000,7 @@ fun MessageItemWithActions(
                                 Icon(
                                     Icons.Default.Refresh,
                                     contentDescription = stringResource(R.string.chat_detail_regenerate),
-                                    tint = Color.Gray,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1011,7 +1011,7 @@ fun MessageItemWithActions(
                                 Icon(
                                     Icons.Default.Save,
                                     contentDescription = stringResource(R.string.chat_detail_save_to_file),
-                                    tint = Color.Gray,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1050,7 +1050,7 @@ fun MessageItemWithActions(
                         .filter { resolveAgentFile(context1, it) != null }
                     if (filePaths.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = "📄 Файлы:", fontSize = 12.sp, color = Color.Gray)
+                        Text(text = "📄 Файлы:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         filePaths.forEach { p ->
                             Row(
                                 modifier = Modifier
@@ -1090,13 +1090,13 @@ fun MessageItemWithActions(
                         text = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
                             .format(java.util.Date(message.timestamp)),
                         fontSize = 10.sp,
-                        color = Color.LightGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!isUser && !message.providerModel.isNullOrBlank()) {
                         Text(
                             text = message.providerModel,
                             fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1147,7 +1147,7 @@ fun MessageItem(
                     text = if (isUser) stringResource(R.string.chat_detail_you) else stringResource(R.string.chat_detail_assistant),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 // Содержимое сообщения
                 val context = LocalContext.current
@@ -1191,13 +1191,13 @@ fun MessageItem(
                         text = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault())
                             .format(java.util.Date(message.timestamp)),
                         fontSize = 10.sp,
-                        color = Color.LightGray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (!isUser && !message.providerModel.isNullOrBlank()) {
                         Text(
                             text = message.providerModel,
                             fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1253,7 +1253,7 @@ fun AttachmentRow(attachment: com.pai.android.data.model.Attachment) {
                 Text(
                     text = attachment.formattedSize(),
                     fontSize = 12.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Icon(
@@ -1360,7 +1360,7 @@ fun AttachmentPreview(
                 Text(
                     text = "${attachment.type.name.lowercase()} • ${attachment.formattedSize()}",
                     fontSize = 10.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             
@@ -1515,9 +1515,19 @@ fun ClickableTextWithLinks(
     textSize: androidx.compose.ui.unit.TextUnit = 14.sp,
     maxLines: Int = Int.MAX_VALUE
 ) {
-    val annotatedString = remember(text) {
+    val linkColor = MaterialTheme.colorScheme.primary
+    val codeBackground = MaterialTheme.colorScheme.surfaceVariant
+    val codeText = MaterialTheme.colorScheme.tertiary
+    val ruleColor = MaterialTheme.colorScheme.outline
+    val annotatedString = remember(text, linkColor, codeBackground, codeText, ruleColor) {
         // 1. Сначала рендерим MD-разметку (жирный, курсив, код, ссылки [text](url))
-        val mdAnnotated = MarkdownRenderer.render(text)
+        val mdAnnotated = MarkdownRenderer.render(
+            text = text,
+            linkColor = linkColor,
+            codeBackground = codeBackground,
+            codeText = codeText,
+            ruleColor = ruleColor
+        )
         // Текст без MD-синтаксиса (только то, что реально отображается)
         val displayText = mdAnnotated.toString()
         
@@ -1559,7 +1569,7 @@ fun ClickableTextWithLinks(
                 if (!alreadyLinked) {
                     addStringAnnotation(tag = "URL", annotation = url, start = start, end = end)
                     addStyle(
-                        style = SpanStyle(color = Color(0xFF1976D2), textDecoration = TextDecoration.Underline),
+                        style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
                         start = start, end = end
                     )
                 }
@@ -1593,7 +1603,7 @@ fun ClickableTextWithLinks(
                     val fullUrl = if (domain.startsWith("http")) domain else "https://$domain"
                     addStringAnnotation(tag = "URL", annotation = fullUrl, start = start, end = end)
                     addStyle(
-                        style = SpanStyle(color = Color(0xFF1976D2), textDecoration = TextDecoration.Underline),
+                        style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
                         start = start, end = end
                     )
                 }

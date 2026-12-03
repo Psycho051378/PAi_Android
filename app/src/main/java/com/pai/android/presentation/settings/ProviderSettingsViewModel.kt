@@ -28,6 +28,7 @@ data class ProviderSettingsState(
     val errorMessage: String? = null,
     val selectedProvider: AiProvider? = null,
     val editingSettings: ProviderSettings? = null,
+    val isCreatingNew: Boolean = false,
     // LITE_RT
     val compatibilityResult: CompatibilityResult? = null,
     val isCheckingCompatibility: Boolean = false,
@@ -95,21 +96,29 @@ class ProviderSettingsViewModel @Inject constructor(
         println("🔧 selectProvider вызван для: ${provider.name}")
         _state.update { it.copy(selectedProvider = provider) }
         // Создаём новые настройки для этого провайдера
-        startEditingSettings(ProviderSettings(provider = provider))
+        startEditingSettings(ProviderSettings(provider = provider), isCreatingNew = true)
     }
 
     /**
      * Начинает редактирование настроек.
      */
-    fun startEditingSettings(settings: ProviderSettings? = null) {
-        _state.update { it.copy(editingSettings = settings) }
+    fun startEditingSettings(
+        settings: ProviderSettings? = null,
+        isCreatingNew: Boolean = false
+    ) {
+        _state.update {
+            it.copy(
+                editingSettings = settings,
+                isCreatingNew = isCreatingNew
+            )
+        }
     }
 
     /**
      * Отменяет редактирование.
      */
     fun cancelEditing() {
-        _state.update { it.copy(editingSettings = null) }
+        _state.update { it.copy(editingSettings = null, isCreatingNew = false) }
     }
 
     /**

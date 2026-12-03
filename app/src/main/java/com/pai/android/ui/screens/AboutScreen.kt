@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -86,14 +89,15 @@ fun ClickableUrlText(
 fun AboutScreen(
     navController: NavController? = null
 ) {
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             CenterAlignedTopAppBar(
-                title = { 
+                title = {
                     Text(
-                        stringResource(R.string.about_title), 
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
+                        stringResource(R.string.about_title),
+                        style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
@@ -104,7 +108,8 @@ fun AboutScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                 )
             )
         }
@@ -118,14 +123,12 @@ fun AboutScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .padding(16.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Заголовок приложения
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -153,10 +156,7 @@ fun AboutScreen(
                 }
                 
                 // Разработчик
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -168,7 +168,7 @@ fun AboutScreen(
                             Icon(
                                 Icons.Filled.Person,
                                 contentDescription = stringResource(R.string.about_developer_section),
-                                tint = Color(0xFF6200EE)
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = stringResource(R.string.about_developer_section),
@@ -185,10 +185,7 @@ fun AboutScreen(
                 }
                 
                 // Официальный сайт
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -200,7 +197,7 @@ fun AboutScreen(
                             Icon(
                                 Icons.Filled.Web,
                                 contentDescription = stringResource(R.string.about_website_section),
-                                tint = Color(0xFF2196F3)
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                             Text(
                                 text = stringResource(R.string.about_website_section),
@@ -217,10 +214,7 @@ fun AboutScreen(
                 }
                 
                 // Телеграм канал
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -232,7 +226,7 @@ fun AboutScreen(
                             Icon(
                                 Icons.Filled.Share,
                                 contentDescription = stringResource(R.string.about_telegram_section),
-                                tint = Color(0xFF0088CC)
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = stringResource(R.string.about_telegram_section),
@@ -249,10 +243,7 @@ fun AboutScreen(
                 }
                 
                 // Сообщество ВК
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -264,7 +255,7 @@ fun AboutScreen(
                             Icon(
                                 Icons.Filled.Public,
                                 contentDescription = stringResource(R.string.about_vk_section),
-                                tint = Color(0xFF4C75A3)
+                                tint = MaterialTheme.colorScheme.secondary
                             )
                             Text(
                                 text = stringResource(R.string.about_vk_section),
@@ -281,10 +272,7 @@ fun AboutScreen(
                 }
                 
                 // Версия приложения
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -296,7 +284,7 @@ fun AboutScreen(
                             Icon(
                                 Icons.Filled.Info,
                                 contentDescription = stringResource(R.string.about_version_section),
-                                tint = Color(0xFF4CAF50)
+                                tint = MaterialTheme.colorScheme.tertiary
                             )
                             Text(
                                 text = stringResource(R.string.about_version_section),
@@ -318,6 +306,7 @@ fun AboutScreen(
                 }
             }
         }
+    }
     }
 }
 

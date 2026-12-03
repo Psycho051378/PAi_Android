@@ -19,6 +19,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.pai.android.agent.skills.EmailAccount
 import com.pai.android.agent.skills.EmailSkill
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,7 +34,9 @@ fun EmailSettingsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<EmailAccount?>(null) }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.email_settings_title)) },
@@ -40,7 +44,11 @@ fun EmailSettingsScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, stringResource(R.string.back))
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                )
             )
         }
     ) { padding ->
@@ -50,6 +58,7 @@ fun EmailSettingsScreen(
                 .padding(padding)
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
         ) {
             Text(
                 stringResource(R.string.email_settings_hint),
@@ -59,12 +68,7 @@ fun EmailSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             if (accounts.isEmpty()) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(R.string.email_settings_empty),
                         modifier = Modifier.padding(16.dp),
@@ -96,6 +100,7 @@ fun EmailSettingsScreen(
                 Text(stringResource(R.string.email_settings_add))
             }
         }
+    }
     }
 
     if (showAddDialog) {
@@ -129,7 +134,7 @@ private fun EmailAccountCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

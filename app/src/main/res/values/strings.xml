@@ -215,6 +215,12 @@
     <!-- ProviderSettingsScreen -->
     <string name="provider_settings_title">AI Провайдеры</string>
     <string name="provider_settings_empty">Нет провайдеров</string>
+    <string name="provider_empty_desc">Добавьте провайдера, чтобы начать работу.</string>
+    <string name="provider_form_subtitle">Задайте подключение, модель и параметры генерации.</string>
+    <string name="provider_section_provider">Провайдер</string>
+    <string name="provider_section_connection">Подключение</string>
+    <string name="provider_section_model">Модель и запуск</string>
+    <string name="provider_local_model_downloading">Скачивание…</string>
     <string name="provider_add_settings">Добавить настройки</string>
     <string name="provider_no_settings">Настроек нет</string>
     <string name="provider_settings_count">Настройки (%d):</string>

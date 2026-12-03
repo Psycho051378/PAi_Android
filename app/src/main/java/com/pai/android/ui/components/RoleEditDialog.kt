@@ -220,7 +220,7 @@ fun RoleEditDialog(
                         Text(
                             text = systemPrompt.take(150) + if (systemPrompt.length > 150) "..." else "",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 3
                         )
                     }

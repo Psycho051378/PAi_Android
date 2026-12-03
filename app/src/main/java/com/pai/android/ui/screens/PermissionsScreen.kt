@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +27,8 @@ import com.pai.android.agent.tools.LocaleManager
 import com.pai.android.presentation.permissions.PermissionItem
 import com.pai.android.presentation.permissions.PermissionState
 import com.pai.android.presentation.permissions.PermissionsViewModel
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 
 /**
  * Экран онбординга разрешений.
@@ -101,10 +104,16 @@ fun PermissionsScreen(
         )
     }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.permissions_title)) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                ),
                 actions = {
                     Box {
                         TextButton(onClick = { showLangMenu = true }) {
@@ -138,12 +147,13 @@ fun PermissionsScreen(
         },
         bottomBar = {
             Surface(
-                shadowElevation = 8.dp,
-                color = MaterialTheme.colorScheme.surface
+                shadowElevation = 0.dp,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .navigationBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     if (allGranted) {
@@ -228,6 +238,7 @@ fun PermissionsScreen(
             Spacer(Modifier.height(80.dp))
         }
     }
+    }
 }
 
 // ─── PermissionCard ───────────────────────────────────────────────────────────
@@ -238,23 +249,25 @@ private fun PermissionCard(
     state: PermissionState,
     onRequest: () -> Unit
 ) {
-    Card(
+    val containerColor = when (state) {
+        PermissionState.GRANTED -> MaterialTheme.colorScheme.primaryContainer
+        PermissionState.SYSTEM_SETTINGS_REQUIRED -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = when (state) {
+        PermissionState.GRANTED -> MaterialTheme.colorScheme.onPrimaryContainer
+        PermissionState.SYSTEM_SETTINGS_REQUIRED -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    PaiCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = when (state) {
-                PermissionState.GRANTED ->
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                PermissionState.SYSTEM_SETTINGS_REQUIRED ->
-                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
-        )
+        containerColor = containerColor,
+        contentColor = contentColor
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -285,7 +298,7 @@ private fun PermissionCard(
                     Text(
                         text = stringResource(R.string.permissions_granted),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Medium
                     )
                 }
