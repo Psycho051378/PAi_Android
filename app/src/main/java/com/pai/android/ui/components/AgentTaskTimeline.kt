@@ -37,15 +37,23 @@ fun AgentTaskTimeline(
     onClose: (() -> Unit)? = null
 ) {
     val statusColor = when (task.status) {
-        AgentTaskStatus.COMPLETED -> Color(0xFF43A047)
-        AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED -> Color(0xFFE53935)
-        AgentTaskStatus.AWAITING_APPROVAL -> Color(0xFFFB8C00)
+        AgentTaskStatus.COMPLETED -> MaterialTheme.colorScheme.tertiary
+        AgentTaskStatus.FAILED, AgentTaskStatus.CANCELLED -> MaterialTheme.colorScheme.error
+        AgentTaskStatus.AWAITING_APPROVAL -> MaterialTheme.colorScheme.secondary
         else -> MaterialTheme.colorScheme.primary
     }
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -110,7 +118,8 @@ fun AgentTaskTimeline(
                             Text(
                                 text = "${if (evidence.verified) "✓" else "✗"} ${evidence.detail}",
                                 fontSize = 10.sp,
-                                color = if (evidence.verified) Color(0xFF43A047) else Color(0xFFE53935),
+                                color = if (evidence.verified) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.error,
                                 maxLines = 2
                             )
                         }
@@ -118,7 +127,7 @@ fun AgentTaskTimeline(
                             Text(
                                 text = "Ошибка: $error",
                                 fontSize = 10.sp,
-                                color = Color(0xFFE53935),
+                                color = MaterialTheme.colorScheme.error,
                                 maxLines = 2
                             )
                         }
@@ -129,7 +138,7 @@ fun AgentTaskTimeline(
                 Text(
                     text = error,
                     fontSize = 10.sp,
-                    color = Color(0xFFE53935)
+                    color = MaterialTheme.colorScheme.error
                 )
             }
         }

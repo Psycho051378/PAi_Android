@@ -198,8 +198,26 @@ class ReActAgent @Inject constructor(
                         continue
                     }
 
+                    val normalizedParams = normalizeParams(actionName, params)
+
+                    // Legacy ReAct не имеет UI-подтверждений. Не позволяем ему
+                    // молча выполнять SMS, удаление расписания и другие
+                    // действия, для которых объявлен confirmation contract.
+                    if (tool.requiresConfirmationFor(normalizedParams)) {
+                        val question = "Действие '${tool.name}' требует подтверждения пользователя"
+                        messages.add(Message.createUserMessage("react", question))
+                        actions.add(ActionResult.ConfirmationRequired(
+                            toolName = actionName,
+                            observation = question,
+                            question = question,
+                            confirmAction = actionName
+                        ))
+                        println("⚠️ ReAct: $actionName требует подтверждения — выполнение остановлено")
+                        continue
+                    }
+
                     val toolResult = try {
-                        tool.execute(normalizeParams(actionName, params))
+                        tool.execute(normalizedParams)
                     } catch (e: Exception) {
                         ToolResult.Error("Error: ${e.message}")
                     }

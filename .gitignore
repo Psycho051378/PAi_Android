@@ -81,3 +81,6 @@ baseline.json
 # Local service material (never published)
 /smart_home_test_server.py
 /CHANGES_*.md
+
+# Archify working sources and browser evidence (generated locally)
+.archify/

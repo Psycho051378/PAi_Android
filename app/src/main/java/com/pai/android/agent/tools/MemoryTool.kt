@@ -100,7 +100,12 @@ class MemoryTool constructor(
     """.trimIndent()
     
     override val requiresConfirmation: Boolean = false
-    
+
+    override fun requiresConfirmationFor(params: Map<String, Any>): Boolean {
+        val command = (params["command"] ?: params["action"]).toString().lowercase()
+        return command in setOf("delete_fact", "delete", "forget", "remove")
+    }
+
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         return try {
             // Маппинг: LocalReAct описывает memory(action, text, query), а MemoryTool ждёт command

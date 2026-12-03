@@ -3,8 +3,8 @@
 Период работ: 01–02.12.2026  
 Проект: `D:/Claude sandbox/Pai_Android1`  
 Ветка: `feature/memory-p0`  
-Последний коммит: `7b899fd`  
-APK для проверки: `apk/PAI_project_fix.apk`
+Последний коммит: `9d75a76`
+APK для проверки: `apk/PAI_v0.11.0-debug.apk` (versionCode 12, versionName 0.11.0)
 
 ---
 
@@ -39,7 +39,7 @@ APK для проверки: `apk/PAI_project_fix.apk`
 - UI: экран задач агента, проекты, память, настройки домашней сети через
   магазин навыков.
 
-Финальная проверка: **207 unit-тестов, 24 instrumented-теста**, сборка,
+Финальная проверка: **224 unit-теста, 25 instrumented-тестов**, сборка,
 установка и запуск на эмуляторе.
 
 ---
@@ -240,14 +240,60 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 - `MemorySafety` не сохраняет пароли/карты/паспортные данные;
 - Home Network не отправляет метаданные устройств в облако при именовании.
 
+### 4.9. Планировщик, подтверждения и коммуникации (03.12.2026)
+
+- `TaskScheduler` запускается из `SchedulerService`, а не из Activity;
+  добавлены `ScheduleCalculator`, durable `lastRunAt`/`lastStatus`/
+  `lastResult`/`createdAt`, исправлены multi-time, weekly/monthly/one-time
+  и catch-up после перезапуска.
+- `SchedulerWorker` зарегистрирован в `PaiApplication` и выполняет
+  созревшие задачи при неработающем сервисе; `SchedulerAlarmScheduler`
+  использует exact alarm с fallback.
+- Результаты идут в `SchedulerResultStore` (durable очередь) и
+  `SchedulerNotifier`; открытый чат забирает очередь, несколько результатов
+  больше не перетирают друг друга.
+- `ReActAgent` блокирует инструменты с `requiresConfirmationFor`; фоновый
+  путь не может молча отправить SMS, удалить файл/память/календарь или
+  изменить расписание.
+- Новый экран «Подтверждения»: отдельно отключаются подтверждения внешних
+  и необратимых действий; оба выключателя = голосовой режим без диалогов.
+- Home-переключатель «Спрашивать подтверждение для управления домом»
+  является локальным override и блокируется, когда глобальное
+  автоподтверждение внешних команд включено.
+- `WakeWordService` переведён на `AgentTaskRunner`; голос использует ту же
+  policy/журнал, что текст, а в фоне не ждёт approval 5 минут.
+- `ContactResolver` разрешает имя контакта локально; `CallSkill`/`SmsSkill`
+  принимают `contact_name`, нормализуют номер, уточняют неоднозначность.
+- `ContactsSkill` умеет создавать, изменять и удалять контакты при
+  `WRITE_CONTACTS`; delete проходит через approval, без разрешения
+  добавление откатывается в системную форму.
+  SMS: multipart, sent/delivery PendingIntent, subscription_id, честный
+  статус и `SmsStatusReceiver`.
+- Удалены `READ_CALL_LOG`/`READ_SMS`; `WRITE_CONTACTS` добавлен для CRUD контактов.
+- UI планировщика: next/last run, Run now, сохранение multi-time cron,
+  валидация; default heartbeat выключен по умолчанию.
+
+### 4.10. Визуальный редизайн (03.12.2026)
+
+- Новая палитра и типографика: Sora/Manrope, обсидиановый фон, ion-cyan,
+  memory-violet, verified-green; светлая тема «фарфоровая».
+- `PaiAmbientBackground` + `paiGlass`: мягкий градиент, стеклянные карточки,
+  тонкие border’ы, увеличенные радиусы.
+- Edge-to-edge и прозрачные top bar; composer поднимается над клавиатурой
+  через `imePadding`.
+- Переработаны чат-лист, чат (bubbles/composer), настройки, экран
+  подтверждений и планировщик; agent timeline получил glass-карточку.
+- Концепт: `docs/pai-interface-concept.html` и `.png`.
+- Проверено на эмуляторе в light/dark; 224 unit + 25 instrumented.
+
 ---
 
 ## 5. Тесты и проверка
 
 Актуальный прогон:
 
-- **207 unit-тестов**, 0 падений;
-- **24 instrumented-теста**, 0 падений;
+- **224 unit-теста**, 0 падений;
+- **25 instrumented-тестов**, 0 падений;
 - `:app:assembleDebug` — успешно;
 - установка и запуск на эмуляторе — без FATAL EXCEPTION.
 
@@ -260,7 +306,11 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 - `ProactiveQuietHoursTest`, `ProactiveFeedbackPolicyTest`,
   `ProactiveRelevanceAdvisorTest`, `ProactiveDigestBufferTest`,
   `ProactiveSettingsTest`, `ProactiveActionReceiverInstrumentedTest`;
-- `AgentActionPolicyTest` — home/app подтверждения;
+- `AgentActionPolicyTest` — home/app/call/SMS/scheduler/agent_query;
+- `ScheduleCalculatorTest` — multi-time, weekly, monthly, one-time, interval;
+- `SchedulerTaskCodecTest` — durable-поля и старый JSON;
+- `ApprovalPolicyTest` — внешние/необратимые переключатели;
+- `ContactsSkillInstrumentedTest` — create/update/search/delete контакта;
 - `MemoryProfileFormatterTest`, `MemoryDaoInstrumentedTest`.
 
 ---
@@ -294,14 +344,29 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
     или внешнее хранилище.
 11. **Database version 28.** Новых миграций в последних изменениях нет:
     группы устройств хранятся в `deviceConfig`, настройки — в prefs.
+12. **Планировщик всё ещё исполняет prompt через legacy
+    `DecisionEngine.processScheduledTask`**, а не через новый
+    `AgentTaskRunner`. Внешние инструменты в этом пути блокируются
+    `requiresConfirmationFor`, но полного journal/verification у
+    запланированной задачи пока нет.
+13. **Exact alarm может быть запрещён Android 12+.** Тогда используется
+    inexact `setAndAllowWhileIdle`, а WorkManager остаётся страховкой;
+    гарантированной секунды запуска нет.
+14. **SMS-статус зависит от оператора/сети:** sent/delivery PendingIntent
+    показывает фактический результат, но не гарантирует доставку, если
+    оператор не присылает отчёт. Выбор SIM поддержан параметром
+    `subscription_id`, отдельного UI выбора SIM пока нет.
+15. **Контакты проверены instrumented-тестом** (create/update/search/delete).
+    Реальные звонки и SMS в эмуляторе не выполнялись: нет SIM. `READ_CALL_LOG`/
+    `READ_SMS` удалены — истории звонков/SMS нет.
 
 ---
 
 ## 7. Что проверить OpenClaw в первую очередь
 
 1. `git status` — рабочее дерево должно быть чистым.
-2. `./gradlew testDebugUnitTest` — 200 тестов.
-3. `./gradlew connectedDebugAndroidTest` — 24 теста (при 0 тестах повторить
+2. `./gradlew testDebugUnitTest` — 224 теста.
+3. `./gradlew connectedDebugAndroidTest` — 25 тестов (при 0 тестах повторить
    запуск: известный сбой эмулятора).
 4. `./gradlew assembleDebug`.
 5. Проверить миграции `AppDatabase` (версия 28) и отсутствие случайных
@@ -313,6 +378,13 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
    receiver `exported=false`.
 9. Просмотреть `.gitignore`: `apk/`, `local.properties`, `*.jks`, `.env`
    не должны попасть в коммит.
+10. Проверить `ApprovalSettings`/`AgentTaskRunner`: при выключенных
+    переключателях внешние и необратимые шаги должны ждать подтверждения.
+11. Проверить `ReActAgent`: `requiresConfirmationFor` должен блокировать
+    SMS/удаления в фоновом и legacy-пути.
+12. Проверить манифест: `SchedulerAlarmReceiver` и `SmsStatusReceiver`
+    `exported=false`; `READ_CALL_LOG`/`READ_SMS` отсутствуют, а
+    `WRITE_CONTACTS` присутствует для CRUD контактов.
 
 ---
 
@@ -341,7 +413,7 @@ git push -u origin feature/memory-p0
 - Wi-Fi-bound Home Network + Home Assistant REST;
 - app search/launch/manage;
 - proactive delivery/feedback/WorkManager;
-- tests 207 unit / 24 instrumented;
+- tests 224 unit / 25 instrumented;
 - limitations from section 6.
 
 ---

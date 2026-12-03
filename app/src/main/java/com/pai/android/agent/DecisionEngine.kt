@@ -1204,8 +1204,8 @@ listOf(
             .toSet()
         
         val officeAliases = setOf("office", "pptx", "powerpoint", "word", "excel")
-        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
-        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
 
         // Add list of configured email accounts to context
         val emailAccountList = try {
@@ -1663,7 +1663,9 @@ listOf(
                     "email_read" -> "Read full email content. Params: uid=UID_NUMBER"
                     "email_send" -> "Send an email. Params: to=recipient, subject=title, body=message. Optional: file_path=path/to/file (attach one file), attachment_paths=path1,path2 (multiple)"
                     "contacts_search" -> "Search contacts. Params: query=name or phone"
-                    "contacts_add" -> "Add contact. Params: name=..., phone=..."
+                    "contacts_add" -> "Create contact. Params: name=..., phone=..., email=..."
+                    "contacts_update" -> "Update contact. Params: contact_id or contact_name, new_name/new_phone/new_email"
+                    "contacts_delete" -> "Delete contact (destructive). Params: contact_id or contact_name"
                     "call_call" -> "Make a phone call. Use this FIRST. Calls the number directly via CALL_PHONE permission (no notification). If permission missing, uses notification fallback automatically. Params: number=phone"
                     "sms_send" -> "Send SMS. Params: number=phone, text=message"
                     else -> skill.description
@@ -1796,7 +1798,9 @@ listOf(
         "email_read" -> ": Read email. Params: uid=number_from_list. CRITICAL: Display the EXACT returned content. NEVER invent/modify email body."
         "email_send" -> ": Send/forward email with optional attachment. Params: to=addr, subject=title, body=text, file_path=path/to/file. To forward an email, use the content from email_read result., body=text"
         "contacts_search" -> ": Search contacts. Params: query=name or phone"
-        "contacts_add" -> ": Add contact. Params: name=... phone=..."
+        "contacts_add" -> ": Create contact. Params: name=..., phone=..., email=..."
+        "contacts_update" -> ": Update contact. Params: contact_id or contact_name, new_name/new_phone/new_email"
+        "contacts_delete" -> ": Delete contact (destructive). Params: contact_id or contact_name"
         "call_dial" -> ": Call a number. Calls directly if permission granted, otherwise opens dialer. Params: number=phone"
         "call_call" -> ": Call directly. Params: number=phone (needs CALL_PHONE permission)"
         "sms_send" -> ": Send SMS. Params: number=phone, text=message. Sends directly if SEND_SMS granted, else opens SMS app."

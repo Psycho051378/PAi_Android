@@ -15,13 +15,23 @@ import com.pai.android.data.model.ThemeMode
  */
 private val ModernLightColorScheme = lightColorScheme(
     primary = PrimaryLight,
+    onPrimary = OnPrimaryLight,
+    primaryContainer = PrimaryContainerLight,
+    onPrimaryContainer = OnPrimaryContainerLight,
     secondary = SecondaryLight,
+    onSecondary = OnSecondaryLight,
+    secondaryContainer = SecondaryContainerLight,
+    onSecondaryContainer = OnSecondaryContainerLight,
     tertiary = TertiaryLight,
     surface = SurfaceLight,
+    surfaceVariant = SurfaceVariantLight,
     background = BackgroundLight,
-    onPrimary = OnPrimaryLight,
     onSurface = OnSurfaceLight,
-    error = ErrorLight
+    onSurfaceVariant = OnSurfaceVariantLight,
+    outline = OutlineLight,
+    error = ErrorLight,
+    errorContainer = ErrorContainerLight,
+    onErrorContainer = OnErrorContainerLight
 )
 
 /**
@@ -29,13 +39,23 @@ private val ModernLightColorScheme = lightColorScheme(
  */
 private val ModernDarkColorScheme = darkColorScheme(
     primary = PrimaryDark,
+    onPrimary = OnPrimaryDark,
+    primaryContainer = PrimaryContainerDark,
+    onPrimaryContainer = OnPrimaryContainerDark,
     secondary = SecondaryDark,
+    onSecondary = OnSecondaryDark,
+    secondaryContainer = SecondaryContainerDark,
+    onSecondaryContainer = OnSecondaryContainerDark,
     tertiary = TertiaryDark,
     surface = SurfaceDark,
+    surfaceVariant = SurfaceVariantDark,
     background = BackgroundDark,
-    onPrimary = OnPrimaryDark,
     onSurface = OnSurfaceDark,
-    error = ErrorDark
+    onSurfaceVariant = OnSurfaceVariantDark,
+    outline = OutlineDark,
+    error = ErrorDark,
+    errorContainer = ErrorContainerDark,
+    onErrorContainer = OnErrorContainerDark
 )
 
 /**

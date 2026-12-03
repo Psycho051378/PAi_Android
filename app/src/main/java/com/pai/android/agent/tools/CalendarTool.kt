@@ -90,6 +90,11 @@ class CalendarTool @Inject constructor(
     }"""
     override val requiresConfirmation: Boolean = false
 
+    override fun requiresConfirmationFor(params: Map<String, Any>): Boolean {
+        val action = (params["action"] ?: params["command"]).toString().lowercase()
+        return action in setOf("delete", "delete_event", "remove")
+    }
+
     private val dateFormat = SimpleDateFormat("EE, dd MMM yyyy HH:mm", Locale("ru"))
 
     override suspend fun execute(rawParams: Map<String, Any>): ToolResult {

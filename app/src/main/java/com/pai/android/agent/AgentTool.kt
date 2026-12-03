@@ -32,7 +32,13 @@ interface AgentTool {
      * Для опасных операций (удаление, отправка вовне) должно быть true.
      */
     val requiresConfirmation: Boolean
-    
+
+    /**
+     * Некоторым инструментам подтверждение нужно только для части команд
+     * (например, task_scheduler.list безопасен, а add/remove — нет).
+     */
+    fun requiresConfirmationFor(params: Map<String, Any>): Boolean = requiresConfirmation
+
     /**
      * Выполняет инструмент с заданными параметрами.
      * @param params Параметры в виде Map<String, Any>

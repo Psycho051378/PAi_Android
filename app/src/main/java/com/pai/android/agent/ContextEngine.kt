@@ -55,6 +55,7 @@ class ContextEngine @Inject constructor(
     @ApplicationContext private val context: Context,
     private val locationService: LocationService,
     private val skillRegistry: SkillRegistry,
+    private val toolRegistry: ToolRegistry,
     private val proactiveTrigger: ProactiveTrigger,
     private val geoTaskRepository: GeoTaskRepository,
     private val proactiveNotifier: com.pai.android.service.ProactiveNotifier,
@@ -312,6 +313,7 @@ class ContextEngine @Inject constructor(
         return try {
             // Пробуем получить TaskScheduler через SkillRegistry
             val tasks = skillRegistry.getSkill("task_scheduler")
+                ?: toolRegistry.getTool("task_scheduler")?.let { ToolSkillAdapter(it) }
             if (tasks != null) {
                 // Вызываем task_scheduler с командой status
                 val result = runBlocking {
@@ -353,6 +355,16 @@ class ContextEngine @Inject constructor(
                         isActive = status.contains("актив") || status.contains("✅"),
                         schedule = schedule
                     ))
+                }
+            } else if (line.startsWith("✅") || line.startsWith("⏸")) {
+                // Формат TaskSchedulerTool: "✅ Имя [id]" + строка "⏰ ...".
+                val active = line.startsWith("✅")
+                val name = line.removePrefix("✅").removePrefix("⏸")
+                    .substringBefore("[").trim().trimEnd('️', ' ')
+                val next = lines.getOrNull(i + 1)?.trim().orEmpty()
+                val schedule = next.substringAfter("⏰").substringBefore("|").trim()
+                if (name.isNotBlank()) {
+                    tasks.add(ContextSnapshot.TaskInfo(name, active, schedule))
                 }
             }
             i++

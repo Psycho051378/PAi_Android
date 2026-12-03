@@ -121,16 +121,8 @@ class PermissionsViewModel @Inject constructor() : ViewModel() {
         )
 
         list += PermissionItem(
-            id = "call_log",
-            runtimePermissions = listOf(Manifest.permission.READ_CALL_LOG),
-            titleResId = com.pai.android.R.string.perm_call_log,
-            descriptionResId = com.pai.android.R.string.perm_call_log_desc,
-            icon = "📋"
-        )
-
-        list += PermissionItem(
             id = "sms",
-            runtimePermissions = listOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS),
+            runtimePermissions = listOf(Manifest.permission.SEND_SMS),
             titleResId = com.pai.android.R.string.perm_sms,
             descriptionResId = com.pai.android.R.string.perm_sms_desc,
             icon = "✉️"
@@ -138,7 +130,10 @@ class PermissionsViewModel @Inject constructor() : ViewModel() {
 
         list += PermissionItem(
             id = "contacts",
-            runtimePermissions = listOf(Manifest.permission.READ_CONTACTS),
+            runtimePermissions = listOf(
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.WRITE_CONTACTS
+            ),
             titleResId = com.pai.android.R.string.perm_contacts,
             descriptionResId = com.pai.android.R.string.perm_contacts_desc,
             icon = "👤"

@@ -145,6 +145,17 @@
     <string name="settings_about_desc">Разработано PygmalionAi Разумные боты</string>
     <string name="settings_navigate">Перейти</string>
 
+    <!-- Approvals -->
+    <string name="settings_approvals">Подтверждения</string>
+    <string name="settings_approvals_desc">Голосовой режим без диалогов подтверждения</string>
+    <string name="approval_title">Подтверждения действий</string>
+    <string name="approval_warning">Автоподтверждение ускоряет голосовые команды, но снижает контроль. Включай только если понимаешь последствия.</string>
+    <string name="approval_external">Не спрашивать для внешних команд</string>
+    <string name="approval_external_desc">Звонки, SMS, письма, умный дом и изменения расписания выполняются сразу.</string>
+    <string name="approval_irreversible">Не спрашивать для необратимых действий</string>
+    <string name="approval_irreversible_desc">Удаление памяти, файлов, устройств и приложений без диалога. Отменить это нельзя.</string>
+    <string name="approval_note">По умолчанию агент спрашивает перед внешними и необратимыми действиями. Оба переключателя вместе отключают все подтверждения — это удобно для голоса, но требует доверия к агенту.</string>
+
     <!-- Permissions -->
     <string name="settings_permissions">Разрешения</string>
     <string name="settings_permissions_desc">Управление разрешениями приложения (уведомления, геолокация, микрофон)</string>
@@ -351,6 +362,9 @@
     <string name="scheduler_on_s">В %s</string>
     <string name="scheduler_weekly_s_at">Еженедельно %s в %s</string>
     <string name="scheduler_monthly_s_th">Ежемесячно %s-го числа</string>
+    <string name="scheduler_invalid_schedule">Проверьте дату, день месяца или время</string>
+    <string name="scheduler_run_result">Результат выполнения</string>
+    <string name="scheduler_run_now">Выполнить сейчас</string>
 
     <!-- SkillStoreScreen -->
     <string name="skill_store_title">Магазин навыков</string>
@@ -504,6 +518,9 @@
 
     <!-- RouterSettingsScreen -->
     <string name="router_settings_title">Настройки сети</string>
+    <string name="home_confirm_title">Спрашивать подтверждение для управления домом</string>
+    <string name="home_confirm_desc">Действует, пока в настройках подтверждений выключено автоподтверждение внешних команд. Удаление устройств всё равно потребует подтверждения.</string>
+    <string name="home_confirm_global_locked">Глобальный режим «Не спрашивать для внешних команд» включён — этот переключатель заблокирован.</string>
     <string name="manufacturer_auth_title">Авторизация производителей</string>
     <string name="manufacturer_auth_description">Xiaomi Mi Cloud, Яндекс и другие</string>
     <string name="manufacturer_auth_configure">Настроить</string>
@@ -650,9 +667,9 @@
     <string name="perm_call_log">Журнал звонков</string>
     <string name="perm_call_log_desc">Чтение информации о пропущенных и принятых звонках</string>
     <string name="perm_sms">SMS</string>
-    <string name="perm_sms_desc">Отправка и чтение SMS-сообщений</string>
+    <string name="perm_sms_desc">Отправка SMS-сообщений</string>
     <string name="perm_contacts">Контакты</string>
-    <string name="perm_contacts_desc">Поиск и управление контактами</string>
+    <string name="perm_contacts_desc">Поиск, создание, изменение и удаление контактов</string>
     <string name="perm_calendar">Календарь</string>
     <string name="perm_calendar_desc">Чтение и создание событий календаря</string>
     <string name="perm_media_images">Изображения</string>

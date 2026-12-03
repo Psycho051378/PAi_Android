@@ -11,6 +11,7 @@ import com.pai.android.ui.screens.AboutScreen
 import com.pai.android.ui.screens.LogTerminalScreen
 import com.pai.android.ui.screens.AgentTaskHistoryScreen
 import com.pai.android.ui.screens.AppearanceSettingsScreen
+import com.pai.android.ui.screens.ApprovalSettingsScreen
 import com.pai.android.ui.screens.CameraScreen
 import com.pai.android.ui.screens.ChatDetailScreen
 import com.pai.android.ui.screens.ChatListScreen
@@ -98,6 +99,7 @@ sealed class Screen(val route: String) {
     object ManufacturerSettings : Screen("manufacturer_settings")
     object Permissions : Screen("permissions")
     object PermissionsSettings : Screen("permissions_settings")
+    object ApprovalSettings : Screen("approval_settings")
 
 }
 
@@ -149,7 +151,17 @@ fun PaiNavigation(
         ) {
             SettingsScreen(navController = navController)
         }
-        
+
+        composable(
+            route = Screen.ApprovalSettings.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            ApprovalSettingsScreen(navController = navController)
+        }
+
         // Настройки провайдеров - слайд горизонтально
         composable(
             route = Screen.ProviderSettings.route,

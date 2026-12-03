@@ -117,4 +117,60 @@ class AgentActionPolicyTest {
         assertEquals(StepEffect.READ, decision.effect)
         assertFalse(decision.requiresApproval)
     }
+
+    @Test
+    fun `call and sms require approval but dialer does not`() {
+        val call = policy.classify("call", mapOf("command" to "call_call", "number" to "123"))
+        assertEquals(StepEffect.EXTERNAL, call.effect)
+        assertTrue(call.requiresApproval)
+
+        val dial = policy.classify("call", mapOf("command" to "call_dial", "number" to "123"))
+        assertEquals(StepEffect.READ, dial.effect)
+        assertFalse(dial.requiresApproval)
+
+        val sms = policy.classify("sms", mapOf("command" to "sms_send", "text" to "hi"))
+        assertEquals(StepEffect.EXTERNAL, sms.effect)
+        assertTrue(sms.requiresApproval)
+    }
+
+    @Test
+    fun `contact create is local write and delete needs approval`() {
+        val create = policy.classify("contacts", mapOf("command" to "contacts_add", "name" to "Test"))
+        assertEquals(StepEffect.LOCAL_WRITE, create.effect)
+        assertFalse(create.requiresApproval)
+
+        val update = policy.classify(
+            "contacts",
+            mapOf("command" to "contacts_update", "contact_name" to "Test", "new_phone" to "123")
+        )
+        assertEquals(StepEffect.LOCAL_WRITE, update.effect)
+        assertFalse(update.requiresApproval)
+
+        val delete = policy.classify(
+            "contacts",
+            mapOf("command" to "contacts_delete", "contact_name" to "Test")
+        )
+        assertEquals(StepEffect.IRREVERSIBLE, delete.effect)
+        assertTrue(delete.requiresApproval)
+    }
+
+    @Test
+    fun `legacy agent query is not silently read only`() {
+        val decision = policy.classify("agent_query", mapOf("query" to "do something"))
+        assertEquals(StepEffect.EXTERNAL, decision.effect)
+        assertTrue(decision.requiresApproval)
+    }
+
+    @Test
+    fun `scheduler list is safe but mutations require approval`() {
+        assertFalse(
+            policy.classify("task_scheduler", mapOf("command" to "list")).requiresApproval
+        )
+        assertTrue(
+            policy.classify("task_scheduler", mapOf("command" to "add")).requiresApproval
+        )
+        assertTrue(
+            policy.classify("task_scheduler", mapOf("command" to "remove")).requiresApproval
+        )
+    }
 }

@@ -61,7 +61,7 @@ class AgentPlanner @Inject constructor(
             "office" to "create and read Office documents: Word (.docx), Excel (.xlsx), PowerPoint (.pptx)",
             "calendar" to "read, search, create, and delete calendar events",
             "geo" to "set up geofence reminders and location-based tasks",
-            "contacts" to "search and add phone contacts",
+            "contacts" to "search, create, edit and delete phone contacts",
             "sms" to "send SMS messages",
             "call" to "make phone calls",
             "clipboard" to "read and write the system clipboard",
@@ -189,13 +189,13 @@ RULES:
 6. For file_system: command=list_files|read_file|write_file|append_file|create_folder|delete|move|edit_file|get_file_info, path (file path), recursive=true|false
 7. For email: command=email_send|email_check|email_list|email_read, to (recipient), subject, body, file_path (attachment)
 8. For office: action=word_create|excel_create|pptx_create, path (output path)
-9. For contacts: command=contacts_search|contacts_add, query (search) or name+phone (add)
-10. For sms: command=sms_send, phone (recipient), text (message body)
-11. For call: command=call_call, phone (number)
+9. For contacts: command=contacts_search|contacts_add|contacts_update|contacts_delete. Search uses query. Add uses name + phone/email. Update/delete identify the target with contact_id or contact_name/query; update accepts new_name/new_phone/new_email. Search returns structured contacts with contact_id, names, numbers and emails. Delete is destructive; never use it unless the user explicitly asks to delete a contact.
+10. For sms: command=sms_send, text (message body), and either phone/number or contact_name. If the user names a person, pass contact_name (for example "мама") instead of inventing a number; the skill resolves it locally.
+11. For call: command=call_call with phone/number or contact_name; use call_dial when the user asks to open the dialer without placing the call. If several contacts match, the skill asks for clarification.
 12. For calendar: action=list_upcoming|create|search|delete
 13. For geo: action=create, lat, lon, radius, label, description
 14. For clipboard: action=read|write, text (for write)
-15. For task_scheduler: command=create|list|delete|schedule
+15. For task_scheduler: command=list|add|remove|run_now (aliases create/delete/schedule are accepted). Use task_name, task_prompt, task_time (HH:MM) or interval (minutes); task_cron for a custom schedule.
 16. For location: action=current (get fresh GPS coordinates), action=status (check GPS on/off)
 17. For location queries: ALWAYS use location skill with action=current. NEVER rely on memory/context for location - those may be outdated.
 18. DO NOT answer location/coordinates from memory or context. Always call the location skill.

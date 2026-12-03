@@ -310,6 +310,9 @@
     <string name="scheduler_on_s">On %s</string>
     <string name="scheduler_weekly_s_at">Weekly %s at %s</string>
     <string name="scheduler_monthly_s_th">Monthly on the %s</string>
+    <string name="scheduler_invalid_schedule">Check the date, day of month or time</string>
+    <string name="scheduler_run_result">Execution result</string>
+    <string name="scheduler_run_now">Run now</string>
 
     <!-- SkillStoreScreen -->
     <string name="skill_store_title">Skill Store</string>
@@ -463,6 +466,9 @@
 
     <!-- RouterSettingsScreen -->
     <string name="router_settings_title">Network Settings</string>
+    <string name="home_confirm_title">Ask for confirmation for home control</string>
+    <string name="home_confirm_desc">Active while global auto-approval for external commands is off. Deleting devices still requires confirmation.</string>
+    <string name="home_confirm_global_locked">Global external auto-approval is on — this switch is locked.</string>
     <string name="manufacturer_auth_title">Manufacturer Authorization</string>
     <string name="manufacturer_auth_description">Xiaomi Mi Cloud, Yandex and others</string>
     <string name="manufacturer_auth_configure">Configure</string>
@@ -609,9 +615,9 @@
     <string name="perm_call_log">Call Log</string>
     <string name="perm_call_log_desc">Read missed and received call information</string>
     <string name="perm_sms">SMS</string>
-    <string name="perm_sms_desc">Send and read SMS messages</string>
+    <string name="perm_sms_desc">Send SMS messages</string>
     <string name="perm_contacts">Contacts</string>
-    <string name="perm_contacts_desc">Search and manage contacts</string>
+    <string name="perm_contacts_desc">Search, create, edit and delete contacts</string>
     <string name="perm_calendar">Calendar</string>
     <string name="perm_calendar_desc">Read and create calendar events</string>
     <string name="perm_media_images">Images</string>
@@ -646,6 +652,17 @@
     <string name="provider_name_deepseek">DeepSeek</string>
     <string name="provider_name_openai">OpenAI</string>
     <string name="provider_name_ollama">Ollama</string>
+
+    <!-- Approvals -->
+    <string name="settings_approvals">Approvals</string>
+    <string name="settings_approvals_desc">Voice mode without confirmation dialogs</string>
+    <string name="approval_title">Action approvals</string>
+    <string name="approval_warning">Auto-approval speeds up voice commands but reduces control. Enable it only if you understand the consequences.</string>
+    <string name="approval_external">Don\'t ask for external commands</string>
+    <string name="approval_external_desc">Calls, SMS, email, smart home and schedule changes run immediately.</string>
+    <string name="approval_irreversible">Don\'t ask for irreversible actions</string>
+    <string name="approval_irreversible_desc">Deleting memory, files, devices and apps without a dialog. This cannot be undone.</string>
+    <string name="approval_note">By default the agent asks before external and irreversible actions. Both switches together disable all confirmations — convenient for voice, but only if you trust the agent.</string>
 
     <!-- Permissions screen -->
     <string name="settings_permissions">Permissions</string>

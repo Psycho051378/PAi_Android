@@ -10,19 +10,19 @@ import androidx.compose.ui.unit.dp
  */
 val Shapes = Shapes(
     // Extra small rounding (для маленьких элементов)
-    extraSmall = RoundedCornerShape(4.dp),
+    extraSmall = RoundedCornerShape(8.dp),
     
     // Small rounding (для кнопок, чипов)
-    small = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
     
     // Medium rounding (для карточек, диалогов)
-    medium = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
     
     // Large rounding (для больших карточек, панелей)
-    large = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
     
     // Extra large rounding (для очень больших элементов)
-    extraLarge = RoundedCornerShape(24.dp)
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 /**

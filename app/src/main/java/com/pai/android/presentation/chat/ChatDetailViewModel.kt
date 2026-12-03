@@ -111,6 +111,7 @@ class ChatDetailViewModel @Inject constructor(
     private val roleRepository: RoleRepository,
     private val attachmentRepository: AttachmentRepository,
     private val memoryRepository: MemoryRepository,
+    private val schedulerResultStore: com.pai.android.agent.SchedulerResultStore,
     private val summaryRepository: SummaryRepository,
     private val smartRouterRepository: com.pai.android.data.repository.SmartRouterRepository,
     private val messageProcessor: MessageProcessor,
@@ -148,6 +149,7 @@ class ChatDetailViewModel @Inject constructor(
                 deliverPendingNotification()
                 observePendingNotifications()
             }
+            observeSchedulerResults()
             // Следим за голосовой обработкой (для кнопки стоп)
             observeVoiceProcessing()
             // Живой таймлайн задачи и запросы подтверждения опасных шагов
@@ -158,6 +160,7 @@ class ChatDetailViewModel @Inject constructor(
     private var voiceProcessingObserverJob: Job? = null
     private var agentTaskObserverJob: Job? = null
     private var approvalObserverJob: Job? = null
+    private var schedulerResultObserverJob: Job? = null
 
     /**
      * Наблюдает состояние нового агентного рантайма: журнал шагов и
@@ -231,6 +234,23 @@ class ChatDetailViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Результаты запланированных задач. Очередь durable: если чат был закрыт,
+     * при открытии заберём всё накопленное и добавим по одному сообщению.
+     */
+    private fun observeSchedulerResults() {
+        schedulerResultObserverJob?.cancel()
+        schedulerResultObserverJob = viewModelScope.launch {
+            schedulerResultStore.pending.collect { pending ->
+                if (pending.isEmpty()) return@collect
+                val drained = schedulerResultStore.drain()
+                for (item in drained) {
+                    sendNotificationToChat(item.text)
+                }
+            }
+        }
+    }
+
     private suspend fun deliverPendingNotification() {
         // Only deliver in existing chats (skip new chats)
         val existingCount = try { chatRepository.getMessageCount(chatId) } catch (e: Exception) { 0 }
@@ -247,13 +267,13 @@ class ChatDetailViewModel @Inject constructor(
         }
         // Direct PC read via memoryRepository (for when chat opens without prior processQuery)
         try {
-            val fact = memoryRepository.getFactByCategoryAndKey("agent_state", "agent_state") ?: return
+            val fact = memoryRepository.getFactByCategoryAndKey("persistent_context", "agent_state") ?: return
             val parts = fact.value.split("|", limit = 12).toMutableList()
             if (parts.size >= 9 && parts[8].isNotBlank()) {
                 val notif = parts[8]
                 parts[8] = ""
                 memoryRepository.savePermanentFactFull(
-                    category = "agent_state", key = "agent_state",
+                    category = "persistent_context", key = "agent_state",
                     value = parts.joinToString("|"),
                     confidence = 0.5f, scope = "user", tags = null
                 )

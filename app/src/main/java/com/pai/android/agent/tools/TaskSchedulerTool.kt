@@ -75,6 +75,12 @@ class TaskSchedulerTool @Inject constructor(
 
     override val requiresConfirmation: Boolean = false
 
+    override fun requiresConfirmationFor(params: Map<String, Any>): Boolean {
+        val command = (params["command"] ?: params["action"] ?: params["task_action"])
+            .toString().trim().lowercase()
+        return command !in setOf("", "list", "status", "task_scheduler_status")
+    }
+
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         return try {
             val rawCommand = params["command"] as? String
@@ -99,11 +105,11 @@ class TaskSchedulerTool @Inject constructor(
                 }
             }
 
-            when (command) {
-                "list" -> executeList()
-                "add" -> executeAdd(params)
-                "remove" -> executeRemove(params)
-                "run_now" -> executeRunNow(params)
+            when (command.lowercase().trim()) {
+                "list", "status", "task_scheduler_status" -> executeList()
+                "add", "create", "schedule" -> executeAdd(params)
+                "remove", "delete" -> executeRemove(params)
+                "run_now", "run" -> executeRunNow(params)
                 else -> ToolResult.Error("Неизвестная команда: $command")
             }
         } catch (e: Exception) {
@@ -120,10 +126,19 @@ class TaskSchedulerTool @Inject constructor(
             appendLine("📋 Запланированные задачи:")
             for (task in tasks) {
                 val status = if (task.enabled) "✅" else "⏸️"
-                val lastRun = taskScheduler.lastRun.value[task.id]
-                val lastRunStr = if (lastRun != null) " (последний запуск: $lastRun)" else ""
+                val schedule = if (task.isInterval) {
+                    "каждые ${task.intervalMinutes} мин"
+                } else {
+                    task.cronExpression
+                }
+                val lastRunStr = if (task.lastRunAt > 0) {
+                    val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+                    " | последний запуск: ${fmt.format(java.util.Date(task.lastRunAt))} (${task.lastStatus})"
+                } else {
+                    " | ещё не запускалась"
+                }
                 appendLine("$status ${task.name} [${task.id}]")
-                appendLine("   ⏰ ${task.cronExpression} | ${task.prompt.take(80)}...$lastRunStr")
+                appendLine("   ⏰ $schedule | ${task.prompt.take(80)}...$lastRunStr")
             }
         }
         return ToolResult.Success(output = output.toString(), data = mapOf("tasks" to tasks.size, "goal_achieved" to true))
@@ -134,18 +149,28 @@ class TaskSchedulerTool @Inject constructor(
         val prompt = params["task_prompt"] as? String ?: name  // если нет промпта, используем название
         
         // Интервальная задача (email watch) — каждые N минут
-        val interval = params["interval"] as? Int 
-            ?: (params["task_interval"] as? Int)
-            ?: (params["interval_minutes"] as? Int)
-            ?: 0
-        
+        fun intParam(vararg keys: String): Int? {
+            for (key in keys) {
+                when (val value = params[key]) {
+                    is Number -> return value.toInt()
+                    is String -> value.toIntOrNull()?.let { return it }
+                }
+            }
+            return null
+        }
+        val interval = intParam("interval", "task_interval", "interval_minutes") ?: 0
+        if (interval < 0 || interval > 10_080) {
+            return ToolResult.Error("Интервал должен быть от 0 до 10080 минут")
+        }
+
         if (interval > 0) {
             val id = "watch_${System.currentTimeMillis()}"
             // prompt может быть email'ом от AI или уже содержать watch:from=
-            val watchPrompt = if (prompt.startsWith("watch:") || prompt.startsWith("email_watch:")) {
-                prompt
-            } else {
-                "watch:from=$prompt"
+            val watchPrompt = when {
+                prompt.startsWith("watch:") || prompt.startsWith("email_watch:") -> prompt
+                // Старый convenience-формат оставляем только для e-mail.
+                prompt.contains("@") && !prompt.contains(" ") -> "watch:from=$prompt"
+                else -> prompt
             }
             val task = ScheduledTask(
                 id = id, 
@@ -163,11 +188,23 @@ class TaskSchedulerTool @Inject constructor(
 
         var time = params["task_time"] as? String ?: params["time"] as? String
         if (time != null) {
-            time = time.replace('.', ':')
-            if (!time.contains(":")) time = time.take(2) + ":" + time.drop(2)
+            time = time.trim().replace('.', ':')
+            if (time.matches(Regex("\\d{1,2}"))) {
+                time = time.padStart(2, '0') + ":00"
+            } else if (!time.contains(":")) {
+                time = time.take(2) + ":" + time.drop(2)
+            }
         }
-        if (time == null) return ToolResult.Error("Укажите время в формате HH:MM (task_time) или interval (в минутах)")
-        val cron = params["task_cron"] as? String ?: time
+        val explicitCron = (params["task_cron"] as? String)?.trim()?.takeIf { it.isNotBlank() }
+        if (time == null && explicitCron == null) {
+            return ToolResult.Error("Укажите время HH:MM (task_time), task_cron или interval (в минутах)")
+        }
+        val cron = explicitCron ?: time!!
+        if (com.pai.android.agent.ScheduleCalculator.parse(cron).isEmpty()) {
+            return ToolResult.Error(
+                "Неверное расписание '$cron'. Используйте HH:MM, Mon HH:MM, DD HH:MM или YYYY-MM-DD HH:MM"
+            )
+        }
 
         val id = "task_${System.currentTimeMillis()}_${name.filter { it.isLetterOrDigit() }.take(20)}"
         val task = ScheduledTask(id = id, name = name, prompt = prompt, cronExpression = cron)

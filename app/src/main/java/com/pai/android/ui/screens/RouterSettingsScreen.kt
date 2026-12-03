@@ -18,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.font.FontWeight
 import com.pai.android.R
 import com.pai.android.ui.navigation.Screen
@@ -48,6 +51,16 @@ fun RouterSettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val scrollState = rememberScrollState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Пользователь мог изменить глобальный режим в другом экране.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refreshGlobalApproval()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         topBar = {
@@ -65,7 +78,7 @@ fun RouterSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent
                 )
             )
         }
@@ -101,16 +114,28 @@ fun RouterSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Подтверждение команд", fontWeight = FontWeight.Bold)
                         Text(
-                            "Для голосового управления можно отключить. Удаление устройств всё равно потребует подтверждения.",
+                            stringResource(R.string.home_confirm_title),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (state.globalAutoApproveExternal) {
+                                stringResource(R.string.home_confirm_global_locked)
+                            } else {
+                                stringResource(R.string.home_confirm_desc)
+                            },
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (state.globalAutoApproveExternal) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
                     Switch(
-                        checked = state.requireConfirmation,
-                        onCheckedChange = { viewModel.toggleCommandConfirmation() }
+                        checked = state.requireConfirmation && !state.globalAutoApproveExternal,
+                        onCheckedChange = { viewModel.toggleCommandConfirmation() },
+                        enabled = !state.globalAutoApproveExternal
                     )
                 }
             }

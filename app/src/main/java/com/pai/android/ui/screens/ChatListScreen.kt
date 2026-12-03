@@ -3,6 +3,8 @@ package com.pai.android.ui.screens
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +58,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.paiGlass
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pai.android.data.model.Chat
 import com.pai.android.presentation.chat.ChatListViewModel
@@ -166,8 +171,9 @@ private fun ChatGroupSection(
             Text(
                 text = stringResource(group.titleRes),
                 fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 1.2.sp,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -216,13 +222,16 @@ fun ChatListScreen(
         }
     }
     
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(stringResource(R.string.chat_list_title), fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
                 ),
                 actions = {
                     if (navController != null) {
@@ -238,7 +247,10 @@ fun ChatListScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { viewModel.createNewChat() }
+                onClick = { viewModel.createNewChat() },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.chat_list_new))
             }
@@ -286,6 +298,8 @@ fun ChatListScreen(
         }
     }
     
+    }
+
     // Диалог подтверждения удаления чата
     if (state.chatToDelete != null) {
         AlertDialog(
@@ -325,43 +339,77 @@ fun ChatItem(
     onArchiveClick: () -> Unit,
     onDeleteClick: () -> Unit
 ) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Card(
         modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .fillMaxSize(),
-        onClick = onChatClick
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .fillMaxWidth(),
+        onClick = onChatClick,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = chat.title.ifEmpty { stringResource(R.string.chat_list_unnamed) },
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = stringResource(R.string.chat_item_messages, chat.messageCount, if (chat.isArchived) stringResource(R.string.chat_item_archived) else stringResource(R.string.chat_item_active)),
-                fontSize = 14.sp,
-                color = Color.Gray
-            )
-            Text(
-                text = stringResource(R.string.chat_item_updated, java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(chat.updatedAt))),
-                fontSize = 12.sp,
-                color = Color.LightGray
-            )
-            
-            // Кнопки действий
-            Row {
-                IconButton(onClick = onArchiveClick) {
-                    Icon(
-                        Icons.Default.Archive,
-                        contentDescription = if (chat.isArchived) stringResource(R.string.chat_item_unarchive) else stringResource(R.string.chat_item_archive),
-                        tint = if (chat.isArchived) Color.Blue else Color.Gray
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = chat.title.ifEmpty { stringResource(R.string.chat_list_unnamed) },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.chat_item_messages,
+                            chat.messageCount,
+                            if (chat.isArchived) stringResource(R.string.chat_item_archived)
+                            else stringResource(R.string.chat_item_active)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = muted,
+                        maxLines = 1
                     )
                 }
-                IconButton(onClick = onDeleteClick) {
+                Text(
+                    text = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                        .format(java.util.Date(chat.updatedAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = muted
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = java.text.SimpleDateFormat("dd.MM", java.util.Locale.getDefault())
+                        .format(java.util.Date(chat.updatedAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = muted.copy(alpha = 0.7f),
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onArchiveClick, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        Icons.Default.Archive,
+                        contentDescription = if (chat.isArchived) stringResource(R.string.chat_item_unarchive)
+                        else stringResource(R.string.chat_item_archive),
+                        tint = if (chat.isArchived) MaterialTheme.colorScheme.primary else muted,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                IconButton(onClick = onDeleteClick, modifier = Modifier.size(30.dp)) {
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = stringResource(R.string.delete),
-                        tint = Color.Red
+                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }

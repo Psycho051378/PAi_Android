@@ -46,6 +46,11 @@ class LaunchAppTool(
     """.trimIndent()
     override val requiresConfirmation: Boolean = false
 
+    override fun requiresConfirmationFor(params: Map<String, Any>): Boolean {
+        val command = params["command"].toString().lowercase()
+        return command in setOf("uninstall", "delete")
+    }
+
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         val effective = if (params["command"] == null) {
             params + ("command" to "launch")

@@ -172,7 +172,12 @@ data class AgentRunRequest(
     val query: String,
     val context: String,
     val chatId: String,
-    val attachments: List<Attachment> = emptyList()
+    val attachments: List<Attachment> = emptyList(),
+    /**
+     * false для фонового голоса/сервиса: если шаг требует подтверждения,
+     * лучше сразу вернуть ошибку, чем держать задачу 5 минут без UI.
+     */
+    val interactiveApproval: Boolean = true
 )
 
 data class AgentRunResult(
