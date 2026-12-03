@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pai.android.data.local.SmartHomeDao
 import com.pai.android.data.model.DeviceProtocol
+import com.pai.android.data.model.DeviceType
 import com.pai.android.data.model.ManufacturerAuth
 import com.pai.android.data.model.SmartHomeDevice
 import com.pai.android.data.repository.ManufacturerRepository
@@ -58,7 +59,8 @@ class ManufacturerSettingsViewModel @Inject constructor(
 
                 val miioDevices = allNets.flatMap { net ->
                     smartHomeRepository.getDevices(net.id)
-                        .filter { it.protocol == DeviceProtocol.MIIO.name || it.protocol == DeviceProtocol.ROBOROCK.name }
+                        .filter(::mayNeedMiioToken)
+                        .distinctBy { it.ip.ifBlank { it.mac } }
                 }
 
                 val entries = miioDevices.map { device ->
@@ -161,10 +163,46 @@ class ManufacturerSettingsViewModel @Inject constructor(
             } catch (e: Exception) { JSONObject() }
 
             config.put("miio_token", entry.token)
-            val updated = device.copy(deviceConfig = config.toString())
+            // Если при первом сканировании протокол не определился, наличие
+            // токена — достаточный признак, чтобы попробовать MiIO-контроллер.
+            val protocol = if (device.protocol == DeviceProtocol.UNKNOWN.name) {
+                DeviceProtocol.MIIO.name
+            } else {
+                device.protocol
+            }
+            val updated = device.copy(
+                protocol = protocol,
+                deviceConfig = config.toString()
+            )
             smartHomeDao.upsertDevice(updated)
             loadDevices()
         }
+    }
+
+    /**
+     * Список для ввода токена: явные MiIO/Roborock-устройства плюс
+     * пылесосы/увлажнители, которые часто оказываются Xiaomi, даже если
+     * сканер не смог определить протокол без токена.
+     */
+    private fun mayNeedMiioToken(device: SmartHomeDevice): Boolean {
+        if (device.protocol == DeviceProtocol.MIIO.name ||
+            device.protocol == DeviceProtocol.ROBOROCK.name
+        ) {
+            return true
+        }
+        if (device.deviceType == DeviceType.VACUUM.name ||
+            device.deviceType == DeviceType.HUMIDIFIER.name
+        ) {
+            return true
+        }
+        val haystack = listOf(
+            device.vendor,
+            device.displayName,
+            device.hostname,
+            device.metadata
+        ).joinToString(" ").lowercase()
+        return listOf("xiaomi", "miio", "zhimi", "dreame", "roborock")
+            .any { haystack.contains(it) }
     }
 
     fun clearToken(deviceId: String) {

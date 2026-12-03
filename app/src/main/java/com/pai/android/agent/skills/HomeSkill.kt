@@ -75,6 +75,7 @@ class HomeSkill @Inject constructor(
 
     init {
         HomeApprovalSettings.load(context)
+        loadEnabled(context)
     }
 
     fun updateRouterScanner(scanner: RouterScanner) {
@@ -131,6 +132,21 @@ class HomeSkill @Inject constructor(
 
     companion object {
         @Volatile var enabled: Boolean = true
+        private const val PREF_SKILL_ENABLED = "skill_enabled"
+
+        fun loadEnabled(context: Context) {
+            enabled = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PREF_SKILL_ENABLED, true)
+        }
+
+        fun setEnabled(context: Context, value: Boolean) {
+            enabled = value
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_SKILL_ENABLED, value)
+                .apply()
+        }
+
         private val HOME_COMMANDS = setOf(
             "home_scan", "home_status", "home_control",
             "home_rename_device", "home_forget_device",
@@ -254,6 +270,9 @@ class HomeSkill @Inject constructor(
     }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
+        if (!enabled) {
+            return@withContext SkillResult.Error("Навык «Дом» выключен. Включите его в магазине навыков.")
+        }
         try {
             val command = params["command"] as? String ?: ""
             val query = params["query"] as? String ?: params["q"] as? String ?: ""

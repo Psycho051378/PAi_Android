@@ -24,6 +24,7 @@ import javax.inject.Inject
 data class HomeDeviceUi(
     val device: SmartHomeDevice,
     val group: String?,
+    val fixture: String?,
     val type: DeviceType,
     val protocol: DeviceProtocol
 ) {
@@ -228,6 +229,51 @@ class HomeDashboardViewModel @Inject constructor(
         }
     }
 
+    fun assignFixture(device: HomeDeviceUi, fixture: String) {
+        viewModelScope.launch {
+            relatedDevices(device).forEach {
+                repository.setDeviceFixture(it.id, fixture.trim())
+            }
+            _state.update {
+                it.copy(
+                    actionMessage = if (fixture.isBlank()) {
+                        "Лампа убрана из группы"
+                    } else {
+                        "Группа ламп сохранена"
+                    }
+                )
+            }
+        }
+    }
+
+    /** Управление всеми лампами одной люстры/светильника одной командой. */
+    fun controlFixture(fixture: String, action: String, params: Map<String, Any> = emptyMap()) {
+        val lamps = _state.value.devices.filter {
+            it.type == DeviceType.LIGHT &&
+                it.fixture?.equals(fixture, ignoreCase = true) == true
+        }
+        if (lamps.isEmpty()) {
+            _state.update { it.copy(actionMessage = "В группе «$fixture» нет ламп") }
+            return
+        }
+        viewModelScope.launch {
+            val result = try {
+                dispatcher.dispatchCommands(
+                    lamps.map {
+                        DeviceCommand(
+                            deviceId = it.device.mac,
+                            action = action,
+                            params = params
+                        )
+                    }
+                )
+            } catch (error: Exception) {
+                "Ошибка управления группой: ${error.message ?: "неизвестная ошибка"}"
+            }
+            _state.update { it.copy(actionMessage = result) }
+        }
+    }
+
     fun delete(device: HomeDeviceUi) {
         viewModelScope.launch {
             relatedDevices(device).forEach { repository.deleteDevice(it.id) }
@@ -283,6 +329,7 @@ class HomeDashboardViewModel @Inject constructor(
             HomeDeviceUi(
                 device = device,
                 group = repository.deviceGroup(device),
+                fixture = repository.deviceFixture(device),
                 type = DeviceType.fromString(device.deviceType),
                 protocol = DeviceProtocol.fromString(device.protocol)
             )
@@ -299,7 +346,8 @@ class HomeDashboardViewModel @Inject constructor(
                     .thenBy { it.device.lastSeen }
             ) ?: candidates.first()
             val group = best.group ?: candidates.firstNotNullOfOrNull { it.group }
-            best.copy(group = group)
+            val fixture = best.fixture ?: candidates.firstNotNullOfOrNull { it.fixture }
+            best.copy(group = group, fixture = fixture)
         }
 
         return (deduped + withoutIp)

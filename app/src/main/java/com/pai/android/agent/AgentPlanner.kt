@@ -230,6 +230,10 @@ EXAMPLES:
 
 {"requires_planning":false,"steps":[{"skill":"home","params":{"command":"home_status","query":"show saved home devices"}}],"reasoning":"Show known home devices without a new scan"}
 
+{"requires_planning":false,"steps":[{"skill":"home","params":{"command":"home_rename_device","device_name":"Lamp 1","new_name":"Люстра"}}],"reasoning":"Rename a saved device"}
+
+{"requires_planning":false,"steps":[{"skill":"home","params":{"command":"home_set_group","device_name":"Lamp 1, Lamp 2","group":"Гостиная"}}],"reasoning":"Move saved devices into a room"}
+
 {"requires_planning":true,"steps":[{"skill":"web_search","params":{"command":"web_search","query":"current weather Moscow"},"result_as":"weather_data"},{"skill":"ai_chat","params":{"query":"Summarize this weather: {weather_data}"}}],"reasoning":"Search first, then format the answer"}
 
 {"requires_planning":true,"steps":[{"skill":"web_search","params":{"command":"web_search","query":"курс доллара и евро к рублю"},"result_as":"rates"},{"skill":"ai_chat","params":{"query":"Подготовь готовый текст отчёта по запросу пользователя. Используй данные: {rates}. Не пиши код и не создавай скрипты, верни только текст."},"result_as":"report"},{"skill":"file_system","params":{"command":"write_file","path":"report.md","content":"{report}"},"result_as":"saved"},{"skill":"ai_chat","params":{"query":"Кратко сообщи пользователю, что результат сохранён в {saved.path}, и приведи главные выводы из отчёта: {report}. Не пиши код."}}],"reasoning":"Collect data, prepare finished text, save it to a file, then answer briefly"}

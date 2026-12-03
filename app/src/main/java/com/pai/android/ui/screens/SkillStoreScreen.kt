@@ -178,9 +178,8 @@ fun SkillStoreScreen(navController: NavHostController) {
                         enabled = homeEnabled,
                         onToggle = {
                             homeEnabled = !homeEnabled
-                            com.pai.android.agent.skills.HomeSkill.enabled = homeEnabled
-                        },
-                        onConfigure = { navController.navigate("router_settings") }
+                            com.pai.android.agent.skills.HomeSkill.setEnabled(context, homeEnabled)
+                        }
                     )
                 }
 

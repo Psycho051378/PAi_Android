@@ -191,6 +191,10 @@ fun HomeDashboardScreen(
                     CircularProgressIndicator()
                 }
             } else {
+                val fixtureGroups = state.visibleDevices
+                    .filter { it.type == DeviceType.LIGHT && !it.fixture.isNullOrBlank() }
+                    .groupBy { it.fixture!! }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -263,6 +267,30 @@ fun HomeDashboardScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    if (fixtureGroups.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.home_dashboard_lamp_groups),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                        }
+                        items(
+                            fixtureGroups.entries.toList(),
+                            key = { "fixture-${it.key}" }
+                        ) { entry ->
+                            FixtureCard(
+                                name = entry.key,
+                                lamps = entry.value,
+                                onControl = { action, params ->
+                                    viewModel.controlFixture(entry.key, action, params)
+                                }
+                            )
                         }
                     }
 
@@ -358,9 +386,16 @@ fun HomeDashboardScreen(
         state.devices.firstOrNull { it.device.id == id }
     }
     selectedDevice?.let { device ->
+        val existingFixtures = state.devices
+            .filter { it.type == DeviceType.LIGHT }
+            .mapNotNull { it.fixture }
+            .distinct()
+            .sortedWith(String.CASE_INSENSITIVE_ORDER)
+
         DeviceDetailSheet(
             device = device,
             rooms = state.rooms,
+            fixtures = existingFixtures,
             onDismiss = { selectedDeviceId = null },
             onControl = { action, params ->
                 viewModel.control(device, action, params)
@@ -372,6 +407,10 @@ fun HomeDashboardScreen(
             },
             onAssignRoom = { room ->
                 viewModel.assignRoom(device, room)
+                selectedDeviceId = null
+            },
+            onAssignFixture = { fixture ->
+                viewModel.assignFixture(device, fixture)
                 selectedDeviceId = null
             },
             onDelete = {
@@ -711,6 +750,105 @@ private fun EmptyHomeCard(
 }
 
 @Composable
+private fun FixtureCard(
+    name: String,
+    lamps: List<HomeDeviceUi>,
+    onControl: (String, Map<String, Any>) -> Unit
+) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Lightbulb,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.home_fixture_lamp_count, lamps.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = { onControl("turn_on", emptyMap()) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.home_device_turn_on))
+                }
+                OutlinedButton(
+                    onClick = { onControl("turn_off", emptyMap()) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.home_device_turn_off))
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.home_device_brightness),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                listOf(25, 50, 75, 100).forEach { level ->
+                    PaiFilterChip(
+                        selected = false,
+                        label = "$level%",
+                        onClick = { onControl("set_brightness", mapOf("level" to level)) }
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.home_device_color),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                listOf(
+                    "red" to R.string.home_device_color_red,
+                    "green" to R.string.home_device_color_green,
+                    "blue" to R.string.home_device_color_blue,
+                    "warm" to R.string.home_device_color_warm
+                ).forEach { (color, labelRes) ->
+                    PaiFilterChip(
+                        selected = false,
+                        label = stringResource(labelRes),
+                        onClick = { onControl("set_rgb", mapOf("color" to color)) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeDeviceCard(
     device: HomeDeviceUi,
     onClick: () -> Unit
@@ -829,16 +967,19 @@ private val supportedControlProtocols = setOf(
 private fun DeviceDetailSheet(
     device: HomeDeviceUi,
     rooms: List<String>,
+    fixtures: List<String>,
     onDismiss: () -> Unit,
     onControl: (String, Map<String, Any>) -> Unit,
     onRename: (String) -> Unit,
     onAssignRoom: (String) -> Unit,
+    onAssignFixture: (String) -> Unit,
     onDelete: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val canControl = device.protocol in supportedControlProtocols
     var name by remember(device.device.id) { mutableStateOf(device.name) }
     var room by remember(device.device.id) { mutableStateOf(device.group.orEmpty()) }
+    var fixture by remember(device.device.id) { mutableStateOf(device.fixture.orEmpty()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1124,6 +1265,54 @@ private fun DeviceDetailSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(R.string.home_device_remove_room_short))
+                    }
+                }
+            }
+
+            if (device.type == DeviceType.LIGHT) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = stringResource(R.string.home_device_fixture_section),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                OutlinedTextField(
+                    value = fixture,
+                    onValueChange = { fixture = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.home_device_fixture_label)) },
+                    placeholder = { Text(stringResource(R.string.home_device_fixture_hint)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium
+                )
+                if (fixtures.isNotEmpty()) {
+                    PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                        fixtures.forEach { existingFixture ->
+                            PaiFilterChip(
+                                selected = fixture == existingFixture,
+                                label = existingFixture,
+                                onClick = { fixture = existingFixture }
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onAssignFixture(fixture) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                    if (device.fixture != null) {
+                        OutlinedButton(
+                            onClick = { onAssignFixture("") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.home_device_remove_room_short))
+                        }
                     }
                 }
             }

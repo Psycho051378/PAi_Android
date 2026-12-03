@@ -551,6 +551,8 @@
     <string name="home_dashboard_local">local</string>
     <string name="home_dashboard_no_rooms">Комнат пока нет. Нажмите на устройство, чтобы назначить комнату.</string>
     <string name="home_dashboard_tap_device">Нажмите на устройство, чтобы управлять им и назначить комнату.</string>
+    <string name="home_dashboard_lamp_groups">Группы ламп</string>
+    <string name="home_fixture_lamp_count">Ламп: %1$d</string>
     <string name="home_device_actions">Управление</string>
     <string name="home_device_turn_on">Включить</string>
     <string name="home_device_turn_off">Выключить</string>
@@ -575,6 +577,9 @@
     <string name="home_device_save_room">Сохранить комнату</string>
     <string name="home_device_clear_room">Убрать из комнаты</string>
     <string name="home_device_remove_room_short">Убрать</string>
+    <string name="home_device_fixture_section">Группа ламп</string>
+    <string name="home_device_fixture_label">Люстра / группа</string>
+    <string name="home_device_fixture_hint">Например, Люстра</string>
     <string name="home_device_delete">Удалить устройство</string>
     <string name="home_device_delete_title">Удалить устройство?</string>
     <string name="home_device_delete_message">«%1$s» будет удалён из памяти. Сканирование сможет найти его снова.</string>

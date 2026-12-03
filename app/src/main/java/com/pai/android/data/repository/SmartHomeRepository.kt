@@ -195,6 +195,30 @@ class SmartHomeRepository @Inject constructor(
             .takeIf { it.isNotBlank() }
     }.getOrNull()
 
+    /**
+     * Логическая группа ламп (например, «Люстра»). Не путать с комнатой:
+     * одна комната может содержать несколько светильников, а люстра —
+     * несколько отдельных ламп, которыми управляют вместе.
+     */
+    suspend fun setDeviceFixture(deviceId: String, fixture: String) {
+        val device = dao.getDeviceById(deviceId) ?: return
+        val config = runCatching {
+            JSONObject(device.deviceConfig.ifBlank { "{}" })
+        }.getOrDefault(JSONObject())
+        val normalized = fixture.trim()
+        if (normalized.isBlank()) {
+            config.remove("fixture")
+        } else {
+            config.put("fixture", normalized)
+        }
+        dao.updateDevice(device.copy(deviceConfig = config.toString()))
+    }
+
+    fun deviceFixture(device: SmartHomeDevice): String? = runCatching {
+        JSONObject(device.deviceConfig.ifBlank { "{}" }).optString("fixture")
+            .takeIf { it.isNotBlank() }
+    }.getOrNull()
+
     suspend fun deleteDevice(deviceId: String) {
         dao.deleteDevice(deviceId)
     }

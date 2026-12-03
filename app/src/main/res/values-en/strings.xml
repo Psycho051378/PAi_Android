@@ -499,6 +499,8 @@
     <string name="home_dashboard_local">local</string>
     <string name="home_dashboard_no_rooms">No rooms yet. Tap a device to assign a room.</string>
     <string name="home_dashboard_tap_device">Tap a device to control it and assign a room.</string>
+    <string name="home_dashboard_lamp_groups">Lamp groups</string>
+    <string name="home_fixture_lamp_count">Lamps: %1$d</string>
     <string name="home_device_actions">Controls</string>
     <string name="home_device_turn_on">Turn on</string>
     <string name="home_device_turn_off">Turn off</string>
@@ -523,6 +525,9 @@
     <string name="home_device_save_room">Save room</string>
     <string name="home_device_clear_room">Remove from room</string>
     <string name="home_device_remove_room_short">Remove</string>
+    <string name="home_device_fixture_section">Lamp group</string>
+    <string name="home_device_fixture_label">Chandelier / group</string>
+    <string name="home_device_fixture_hint">For example, Chandelier</string>
     <string name="home_device_delete">Delete device</string>
     <string name="home_device_delete_title">Delete device?</string>
     <string name="home_device_delete_message">“%1$s” will be removed from memory. A scan can find it again.</string>
