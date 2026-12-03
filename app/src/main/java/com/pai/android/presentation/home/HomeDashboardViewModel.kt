@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.skills.HomeSkill
+import com.pai.android.agent.skills.home.device.DeviceCommand
+import com.pai.android.agent.skills.home.device.SmartHomeDispatcher
 import com.pai.android.agent.skills.home.router.RouterScanner
 import com.pai.android.data.model.DeviceProtocol
 import com.pai.android.data.model.DeviceType
@@ -34,6 +36,7 @@ data class HomeDeviceUi(
 data class HomeDashboardUiState(
     val ssid: String? = null,
     val gatewayIp: String? = null,
+    val networkId: String? = null,
     val devices: List<HomeDeviceUi> = emptyList(),
     val rooms: List<String> = emptyList(),
     val selectedRoom: String? = null,
@@ -41,6 +44,7 @@ data class HomeDashboardUiState(
     val scanning: Boolean = false,
     val lastScan: Long? = null,
     val lastScanCount: Int? = null,
+    val actionMessage: String? = null,
     val error: String? = null
 ) {
     val visibleDevices: List<HomeDeviceUi>
@@ -64,7 +68,8 @@ data class HomeDashboardUiState(
 class HomeDashboardViewModel @Inject constructor(
     private val homeSkill: HomeSkill,
     private val repository: SmartHomeRepository,
-    private val routerScanner: RouterScanner
+    private val routerScanner: RouterScanner,
+    private val dispatcher: SmartHomeDispatcher
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeDashboardUiState())
@@ -85,6 +90,7 @@ class HomeDashboardViewModel @Inject constructor(
                         current.copy(
                             ssid = snapshot.ssid,
                             gatewayIp = snapshot.gatewayIp,
+                            networkId = snapshot.networkId,
                             devices = snapshot.devices,
                             rooms = snapshot.rooms,
                             selectedRoom = current.selectedRoom?.takeIf { it in snapshot.rooms },
@@ -142,6 +148,7 @@ class HomeDashboardViewModel @Inject constructor(
                     current.copy(
                         ssid = snapshot.ssid,
                         gatewayIp = snapshot.gatewayIp,
+                        networkId = snapshot.networkId,
                         devices = snapshot.devices,
                         rooms = snapshot.rooms,
                         selectedRoom = current.selectedRoom?.takeIf { it in snapshot.rooms },
@@ -169,6 +176,73 @@ class HomeDashboardViewModel @Inject constructor(
 
     fun clearError() {
         _state.update { it.copy(error = null) }
+    }
+
+    fun clearActionMessage() {
+        _state.update { it.copy(actionMessage = null) }
+    }
+
+    /** Прямое управление устройством через уже существующий диспетчер. */
+    fun control(device: HomeDeviceUi, action: String, params: Map<String, Any> = emptyMap()) {
+        viewModelScope.launch {
+            val result = try {
+                dispatcher.dispatchCommands(
+                    listOf(
+                        DeviceCommand(
+                            deviceId = device.device.mac,
+                            action = action,
+                            params = params
+                        )
+                    )
+                )
+            } catch (error: Exception) {
+                "Ошибка управления: ${error.message ?: "неизвестная ошибка"}"
+            }
+            _state.update { it.copy(actionMessage = result) }
+        }
+    }
+
+    fun rename(device: HomeDeviceUi, newName: String) {
+        val name = newName.trim()
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            relatedDevices(device).forEach { repository.renameDevice(it.id, name) }
+            _state.update { it.copy(actionMessage = "Имя устройства сохранено") }
+        }
+    }
+
+    fun assignRoom(device: HomeDeviceUi, room: String) {
+        viewModelScope.launch {
+            relatedDevices(device).forEach {
+                repository.setDeviceGroup(it.id, room.trim())
+            }
+            _state.update {
+                it.copy(
+                    actionMessage = if (room.isBlank()) {
+                        "Устройство убрано из комнаты"
+                    } else {
+                        "Комната сохранена"
+                    }
+                )
+            }
+        }
+    }
+
+    fun delete(device: HomeDeviceUi) {
+        viewModelScope.launch {
+            relatedDevices(device).forEach { repository.deleteDevice(it.id) }
+            _state.update { it.copy(actionMessage = "Устройство удалено из памяти") }
+        }
+    }
+
+    /** Все записи, относящиеся к тому же физическому хосту (IP или MAC). */
+    private suspend fun relatedDevices(device: HomeDeviceUi): List<SmartHomeDevice> {
+        val networkId = _state.value.networkId ?: return listOf(device.device)
+        return repository.getDevices(networkId).filter {
+            it.id == device.device.id ||
+                it.mac == device.device.mac ||
+                (device.device.ip.isNotBlank() && it.ip == device.device.ip)
+        }
     }
 
     private fun observe(networkId: String) {
@@ -204,20 +278,36 @@ class HomeDashboardViewModel @Inject constructor(
         )
     }
 
-    private fun mapDevices(rawDevices: List<SmartHomeDevice>): List<HomeDeviceUi> =
-        rawDevices
-            .sortedWith(
-                compareByDescending<SmartHomeDevice> { it.present }
-                    .thenBy { it.displayName.ifBlank { it.hostname.ifBlank { it.ip } }.lowercase() }
+    private fun mapDevices(rawDevices: List<SmartHomeDevice>): List<HomeDeviceUi> {
+        val mapped = rawDevices.map { device ->
+            HomeDeviceUi(
+                device = device,
+                group = repository.deviceGroup(device),
+                type = DeviceType.fromString(device.deviceType),
+                protocol = DeviceProtocol.fromString(device.protocol)
             )
-            .map { device ->
-                HomeDeviceUi(
-                    device = device,
-                    group = repository.deviceGroup(device),
-                    type = DeviceType.fromString(device.deviceType),
-                    protocol = DeviceProtocol.fromString(device.protocol)
-                )
-            }
+        }
+
+        // Один и тот же хост мог сохраниться дважды после смены MAC/имени.
+        // На текущем IP одновременно живёт только одно устройство, поэтому
+        // оставляем лучшую запись: online → известный протокол → свежую.
+        val (withIp, withoutIp) = mapped.partition { it.device.ip.isNotBlank() }
+        val deduped = withIp.groupBy { it.device.ip }.values.map { candidates ->
+            val best = candidates.maxWithOrNull(
+                compareBy<HomeDeviceUi> { it.device.present }
+                    .thenBy { it.protocol != DeviceProtocol.UNKNOWN }
+                    .thenBy { it.device.lastSeen }
+            ) ?: candidates.first()
+            val group = best.group ?: candidates.firstNotNullOfOrNull { it.group }
+            best.copy(group = group)
+        }
+
+        return (deduped + withoutIp)
+            .sortedWith(
+                compareByDescending<HomeDeviceUi> { it.device.present }
+                    .thenBy { it.name.lowercase() }
+            )
+    }
 
     private fun roomsOf(devices: List<HomeDeviceUi>): List<String> =
         devices.mapNotNull { it.group }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER)

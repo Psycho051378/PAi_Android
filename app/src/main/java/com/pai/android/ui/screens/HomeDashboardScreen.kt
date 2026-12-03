@@ -8,6 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -30,13 +33,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DevicesOther
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Settings
@@ -48,19 +55,31 @@ import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.pai.android.R
+import com.pai.android.data.model.DeviceProtocol
 import com.pai.android.data.model.DeviceType
 import com.pai.android.presentation.home.HomeDashboardUiState
 import com.pai.android.presentation.home.HomeDashboardViewModel
@@ -107,10 +127,21 @@ fun HomeDashboardScreen(
     viewModel: HomeDashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var selectedDeviceId by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<HomeDeviceUi?>(null) }
+
+    LaunchedEffect(state.actionMessage) {
+        state.actionMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.clearActionMessage()
+        }
+    }
 
     PaiAmbientBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
                     title = {
@@ -202,6 +233,17 @@ fun HomeDashboardScreen(
                                         .align(Alignment.CenterHorizontally)
                                 )
                             }
+                        }
+                    }
+
+                    if (state.devices.isNotEmpty() && state.rooms.isEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.home_dashboard_no_rooms),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
                         }
                     }
 
@@ -301,12 +343,68 @@ fun HomeDashboardScreen(
                         }
                     } else {
                         items(state.visibleDevices, key = { it.device.id }) { device ->
-                            HomeDeviceCard(device)
+                            HomeDeviceCard(
+                                device = device,
+                                onClick = { selectedDeviceId = device.device.id }
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    val selectedDevice = selectedDeviceId?.let { id ->
+        state.devices.firstOrNull { it.device.id == id }
+    }
+    selectedDevice?.let { device ->
+        DeviceDetailSheet(
+            device = device,
+            rooms = state.rooms,
+            onDismiss = { selectedDeviceId = null },
+            onControl = { action, params ->
+                viewModel.control(device, action, params)
+                selectedDeviceId = null
+            },
+            onRename = { name ->
+                viewModel.rename(device, name)
+                selectedDeviceId = null
+            },
+            onAssignRoom = { room ->
+                viewModel.assignRoom(device, room)
+                selectedDeviceId = null
+            },
+            onDelete = {
+                selectedDeviceId = null
+                deleteTarget = device
+            }
+        )
+    }
+
+    deleteTarget?.let { device ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.home_device_delete_title)) },
+            text = { Text(stringResource(R.string.home_device_delete_message, device.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete(device)
+                        deleteTarget = null
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 }
 
@@ -422,6 +520,14 @@ private fun HomeNetworkCard(
                         }
                     )
                 }
+            }
+
+            if (state.devices.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.home_dashboard_tap_device),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -605,9 +711,15 @@ private fun EmptyHomeCard(
 }
 
 @Composable
-private fun HomeDeviceCard(device: HomeDeviceUi) {
+private fun HomeDeviceCard(
+    device: HomeDeviceUi,
+    onClick: () -> Unit
+) {
     val online = device.device.present
-    PaiCard(modifier = Modifier.fillMaxWidth()) {
+    PaiCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
+    ) {
         Row(
             modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -687,6 +799,351 @@ private fun HomeDeviceCard(device: HomeDeviceUi) {
                     text = device.device.ip,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+private val supportedControlProtocols = setOf(
+    DeviceProtocol.WIZ,
+    DeviceProtocol.YEELIGHT,
+    DeviceProtocol.MIIO,
+    DeviceProtocol.ROBOROCK,
+    DeviceProtocol.SHELLY,
+    DeviceProtocol.TASMOTA,
+    DeviceProtocol.GENERIC_HTTP,
+    DeviceProtocol.WLED,
+    DeviceProtocol.TPLINK_KASA
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeviceDetailSheet(
+    device: HomeDeviceUi,
+    rooms: List<String>,
+    onDismiss: () -> Unit,
+    onControl: (String, Map<String, Any>) -> Unit,
+    onRename: (String) -> Unit,
+    onAssignRoom: (String) -> Unit,
+    onDelete: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val canControl = device.protocol in supportedControlProtocols
+    var name by remember(device.device.id) { mutableStateOf(device.name) }
+    var room by remember(device.device.id) { mutableStateOf(device.group.orEmpty()) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = deviceIcon(device.type),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = device.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${device.type.displayName} · ${device.protocol.displayName} · ${device.device.ip}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = stringResource(R.string.close)
+                    )
+                }
+            }
+
+            if (canControl) {
+                Text(
+                    text = stringResource(R.string.home_device_actions),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                when (device.type) {
+                    DeviceType.LIGHT -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onControl("turn_on", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    Icons.Default.PowerSettingsNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.home_device_turn_on))
+                            }
+                            OutlinedButton(
+                                onClick = { onControl("turn_off", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    Icons.Default.PowerSettingsNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.home_device_turn_off))
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.home_device_brightness),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                            listOf(25, 50, 75, 100).forEach { level ->
+                                PaiFilterChip(
+                                    selected = false,
+                                    label = "$level%",
+                                    onClick = {
+                                        onControl("set_brightness", mapOf("level" to level))
+                                    }
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.home_device_color),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                            listOf(
+                                "red" to R.string.home_device_color_red,
+                                "green" to R.string.home_device_color_green,
+                                "blue" to R.string.home_device_color_blue,
+                                "warm" to R.string.home_device_color_warm
+                            ).forEach { (color, labelRes) ->
+                                PaiFilterChip(
+                                    selected = false,
+                                    label = stringResource(labelRes),
+                                    onClick = {
+                                        onControl("set_rgb", mapOf("color" to color))
+                                    }
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                onControl("set_color_temp", mapOf("temp" to 3500))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.home_device_warm_light))
+                        }
+                        OutlinedButton(
+                            onClick = { onControl("get_status", emptyMap()) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.home_device_status))
+                        }
+                    }
+
+                    DeviceType.VACUUM -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onControl("start", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.home_device_vacuum_start))
+                            }
+                            OutlinedButton(
+                                onClick = { onControl("stop", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.home_device_vacuum_stop))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { onControl("charge", emptyMap()) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.home_device_vacuum_dock))
+                        }
+                        OutlinedButton(
+                            onClick = { onControl("get_status", emptyMap()) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.home_device_status))
+                        }
+                    }
+
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onControl("turn_on", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.home_device_turn_on))
+                            }
+                            OutlinedButton(
+                                onClick = { onControl("turn_off", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.home_device_turn_off))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { onControl("get_status", emptyMap()) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.home_device_status))
+                        }
+                    }
+                }
+            } else {
+                PaiCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_device_no_control),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Text(
+                text = stringResource(R.string.home_device_name_section),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.home_device_name_label)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium
+            )
+            Button(
+                onClick = { onRename(name) },
+                enabled = name.isNotBlank() && name.trim() != device.name,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.home_device_save_name))
+            }
+
+            Text(
+                text = stringResource(R.string.home_device_room_section),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            OutlinedTextField(
+                value = room,
+                onValueChange = { room = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.home_device_room_label)) },
+                placeholder = { Text(stringResource(R.string.home_device_room_hint)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium
+            )
+            if (rooms.isNotEmpty()) {
+                PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                    rooms.forEach { existingRoom ->
+                        PaiFilterChip(
+                            selected = room == existingRoom,
+                            label = existingRoom,
+                            onClick = { room = existingRoom }
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { onAssignRoom(room) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+                if (device.group != null) {
+                    OutlinedButton(
+                        onClick = { onAssignRoom("") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.home_device_remove_room_short))
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            OutlinedButton(
+                onClick = onDelete,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.home_device_delete),
+                    color = MaterialTheme.colorScheme.error
                 )
             }
         }
