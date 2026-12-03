@@ -1,0 +1,708 @@
+package com.pai.android.ui.screens
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.DevicesOther
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Router
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Watch
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavController
+import com.pai.android.R
+import com.pai.android.data.model.DeviceType
+import com.pai.android.presentation.home.HomeDashboardUiState
+import com.pai.android.presentation.home.HomeDashboardViewModel
+import com.pai.android.presentation.home.HomeDeviceUi
+import com.pai.android.ui.navigation.Screen
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
+import com.pai.android.ui.theme.PaiChipRow
+import com.pai.android.ui.theme.PaiFilterChip
+import com.pai.android.ui.theme.paiPill
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * «Дом» как пространство: текущая сеть, радиальная карта устройств,
+ * комнаты и список устройств. В отличие от настроек роутера, здесь
+ * пользователь сразу видит, что происходит в сети.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeDashboardScreen(
+    navController: NavController,
+    viewModel: HomeDashboardViewModel = hiltViewModel()
+) {
+    val state by viewModel.state.collectAsState()
+
+    PaiAmbientBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.home_dashboard_title),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = { navController.navigateUp() }) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::refresh) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.home_dashboard_refresh)
+                            )
+                        }
+                        IconButton(
+                            onClick = { navController.navigate(Screen.RouterSettings.route) }
+                        ) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = stringResource(R.string.home_dashboard_settings)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                    )
+                )
+            }
+        ) { paddingValues ->
+            if (state.loading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)
+                        .navigationBarsPadding(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 28.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        HomeNetworkCard(
+                            state = state,
+                            onScan = viewModel::scan
+                        )
+                    }
+
+                    item {
+                        PaiCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = stringResource(R.string.home_dashboard_space_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_dashboard_space_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.size(12.dp))
+                                HomeRadar(
+                                    devices = state.visibleDevices.take(8),
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.84f)
+                                        .aspectRatio(1f)
+                                        .align(Alignment.CenterHorizontally)
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.rooms.isNotEmpty()) {
+                        item {
+                            PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                                PaiFilterChip(
+                                    selected = state.selectedRoom == null,
+                                    label = stringResource(R.string.home_dashboard_all_rooms),
+                                    onClick = { viewModel.selectRoom(null) }
+                                )
+                                state.rooms.forEach { room ->
+                                    PaiFilterChip(
+                                        selected = state.selectedRoom == room,
+                                        label = room,
+                                        onClick = { viewModel.selectRoom(room) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    state.error?.let { error ->
+                        item {
+                            PaiCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = error,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    state.lastScanCount?.let { count ->
+                        item {
+                            PaiCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = if (count == 0) {
+                                            stringResource(R.string.home_dashboard_scan_empty)
+                                        } else {
+                                            stringResource(R.string.home_dashboard_scan_done, count)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.devices.isEmpty()) {
+                        item {
+                            EmptyHomeCard(
+                                state = state,
+                                onScan = viewModel::scan,
+                                onSettings = {
+                                    navController.navigate(Screen.RouterSettings.route)
+                                }
+                            )
+                        }
+                    } else if (state.visibleDevices.isEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.home_dashboard_room_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 20.dp)
+                            )
+                        }
+                    } else {
+                        items(state.visibleDevices, key = { it.device.id }) { device ->
+                            HomeDeviceCard(device)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeNetworkCard(
+    state: HomeDashboardUiState,
+    onScan: () -> Unit
+) {
+    val lastScan = remember(state.lastScan) {
+        state.lastScan?.takeIf { it > 0 }?.let {
+            SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(it))
+        }
+    }
+
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.Home,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = state.ssid ?: stringResource(R.string.home_dashboard_network),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (state.ssid == null) {
+                            stringResource(R.string.home_dashboard_no_wifi)
+                        } else {
+                            stringResource(
+                                R.string.home_dashboard_network_summary,
+                                state.devices.size,
+                                state.roomCount
+                            )
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Box(
+                    modifier = Modifier.paiPill(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (state.ssid != null) {
+                            stringResource(R.string.home_dashboard_local)
+                        } else {
+                            stringResource(R.string.home_dashboard_offline)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.ssid != null) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = lastScan?.let {
+                        stringResource(R.string.home_dashboard_last_scan, it)
+                    } ?: stringResource(R.string.home_dashboard_never_scanned),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = onScan,
+                    enabled = !state.scanning && state.ssid != null,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    if (state.scanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (state.scanning) {
+                            stringResource(R.string.home_dashboard_scanning)
+                        } else {
+                            stringResource(R.string.home_dashboard_scan)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRadar(
+    devices: List<HomeDeviceUi>,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "home_radar")
+    val sweep by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7000, easing = LinearEasing)
+        ),
+        label = "home_radar_sweep"
+    )
+    val primary = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outline
+
+    BoxWithConstraints(modifier = modifier) {
+        val dotSize = 38.dp
+        val radiusX = maxWidth * 0.36f
+        val radiusY = maxHeight * 0.36f
+
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension / 2f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(primary.copy(alpha = 0.12f), Color.Transparent),
+                    center = center,
+                    radius = radius
+                ),
+                radius = radius,
+                center = center
+            )
+            listOf(0.34f, 0.62f, 0.9f).forEach { fraction ->
+                drawCircle(
+                    color = outline.copy(alpha = 0.22f),
+                    radius = radius * fraction,
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            }
+            rotate(degrees = sweep, pivot = center) {
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(primary.copy(alpha = 0.55f), Color.Transparent),
+                        start = center,
+                        end = Offset(center.x + radius, center.y)
+                    ),
+                    start = center,
+                    end = Offset(center.x + radius, center.y),
+                    strokeWidth = 1.2.dp.toPx()
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(46.dp)
+                .paiPill(fill = MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "PAi",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        devices.forEachIndexed { index, device ->
+            val angle = (2.0 * PI * index / devices.size) - PI / 2.0
+            val x = maxWidth * 0.5f + radiusX * cos(angle).toFloat()
+            val y = maxHeight * 0.5f + radiusY * sin(angle).toFloat()
+            val present = device.device.present
+            val tileColor = if (present) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = x - dotSize / 2, y = y - dotSize / 2)
+                    .size(dotSize)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(tileColor)
+                    .border(
+                        width = 1.dp,
+                        color = if (present) primary.copy(alpha = 0.35f)
+                        else outline.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(12.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = deviceIcon(device.type),
+                    contentDescription = device.name,
+                    tint = if (present) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHomeCard(
+    state: HomeDashboardUiState,
+    onScan: () -> Unit,
+    onSettings: () -> Unit
+) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (state.ssid == null) Icons.Default.WifiOff else Icons.Default.Home,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(Modifier.size(14.dp))
+            Text(
+                text = if (state.ssid == null) {
+                    stringResource(R.string.home_dashboard_no_wifi_title)
+                } else {
+                    stringResource(R.string.home_dashboard_empty_title)
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = if (state.ssid == null) {
+                    stringResource(R.string.home_dashboard_no_wifi_desc)
+                } else {
+                    stringResource(R.string.home_dashboard_empty_desc)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.size(16.dp))
+            Button(
+                onClick = onScan,
+                enabled = !state.scanning && state.ssid != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (state.scanning) {
+                        stringResource(R.string.home_dashboard_scanning)
+                    } else {
+                        stringResource(R.string.home_dashboard_scan)
+                    }
+                )
+            }
+            TextButton(onClick = onSettings) {
+                Icon(Icons.Default.Settings, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.home_dashboard_settings))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeDeviceCard(device: HomeDeviceUi) {
+    val online = device.device.present
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (online) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = deviceIcon(device.type),
+                    contentDescription = null,
+                    tint = if (online) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = device.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${device.type.displayName} · ${device.protocol.displayName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                device.group?.let { group ->
+                    Text(
+                        text = group,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(
+                                color = if (online) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                                shape = CircleShape
+                            )
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (online) {
+                            stringResource(R.string.home_dashboard_online)
+                        } else {
+                            stringResource(R.string.home_dashboard_offline)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (online) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+                Text(
+                    text = device.device.ip,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private fun deviceIcon(type: DeviceType): ImageVector = when (type) {
+    DeviceType.LIGHT -> Icons.Default.Lightbulb
+    DeviceType.VACUUM -> Icons.Default.CleaningServices
+    DeviceType.HUMIDIFIER -> Icons.Default.WaterDrop
+    DeviceType.SPEAKER -> Icons.Default.Speaker
+    DeviceType.TV -> Icons.Default.Tv
+    DeviceType.ESP_DEVICE -> Icons.Default.Memory
+    DeviceType.ROUTER -> Icons.Default.Router
+    DeviceType.COMPUTER -> Icons.Default.Computer
+    DeviceType.PHONE -> Icons.Default.PhoneAndroid
+    DeviceType.WEARABLE -> Icons.Default.Watch
+    DeviceType.OTHER -> Icons.Default.DevicesOther
+}

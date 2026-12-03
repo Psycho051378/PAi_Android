@@ -472,6 +472,31 @@
 
     <!-- RouterSettingsScreen -->
     <string name="router_settings_title">Network Settings</string>
+    <string name="home_dashboard_title">Home</string>
+    <string name="home_dashboard_network">Home network</string>
+    <string name="home_dashboard_settings_desc">Devices, rooms and network status</string>
+    <string name="home_dashboard_refresh">Refresh</string>
+    <string name="home_dashboard_settings">Network settings</string>
+    <string name="home_dashboard_space_title">Home space</string>
+    <string name="home_dashboard_space_desc">Each dot is a device on the current network.</string>
+    <string name="home_dashboard_all_rooms">All</string>
+    <string name="home_dashboard_room_empty">No devices in this room yet</string>
+    <string name="home_dashboard_network_summary">%1$d devices · %2$d rooms</string>
+    <string name="home_dashboard_last_scan">Last scan: %1$s</string>
+    <string name="home_dashboard_never_scanned">This network has not been scanned yet</string>
+    <string name="home_dashboard_not_scanned">This network has not been scanned yet</string>
+    <string name="home_dashboard_no_wifi">No Wi-Fi connection</string>
+    <string name="home_dashboard_no_wifi_title">No home network</string>
+    <string name="home_dashboard_no_wifi_desc">Connect to Wi-Fi to see your devices.</string>
+    <string name="home_dashboard_empty_title">No devices yet</string>
+    <string name="home_dashboard_empty_desc">Run a scan and the agent will find devices on the local network.</string>
+    <string name="home_dashboard_scan">Scan</string>
+    <string name="home_dashboard_scanning">Scanning…</string>
+    <string name="home_dashboard_scan_done">Scan complete: %1$d devices</string>
+    <string name="home_dashboard_scan_empty">Scan complete, no devices found</string>
+    <string name="home_dashboard_online">online</string>
+    <string name="home_dashboard_offline">offline</string>
+    <string name="home_dashboard_local">local</string>
     <string name="home_confirm_title">Ask for confirmation for home control</string>
     <string name="home_confirm_desc">Active while global auto-approval for external commands is off. Deleting devices still requires confirmation.</string>
     <string name="home_confirm_global_locked">Global external auto-approval is on — this switch is locked.</string>

@@ -524,6 +524,31 @@
 
     <!-- RouterSettingsScreen -->
     <string name="router_settings_title">Настройки сети</string>
+    <string name="home_dashboard_title">Дом</string>
+    <string name="home_dashboard_network">Домашняя сеть</string>
+    <string name="home_dashboard_settings_desc">Устройства, комнаты и состояние сети</string>
+    <string name="home_dashboard_refresh">Обновить</string>
+    <string name="home_dashboard_settings">Настройки сети</string>
+    <string name="home_dashboard_space_title">Пространство дома</string>
+    <string name="home_dashboard_space_desc">Каждая точка — устройство в текущей сети.</string>
+    <string name="home_dashboard_all_rooms">Все</string>
+    <string name="home_dashboard_room_empty">В этой комнате пока нет устройств</string>
+    <string name="home_dashboard_network_summary">Устройств: %1$d · комнат: %2$d</string>
+    <string name="home_dashboard_last_scan">Последнее сканирование: %1$s</string>
+    <string name="home_dashboard_never_scanned">Сеть ещё не сканировалась</string>
+    <string name="home_dashboard_not_scanned">Сеть ещё не сканировалась</string>
+    <string name="home_dashboard_no_wifi">Нет подключения к Wi-Fi</string>
+    <string name="home_dashboard_no_wifi_title">Нет домашней сети</string>
+    <string name="home_dashboard_no_wifi_desc">Подключитесь к Wi-Fi, чтобы увидеть устройства.</string>
+    <string name="home_dashboard_empty_title">Пока нет устройств</string>
+    <string name="home_dashboard_empty_desc">Запустите сканирование — агент найдёт устройства в локальной сети.</string>
+    <string name="home_dashboard_scan">Сканировать</string>
+    <string name="home_dashboard_scanning">Сканирую…</string>
+    <string name="home_dashboard_scan_done">Сканирование завершено: %1$d устройств</string>
+    <string name="home_dashboard_scan_empty">Сканирование завершено, устройств не найдено</string>
+    <string name="home_dashboard_online">онлайн</string>
+    <string name="home_dashboard_offline">офлайн</string>
+    <string name="home_dashboard_local">local</string>
     <string name="home_confirm_title">Спрашивать подтверждение для управления домом</string>
     <string name="home_confirm_desc">Действует, пока в настройках подтверждений выключено автоподтверждение внешних команд. Удаление устройств всё равно потребует подтверждения.</string>
     <string name="home_confirm_global_locked">Глобальный режим «Не спрашивать для внешних команд» включён — этот переключатель заблокирован.</string>

@@ -300,6 +300,16 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 - `MarkdownRenderer` получает цвета ссылок/кода/разделителя из темы.
 - Проверены скриншоты и обход меню без FATAL; 224 unit + 25 instrumented.
 
+### 4.12. Home radar (03.12.2026)
+
+- Новый экран `HomeDashboardScreen` + `HomeDashboardViewModel`:
+  текущий SSID, сохранённые устройства, комнаты из `deviceConfig.group`.
+- Радиальная карта с анимированным sweep, иконками типов, online/offline
+  и списком устройств; empty state и переход в настройки сети.
+- Сканирование запускается кнопкой через существующий `home_scan` HomeSkill,
+  после чего UI перечитывает сеть и подписывается на `observeDevices`.
+- Пункт «Дом» добавлен в настройки, маршрут `home_dashboard`.
+
 ---
 
 ## 5. Тесты и проверка

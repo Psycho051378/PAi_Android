@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Memory
@@ -90,6 +91,14 @@ fun SettingsScreen(
 ) {
     // Список всех разделов настроек
     val settingsItems = listOf(
+        SettingsItem(
+            id = "home_dashboard",
+            title = stringResource(R.string.home_dashboard_title),
+            description = stringResource(R.string.home_dashboard_settings_desc),
+            icon = Icons.Default.Home,
+            route = Screen.HomeDashboard.route,
+            color = Color(0xFF4DD0E1)
+        ),
         SettingsItem(
             id = "permissions",
             title = stringResource(R.string.settings_permissions),
@@ -290,6 +299,7 @@ fun SettingsScreen(
                         item = item,
                         onClick = {
                             when (item.route) {
+                                Screen.HomeDashboard.route,
                                 Screen.ProviderSettings.route,
                                 Screen.RoleList.route,
                                 Screen.WebSearchSettings.route,
