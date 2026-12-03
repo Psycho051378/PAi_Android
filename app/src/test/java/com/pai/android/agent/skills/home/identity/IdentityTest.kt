@@ -110,6 +110,27 @@ class IdentityTest {
     }
 
     @Test
+    fun humidifier_state_describes_water_scale_and_limited_status() {
+        val ca4 = DeviceState(
+            power = true,
+            extra = mapOf("water_level" to "50", "water_level_max" to "100")
+        )
+        assertTrue(ca4.describe().contains("вода 50/100"))
+
+        val detached = DeviceState(
+            power = true,
+            extra = mapOf("water_tank_detached" to "true")
+        )
+        assertTrue(detached.describe().contains("бак снят"))
+
+        val limited = DeviceState(
+            power = true,
+            extra = mapOf("limited" to "true")
+        )
+        assertTrue(limited.describe().contains("частичный статус"))
+    }
+
+    @Test
     fun humidifier_state_describes_readings() {
         val state = DeviceState(
             power = true,

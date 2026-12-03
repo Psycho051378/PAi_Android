@@ -34,6 +34,9 @@ class MiioController @Inject constructor() : StatefulController {
     /** Кеш профиля устройства: IP -> HUMIDIFIER / VACUUM / LIGHT / OTHER. */
     private val profileCache = ConcurrentHashMap<String, String>()
 
+    /** Кеш модели: IP -> zhimi.humidifier.ca7 и т.п. */
+    private val modelCache = ConcurrentHashMap<String, String>()
+
     companion object {
         private const val MODULE = "miio_control"
         private const val FUNCTION = "control"
@@ -60,9 +63,23 @@ class MiioController @Inject constructor() : StatefulController {
         profileCache[ip] = deviceType.uppercase()
     }
 
+    /**
+     * Модель нужна, чтобы выбрать правильную карту MIoT-свойств.
+     * Пустая строка означает «пусть Python спросит miIO.info».
+     */
+    fun setDeviceModel(ip: String, model: String) {
+        val value = model.trim()
+        if (value.isBlank()) {
+            modelCache.remove(ip)
+        } else {
+            modelCache[ip] = value
+        }
+    }
+
     fun clearCache() {
         tokenCache.clear()
         profileCache.clear()
+        modelCache.clear()
     }
 
     override suspend fun turnOn(ip: String, port: Int): ControlResult =
@@ -157,6 +174,18 @@ class MiioController @Inject constructor() : StatefulController {
             extra["water_level"] = result.optInt("water_level").toString()
         }
 
+        if (result.has("water_level_max") && !result.isNull("water_level_max")) {
+            extra["water_level_max"] = result.optInt("water_level_max").toString()
+        }
+
+        if (result.optBoolean("water_tank_detached", false)) {
+            extra["water_tank_detached"] = "true"
+        }
+
+        if (result.optBoolean("limited", false)) {
+            extra["limited"] = "true"
+        }
+
         if (result.has("fault") && result.optInt("fault", 0) != 0) {
             extra["fault"] = result.optString("fault")
         }
@@ -205,7 +234,8 @@ class MiioController @Inject constructor() : StatefulController {
             val python = Python.getInstance()
             val module = python.getModule(MODULE)
             val profile = profileCache[ip] ?: DeviceType.OTHER.name
-            val result = module.callAttr(FUNCTION, ip, token, command, paramsJson, profile)
+            val model = modelCache[ip] ?: ""
+            val result = module.callAttr(FUNCTION, ip, token, command, paramsJson, profile, model)
             JSONObject(result.toString())
         } catch (e: Exception) {
             println("MiioController: python error — ${e.message}")

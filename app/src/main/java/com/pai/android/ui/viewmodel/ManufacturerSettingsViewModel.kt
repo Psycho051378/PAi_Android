@@ -244,24 +244,33 @@ class ManufacturerSettingsViewModel @Inject constructor(
  * Известные чужие протоколы (Yeelight, WiZ и т.п.) не ломаем.
  */
 internal fun resolveMiioProtocol(device: SmartHomeDevice): String {
-    if (device.protocol == DeviceProtocol.ROBOROCK.name) {
-        return DeviceProtocol.ROBOROCK.name
-    }
-
     val model = try {
         JSONObject(device.metadata).optString("model", "")
     } catch (e: Exception) { "" }
+    return resolveMiioProtocol(device.deviceType, device.protocol, model)
+}
+
+/** Чистая часть выбора протокола — без Android JSON в юнит-тестах. */
+internal fun resolveMiioProtocol(
+    deviceType: String,
+    protocol: String,
+    model: String
+): String {
+    if (protocol == DeviceProtocol.ROBOROCK.name) {
+        return DeviceProtocol.ROBOROCK.name
+    }
+
     val looksLikeMiio = listOf("humidifier", "vacuum", "roborock", "dreame", "zhimi")
         .any { model.contains(it, ignoreCase = true) }
 
-    if (device.deviceType == DeviceType.VACUUM.name ||
-        device.deviceType == DeviceType.HUMIDIFIER.name ||
-        device.protocol == DeviceProtocol.UNKNOWN.name ||
+    if (deviceType == DeviceType.VACUUM.name ||
+        deviceType == DeviceType.HUMIDIFIER.name ||
+        protocol == DeviceProtocol.UNKNOWN.name ||
         looksLikeMiio
     ) {
         return DeviceProtocol.MIIO.name
     }
-    return device.protocol
+    return protocol
 }
 
 /** 32 hex-символа — формат токена MiIO. */

@@ -97,6 +97,7 @@ class SmartHomeDispatcher @Inject constructor(
             }
             controller.setToken(device.ip, token)
             controller.setDeviceProfile(device.ip, resolveMiioProfile(device))
+            controller.setDeviceModel(device.ip, resolveMiioModel(device))
         }
 
         val stateful = controller as? StatefulController
@@ -311,6 +312,7 @@ class SmartHomeDispatcher @Inject constructor(
                 }
                 controller.setToken(device.ip, token)
                 controller.setDeviceProfile(device.ip, resolveMiioProfile(device))
+                controller.setDeviceModel(device.ip, resolveMiioModel(device))
             }
 
             val result = when (intent.action) {
@@ -462,6 +464,15 @@ class SmartHomeDispatcher @Inject constructor(
             .asSequence()
             .mapNotNull { parseMiioToken(it.deviceConfig) }
             .firstOrNull { it.isNotBlank() }
+    }
+
+    /** Модель из метаданных сканирования; пусто — Python спросит miIO.info. */
+    private fun resolveMiioModel(device: SmartHomeDevice): String {
+        return try {
+            val meta = JSONObject(device.metadata)
+            meta.optString("model", "")
+                .ifBlank { meta.optString("udpModel", "") }
+        } catch (e: Exception) { "" }
     }
 
     /** Профиль для Python-модуля: увлажнитель → MIoT, пылесос → legacy. */

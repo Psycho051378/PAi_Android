@@ -7,8 +7,16 @@ miio_control.py — управление устройствами Xiaomi MiIO/MI
 
 Поддерживаются два диалекта:
 - legacy miIO: get_prop / set_power / app_start (пылесосы и старые устройства);
-- MIoT: get_properties / set_properties (новые устройства, например
-  zhimi.humidifier.ca7 — Smartmi Evaporative Humidifier 3 Lite).
+- MIoT: get_properties / set_properties (новые устройства).
+
+Для увлажнителей есть таблица схем по модели:
+- zhimi.humidifier.ca7 (Smartmi 3 Lite) — MIoT;
+- zhimi.humidifier.ca6 / ca4 — MIoT с другим расположением свойств;
+- zhimi.humidifier.v1/ca1/cb1/cb2 — legacy miIO.
+
+Неизвестная модель не угадывается: доступны только безопасные
+включение/выключение и статус питания, а запись в незнакомые свойства
+не выполняется.
 """
 
 import json
@@ -28,28 +36,125 @@ PORT = 54321
 DISCOVER_TIMEOUT = 2.0
 RESPONSE_TIMEOUT = 4.0
 
-# Свойства увлажнителя Smartmi (ca6/ca7-совместимая схема MIoT).
-HUMIDIFIER_PROPERTIES = [
-    (2, 1),   # power
-    (2, 2),   # fault
-    (2, 3),   # mode: 2 sleep, 3 auto, 4 favorite
-    (2, 5),   # target humidity 30..60
-    (2, 6),   # water level
-    (2, 9),   # automatic air drying
-    (2, 11),  # status: 1 off, 2 humidifying, 3 air drying, 4 self-cleaning
-    (3, 1),   # relative humidity
-    (3, 2),   # temperature
-    (6, 2),   # screen brightness
-    (7, 1),   # alarm/buzzer
-    (8, 1),   # physical controls locked
-    (10, 1),  # actual speed
-]
+# ═══════════════════ Схемы увлажнителей ═══════════════════
+#
+# Каждая схема описывает, где у конкретного семейства лежат свойства.
+# Это важно: одинаковые siid/piid у разных моделей означают разное.
 
-MODE_NAMES = {2: "sleep", 3: "auto", 4: "favorite"}
-STATUS_NAMES = {1: "off", 2: "humidifying", 3: "air_drying", 4: "self_cleaning"}
+SCHEMA_CA7 = {
+    "family": "ca7",
+    "kind": "miot",
+    "props": {
+        "power": (2, 1),
+        "fault": (2, 2),
+        "mode": (2, 3),             # 2 sleep, 3 auto, 4 favorite
+        "target_humidity": (2, 5),  # 30..60
+        "water_level": (2, 6),      # 0..2
+        "auto_drying": (2, 9),
+        "status": (2, 11),          # 1 off, 2 humidifying, 3 drying, 4 cleaning
+        "humidity": (3, 1),
+        "temperature": (3, 2),
+        "brightness": (6, 2),       # 0 off, 1 dim, 2 normal
+        "alarm": (7, 1),
+        "child_lock": (8, 1),
+        "actual_speed": (10, 1),
+    },
+    "mode_codes": {"sleep": 2, "auto": 3, "favorite": 4},
+    "mode_names": {2: "sleep", 3: "auto", 4: "favorite"},
+    "status_names": {
+        1: "off", 2: "humidifying", 3: "air_drying", 4: "self_cleaning"
+    },
+    "target": (30, 60),
+    "water_max": 2,
+    "ui_modes": ["auto", "sleep", "favorite"],
+}
+
+SCHEMA_CA6 = {
+    "family": "ca6",
+    "kind": "miot",
+    "props": {
+        "power": (2, 1),
+        "fault": (2, 2),
+        "mode": (2, 5),             # 0 favorite, 1 auto, 2 sleep
+        "target_humidity": (2, 6),  # 30..60
+        "water_level": (2, 7),      # 0..2
+        "auto_drying": (2, 8),
+        "status": (2, 9),           # 1 off, 2 work, 3 dry, 4 clean
+        "humidity": (3, 9),
+        "temperature": (3, 7),
+        "brightness": (5, 2),
+        "alarm": (4, 1),
+        "child_lock": (6, 1),
+        "actual_speed": (7, 1),
+    },
+    "mode_codes": {"favorite": 0, "auto": 1, "sleep": 2},
+    "mode_names": {0: "favorite", 1: "auto", 2: "sleep"},
+    "status_names": {
+        1: "off", 2: "humidifying", 3: "air_drying", 4: "self_cleaning"
+    },
+    "target": (30, 60),
+    "water_max": 2,
+    "ui_modes": ["auto", "sleep", "favorite"],
+}
+
+SCHEMA_CA4 = {
+    "family": "ca4",
+    "kind": "miot",
+    "props": {
+        "power": (2, 1),
+        "fault": (2, 2),
+        "mode": (2, 5),             # 0 auto, 1 low, 2 mid, 3 high
+        "target_humidity": (2, 6),  # 30..80
+        "water_level": (2, 7),      # 0..128, 127 = бак снят
+        "dry": (2, 8),
+        "speed_level": (2, 11),
+        "temperature": (3, 7),
+        "humidity": (3, 9),
+        "alarm": (4, 1),
+        "brightness": (5, 2),
+        "child_lock": (6, 1),
+        "actual_speed": (7, 1),
+    },
+    "mode_codes": {
+        "auto": 0, "low": 1, "mid": 2, "high": 3,
+        "sleep": 1, "favorite": 2, "silent": 1, "turbo": 3, "max": 3,
+    },
+    "mode_names": {0: "auto", 1: "low", 2: "mid", 3: "high"},
+    "status_names": {},  # у ca4 отдельного status нет — выводим из power
+    "target": (30, 80),
+    "water_max": 128,
+    "ui_modes": ["auto", "sleep", "favorite"],
+}
+
+SCHEMA_LEGACY = {
+    "family": "legacy",
+    "kind": "legacy",
+    "status_props": [
+        "power", "mode", "humidity", "temperature", "temp_dec",
+        "limit_hum", "buzzer", "led_b", "child_lock", "depth",
+    ],
+    "mode_codes": {
+        "auto": "auto",
+        "sleep": "silent",
+        "favorite": "medium",
+        "low": "silent",
+        "mid": "medium",
+        "high": "high",
+        "silent": "silent",
+        "turbo": "high",
+        "strong": "strong",
+    },
+    "target": (30, 80),
+    "water_max": 128,
+    "ui_modes": ["auto", "sleep", "favorite"],
+}
+
+_MODEL_CACHE = {}
 
 
-def control(ip, token, command, params='{}', device_type=''):
+# ═══════════════════ Точка входа ═══════════════════
+
+def control(ip, token, command, params='{}', device_type='', model=''):
     """
     Выполнить команду управления на устройстве MiIO/MIoT.
 
@@ -58,6 +163,7 @@ def control(ip, token, command, params='{}', device_type=''):
     :param command: turn_on / turn_off / status / set_mode / set_humidity ...
     :param params: JSON-строка с параметрами команды
     :param device_type: HUMIDIFIER / VACUUM / LIGHT / OTHER (подсказка профиля)
+    :param model: модель из метаданных (если известна)
     """
     try:
         p = json.loads(params) if params and params != '{}' else {}
@@ -68,7 +174,7 @@ def control(ip, token, command, params='{}', device_type=''):
             device_type or p.get('deviceType') or p.get('device_type') or ''
         )
         if profile == 'humidifier':
-            return _humidifier_control(ip, token, command, p)
+            return _humidifier_control(ip, token, command, p, model)
         return _legacy_control(ip, token, command, p, profile)
     except ValueError as e:
         return _json_error(str(e))
@@ -98,7 +204,7 @@ def _clamp(value, low, high):
     return max(low, min(high, value))
 
 
-# ═══════════════════ Legacy miIO ═══════════════════
+# ═══════════════════ Legacy miIO (не увлажнитель) ═══════════════════
 
 def _legacy_control(ip, token, command, p, profile):
     if command in ('turn_on', 'power_on', 'start'):
@@ -187,48 +293,114 @@ def _legacy_status(ip, token, p):
     return _json_error(resp.get('error', 'Устройство не ответило'))
 
 
-# ═══════════════════ MIoT (увлажнитель) ═══════════════════
+# ═══════════════════ Увлажнители: маршрутизация по модели ═══════════════════
 
-def _humidifier_control(ip, token, command, p):
+def _humidifier_control(ip, token, command, p, model):
+    model = _resolve_model(ip, token, model)
+    schema = _schema_for_model(model)
+
+    if schema is None:
+        return _unknown_humidifier_control(ip, token, command, p, model)
+    if schema['kind'] == 'legacy':
+        return _legacy_humidifier_control(ip, token, command, p, schema, model)
+    return _miot_humidifier_control(ip, token, command, p, schema, model)
+
+
+def _resolve_model(ip, token, model):
+    """Модель из метаданных или miIO.info; кешируется по IP + токену."""
+    model = str(model or '').strip()
+    if model:
+        _MODEL_CACHE[_model_key(ip, token)] = model
+        return model
+
+    key = _model_key(ip, token)
+    cached = _MODEL_CACHE.get(key)
+    if cached:
+        return cached
+
+    info = _miio_request(ip, token, 'miIO.info', [])
+    if info.get('ok') and isinstance(info.get('result'), dict):
+        found = info['result'].get('model') or ''
+        if found:
+            _MODEL_CACHE[key] = found
+            return found
+    return ''
+
+
+def _model_key(ip, token):
+    # Хеш, чтобы не держать токен в памяти в открытом виде.
+    digest = hashlib.sha256(str(token).encode('utf-8')).hexdigest()[:12]
+    return f'{ip}:{digest}'
+
+
+def _schema_for_model(model):
+    text = str(model or '').lower()
+    if 'zhimi.humidifier.ca7' in text:
+        return SCHEMA_CA7
+    if 'zhimi.humidifier.ca6' in text:
+        return SCHEMA_CA6
+    if 'zhimi.humidifier.ca4' in text:
+        return SCHEMA_CA4
+    if any(marker in text for marker in (
+        'zhimi.humidifier.v1',
+        'zhimi.humidifier.ca1',
+        'zhimi.humidifier.cb1',
+        'zhimi.humidifier.cb2',
+    )):
+        return SCHEMA_LEGACY
+    return None
+
+
+# ═══════════════════ MIoT-увлажнитель ═══════════════════
+
+def _miot_humidifier_control(ip, token, command, p, schema, model):
+    props = schema['props']
+
     if command in ('turn_on', 'power_on', 'start'):
         return _action_response(
-            _miot_set_request(ip, token, 2, 1, True),
+            _miot_set_request(ip, token, *props['power'], True),
             'увлажнитель включён'
         )
 
     if command in ('turn_off', 'power_off', 'stop'):
         return _action_response(
-            _miot_set_request(ip, token, 2, 1, False),
+            _miot_set_request(ip, token, *props['power'], False),
             'увлажнитель выключен'
         )
 
     if command == 'status':
-        return _humidifier_status(ip, token)
+        return _humidifier_status(ip, token, schema)
 
     if command in ('set_mode', 'mode'):
-        mode = _mode_code(p.get('mode', p.get('value', 'auto')))
+        mode = _mode_code_for_schema(p.get('mode', p.get('value', 'auto')), schema)
         if mode is None:
-            return _json_error('Поддерживаемые режимы: auto, sleep, favorite')
+            modes = ', '.join(schema.get('ui_modes', ['auto', 'sleep', 'favorite']))
+            return _json_error(f'Поддерживаемые режимы: {modes}')
+        if 'mode' not in props:
+            return _json_error('Смена режима не поддерживается этой моделью')
         return _action_response(
-            _miot_set_request(ip, token, 2, 3, mode),
+            _miot_set_request(ip, token, *props['mode'], mode),
             'режим изменён'
         )
 
     if command in ('set_humidity', 'set_target_humidity', 'set_target_humidity_level'):
-        level = _clamp(
-            _int(p.get('level', p.get('humidity', p.get('value', 50))), 50),
-            30, 60
+        if 'target_humidity' not in props:
+            return _json_error('Целевая влажность не поддерживается этой моделью')
+        level = _target_humidity(
+            p.get('level', p.get('humidity', p.get('value', 50))),
+            schema
         )
         return _action_response(
-            _miot_set_request(ip, token, 2, 5, level),
+            _miot_set_request(ip, token, *props['target_humidity'], level),
             f'целевая влажность {level}%'
         )
 
     if command == 'set_brightness':
-        # У ca7 яркость экрана дискретная: 0 off, 1 dim, 2 normal.
+        if 'brightness' not in props:
+            return _json_error('Яркость экрана не поддерживается этой моделью')
         level = _screen_level(p.get('level', p.get('value', 2)))
         return _action_response(
-            _miot_set_request(ip, token, 6, 2, level),
+            _miot_set_request(ip, token, *props['brightness'], level),
             'яркость экрана изменена'
         )
 
@@ -243,98 +415,310 @@ def _humidifier_control(ip, token, command, p):
     return _json_error(f'Неизвестная команда: {command}')
 
 
-def _humidifier_status(ip, token):
-    resp = _miot_get_request(ip, token, HUMIDIFIER_PROPERTIES)
+def _humidifier_status(ip, token, schema):
+    props = schema['props']
+    pairs = list(props.values())
+    key_by_pair = {pair: key for key, pair in props.items()}
+
+    resp = _miot_get_request(ip, token, pairs)
     if not resp.get('ok'):
         return _json_error(resp.get('error', 'Устройство не ответило'))
 
-    values = resp['values']
+    values = {
+        key_by_pair[pair]: value
+        for pair, value in resp['values'].items()
+        if pair in key_by_pair
+    }
     result = {}
 
-    power = values.get((2, 1))
+    power = values.get('power')
     if power is not None:
         result['power'] = bool(power)
 
-    fault = values.get((2, 2))
+    fault = values.get('fault')
     if fault:
         result['fault'] = fault
 
-    mode_code = values.get((2, 3))
+    mode_code = values.get('mode')
     if mode_code is not None:
-        result['mode'] = MODE_NAMES.get(mode_code, str(mode_code))
+        result['mode'] = schema['mode_names'].get(mode_code, str(mode_code))
         result['mode_code'] = mode_code
 
-    target = values.get((2, 5))
+    status_code = values.get('status')
+    if status_code is not None:
+        result['status'] = schema['status_names'].get(status_code, str(status_code))
+        result['status_code'] = status_code
+    elif power is not None:
+        result['status'] = 'humidifying' if power else 'off'
+
+    target = values.get('target_humidity')
     if target is not None:
         result['target_humidity'] = target
 
-    water = values.get((2, 6))
-    if water is not None:
-        result['water_level'] = water
+    raw_water = values.get('water_level')
+    if raw_water is not None:
+        water, detached = _normalize_water(raw_water, schema)
+        if detached:
+            result['water_tank_detached'] = True
+        if water is not None:
+            result['water_level'] = water
+            result['water_level_max'] = 2 if schema['water_max'] == 2 else 100
 
-    drying = values.get((2, 9))
-    if drying is not None:
-        result['automatic_air_drying'] = bool(drying)
-
-    status_code = values.get((2, 11))
-    if status_code is not None:
-        result['status'] = STATUS_NAMES.get(status_code, str(status_code))
-        result['status_code'] = status_code
-
-    humidity = values.get((3, 1))
+    humidity = values.get('humidity')
     if humidity is not None:
         result['humidity'] = humidity
 
-    temperature = values.get((3, 2))
+    temperature = values.get('temperature')
     if temperature is not None:
         result['temperature'] = temperature
 
-    brightness = values.get((6, 2))
+    brightness = values.get('brightness')
     if brightness is not None:
         result['screen_brightness'] = brightness
 
-    alarm = values.get((7, 1))
+    alarm = values.get('alarm')
     if alarm is not None:
         result['alarm'] = bool(alarm)
 
-    child_lock = values.get((8, 1))
+    child_lock = values.get('child_lock')
     if child_lock is not None:
         result['child_lock'] = bool(child_lock)
 
-    speed = values.get((10, 1))
-    if speed is not None:
-        result['actual_speed'] = speed
+    actual_speed = values.get('actual_speed')
+    if actual_speed is not None:
+        result['actual_speed'] = actual_speed
+
+    drying = values.get('auto_drying')
+    if drying is None:
+        drying = values.get('dry')
+    if drying is not None:
+        result['automatic_air_drying'] = bool(drying)
 
     return _json_ok(result)
 
 
-def _mode_code(value):
+def _normalize_water(raw, schema):
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None, False
+
+    if value >= 127:
+        return None, True
+    if value < 0:
+        value = 0
+    if schema.get('water_max') == 2:
+        return value, False
+    return int(min(value / 1.2, 100)), False
+
+
+def _mode_code_for_schema(value, schema):
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
-        return int(value)
+        code = int(value)
+        return code if code in schema['mode_names'] else None
+
     text = str(value or '').strip().lower()
-    if text in ('2', 'sleep', 'night', 'ночь', 'тихий', 'silent', 'low'):
-        return 2
-    if text in ('3', 'auto', 'авто', 'автоматический'):
-        return 3
-    if text in ('4', 'favorite', 'fav', 'избранное', 'комфорт', 'manual', 'high', 'max'):
-        return 4
+    aliases = {
+        'night': 'sleep', 'ночь': 'sleep', 'тихий': 'sleep',
+        'silent': 'sleep', 'low': 'sleep',
+        'избранное': 'favorite', 'fav': 'favorite', 'комфорт': 'favorite',
+        'manual': 'favorite', 'medium': 'favorite', 'mid': 'favorite',
+        'авто': 'auto', 'автоматический': 'auto',
+        'high': 'high', 'max': 'high', 'turbo': 'high', 'strong': 'high',
+    }
+    canonical = aliases.get(text, text)
+    if canonical in schema['mode_codes']:
+        return schema['mode_codes'][canonical]
+    if text in schema['mode_codes']:
+        return schema['mode_codes'][text]
     return None
 
 
-def _screen_level(value):
+def _target_humidity(value, schema):
+    low, high = schema['target']
+    level = _clamp(_int(value, 50), low, high)
+    if schema['kind'] == 'legacy':
+        level = int(round(level / 10.0) * 10)
+        level = _clamp(level, low, high)
+    return level
+
+
+# ═══════════════════ Legacy-увлажнитель ═══════════════════
+
+def _legacy_humidifier_control(ip, token, command, p, schema, model):
+    if command in ('turn_on', 'power_on', 'start'):
+        return _action_response(
+            _miio_request(ip, token, 'set_power', ['on']),
+            'увлажнитель включён'
+        )
+
+    if command in ('turn_off', 'power_off', 'stop'):
+        return _action_response(
+            _miio_request(ip, token, 'set_power', ['off']),
+            'увлажнитель выключен'
+        )
+
+    if command == 'status':
+        return _legacy_humidifier_status(ip, token, schema)
+
+    if command in ('set_mode', 'mode'):
+        mode = _mode_code_for_schema(p.get('mode', p.get('value', 'auto')), schema)
+        if mode is None:
+            modes = ', '.join(schema.get('ui_modes', ['auto', 'sleep', 'favorite']))
+            return _json_error(f'Поддерживаемые режимы: {modes}')
+
+        resp = _miio_request(ip, token, 'set_mode', [mode])
+        # Некоторые прошивки не дают менять режим на выключенном устройстве.
+        if not resp.get('ok') and '-6011' in str(resp.get('error', '')):
+            _miio_request(ip, token, 'set_power', ['on'])
+            resp = _miio_request(ip, token, 'set_mode', [mode])
+        return _action_response(resp, 'режим изменён')
+
+    if command in ('set_humidity', 'set_target_humidity', 'set_target_humidity_level'):
+        level = _target_humidity(
+            p.get('level', p.get('humidity', p.get('value', 50))),
+            schema
+        )
+        return _action_response(
+            _miio_request(ip, token, 'set_limit_hum', [level]),
+            f'целевая влажность {level}%'
+        )
+
+    if command == 'set_brightness':
+        level = _screen_level(p.get('level', p.get('value', 2)))
+        value = str(level) if any(x in str(model).lower() for x in ('ca1', 'cb1')) else level
+        return _action_response(
+            _miio_request(ip, token, 'set_led_b', [value]),
+            'яркость экрана изменена'
+        )
+
+    if command == 'charge':
+        return _json_error('У увлажнителя нет зарядной базы')
+
+    if command == 'custom':
+        method = p.get('method', 'get_prop')
+        args = p.get('args', [])
+        return _miio_send(ip, token, method, args)
+
+    return _json_error(f'Неизвестная команда: {command}')
+
+
+def _legacy_humidifier_status(ip, token, schema):
+    props = schema['status_props']
+    resp = _miio_request(ip, token, 'get_prop', props)
+    values = {}
+
+    if resp.get('ok') and isinstance(resp.get('result'), list):
+        for index, key in enumerate(props):
+            if index < len(resp['result']):
+                values[key] = resp['result'][index]
+    else:
+        # CA1/CB1/CB2 ограничены одним свойством на запрос.
+        for key in ('power', 'mode', 'humidity', 'limit_hum'):
+            one = _miio_request(ip, token, 'get_prop', [key])
+            if one.get('ok') and isinstance(one.get('result'), list) and one['result']:
+                values[key] = one['result'][0]
+
+    if not values:
+        return _json_error('Устройство не ответило на get_prop')
+
+    result = {}
+    power = _on_off(values.get('power'))
+    if power is not None:
+        result['power'] = power
+        result['status'] = 'humidifying' if power else 'off'
+
+    mode = str(values.get('mode', '')).lower()
+    if mode and mode != 'none':
+        result['mode'] = {
+            'silent': 'sleep', 'medium': 'favorite',
+            'high': 'high', 'strong': 'high',
+        }.get(mode, mode)
+
+    humidity = values.get('humidity')
+    if humidity not in (None, '', 'unknown'):
+        result['humidity'] = _int(humidity, 0)
+
+    temperature = values.get('temperature')
+    if temperature in (None, '', 'unknown'):
+        temp_dec = values.get('temp_dec')
+        temperature = _int(temp_dec, 0) / 10.0 if temp_dec not in (None, '', 'unknown') else None
+    if temperature not in (None, '', 'unknown'):
+        result['temperature'] = float(temperature)
+
+    target = values.get('limit_hum')
+    if target not in (None, '', 'unknown'):
+        result['target_humidity'] = _int(target, 50)
+
+    depth = values.get('depth')
+    if depth not in (None, '', 'unknown'):
+        water, detached = _normalize_water(depth, {'water_max': 128})
+        if detached:
+            result['water_tank_detached'] = True
+        if water is not None:
+            result['water_level'] = water
+            result['water_level_max'] = 100
+
+    child_lock = _on_off(values.get('child_lock'))
+    if child_lock is not None:
+        result['child_lock'] = child_lock
+
+    led = values.get('led_b')
+    if led not in (None, '', 'unknown'):
+        result['screen_brightness'] = _int(led, 0)
+
+    return _json_ok(result)
+
+
+def _on_off(value):
     if isinstance(value, bool):
-        return 2 if value else 0
-    if isinstance(value, (int, float)):
-        number = int(value)
-        if number <= 0:
-            return 0
-        if number <= 50:
-            return 1
-        return 2
+        return value
     text = str(value or '').strip().lower()
-    return {'off': 0, 'dark': 0, 'dim': 1, 'glimmer': 1, 'normal': 2, 'bright': 2}.get(text, 2)
+    if text == 'on':
+        return True
+    if text == 'off':
+        return False
+    return None
+
+
+# ═══════════════════ Неизвестная модель увлажнителя ═══════════════════
+
+def _unknown_humidifier_control(ip, token, command, p, model):
+    if command in ('turn_on', 'power_on', 'start', 'turn_off', 'power_off', 'stop'):
+        value = command in ('turn_on', 'power_on', 'start')
+        resp = _miot_set_request(ip, token, 2, 1, value)
+        if not resp.get('ok') and _looks_unsupported(resp.get('error', '')):
+            resp = _miio_request(ip, token, 'set_power', ['on' if value else 'off'])
+        return _action_response(resp, 'включено' if value else 'выключено')
+
+    if command == 'status':
+        miot = _miot_get_request(ip, token, [(2, 1)])
+        if miot.get('ok'):
+            value = miot['values'].get((2, 1))
+            return _json_ok({
+                'power': bool(value) if value is not None else None,
+                'limited': True,
+            })
+
+        legacy = _miio_request(ip, token, 'get_prop', ['power'])
+        if legacy.get('ok') and isinstance(legacy.get('result'), list) and legacy['result']:
+            power = _on_off(legacy['result'][0])
+            return _json_ok({'power': power, 'limited': True})
+
+        return _json_error('Устройство не ответило на запрос статуса')
+
+    if command == 'custom':
+        method = p.get('method', 'get_properties')
+        args = p.get('args', [])
+        return _miio_send(ip, token, method, args)
+
+    label = model or 'неизвестная модель'
+    return _json_error(
+        f"Модель '{label}' не в таблице схем. "
+        f"Доступно только включение/выключение и статус питания."
+    )
 
 
 # ═══════════════════ MIoT helpers ═══════════════════

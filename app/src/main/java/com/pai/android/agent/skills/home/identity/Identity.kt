@@ -88,7 +88,11 @@ data class DeviceState(
         extra["humidity"]?.let { parts.add("влажность $it%") }
         extra["temperature"]?.let { parts.add("$it°C") }
         extra["target_humidity"]?.let { parts.add("цель $it%") }
-        extra["water_level"]?.let { parts.add("вода $it/2") }
+        extra["water_level"]?.let {
+            parts.add("вода $it/${extra["water_level_max"] ?: "2"}")
+        }
+        extra["water_tank_detached"]?.takeIf { it == "true" }?.let { parts.add("бак снят") }
+        extra["limited"]?.takeIf { it == "true" }?.let { parts.add("частичный статус") }
         extra["fault"]?.let { parts.add("ошибка $it") }
 
         return if (parts.isEmpty()) "нет данных" else parts.joinToString(", ")

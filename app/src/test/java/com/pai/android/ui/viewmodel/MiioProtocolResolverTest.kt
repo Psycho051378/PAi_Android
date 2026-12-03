@@ -9,12 +9,17 @@ import org.junit.Test
 
 class MiioProtocolResolverTest {
 
-    private fun device(type: String, protocol: String) = SmartHomeDevice(
+    private fun device(
+        type: String,
+        protocol: String,
+        metadata: String = "{}"
+    ) = SmartHomeDevice(
         networkId = "n1",
         mac = "84:46:93:DE:76:FD",
         ip = "192.168.0.179",
         deviceType = type,
-        protocol = protocol
+        protocol = protocol,
+        metadata = metadata
     )
 
     @Test
@@ -46,6 +51,18 @@ class MiioProtocolResolverTest {
         assertEquals(
             DeviceProtocol.YEELIGHT.name,
             resolveMiioProtocol(device("LIGHT", "YEELIGHT"))
+        )
+    }
+
+    @Test
+    fun `humidifier model promotes generic record to miio`() {
+        assertEquals(
+            DeviceProtocol.MIIO.name,
+            resolveMiioProtocol(
+                deviceType = "OTHER",
+                protocol = "GENERIC_HTTP",
+                model = "zhimi.humidifier.ca6"
+            )
         )
     }
 
