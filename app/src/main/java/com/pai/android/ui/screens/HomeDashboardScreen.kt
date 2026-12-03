@@ -1161,6 +1161,71 @@ private fun DeviceDetailSheet(
                         }
                     }
 
+                    DeviceType.HUMIDIFIER -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onControl("turn_on", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.home_device_turn_on))
+                            }
+                            OutlinedButton(
+                                onClick = { onControl("turn_off", emptyMap()) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.home_device_turn_off))
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.home_device_humidifier_mode),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                            listOf(
+                                "auto" to R.string.home_device_mode_auto,
+                                "sleep" to R.string.home_device_mode_sleep,
+                                "favorite" to R.string.home_device_mode_favorite
+                            ).forEach { (mode, labelRes) ->
+                                PaiFilterChip(
+                                    selected = false,
+                                    label = stringResource(labelRes),
+                                    onClick = {
+                                        onControl("set_mode", mapOf("mode" to mode))
+                                    }
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.home_device_humidity),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                            listOf(30, 40, 50, 60).forEach { level ->
+                                PaiFilterChip(
+                                    selected = false,
+                                    label = stringResource(R.string.home_device_humidity_value, level),
+                                    onClick = {
+                                        onControl("set_humidity", mapOf("level" to level))
+                                    }
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { onControl("get_status", emptyMap()) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.home_device_status))
+                        }
+                    }
+
                     else -> {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

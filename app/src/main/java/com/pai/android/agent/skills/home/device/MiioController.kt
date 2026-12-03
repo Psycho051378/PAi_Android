@@ -2,6 +2,7 @@ package com.pai.android.agent.skills.home.device
 
 import com.chaquo.python.Python
 import com.pai.android.agent.skills.home.identity.DeviceState
+import com.pai.android.data.model.DeviceType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -18,6 +19,9 @@ import javax.inject.Singleton
  *
  * Token'ы кешируются по IP: [tokenCache]. При смене IP устройства
  * токен обновляется из deviceConfig в SmartHomeDispatcher.
+ *
+ * Профиль устройства тоже кешируется по IP: от него зависит диалект
+ * команд — legacy miIO (пылесос) или MIoT (увлажнитель ca7).
  */
 @Singleton
 class MiioController @Inject constructor() : StatefulController {
@@ -26,6 +30,9 @@ class MiioController @Inject constructor() : StatefulController {
 
     /** Кеш токенов: IP -> token */
     private val tokenCache = ConcurrentHashMap<String, String>()
+
+    /** Кеш профиля устройства: IP -> HUMIDIFIER / VACUUM / LIGHT / OTHER. */
+    private val profileCache = ConcurrentHashMap<String, String>()
 
     companion object {
         private const val MODULE = "miio_control"
@@ -44,7 +51,19 @@ class MiioController @Inject constructor() : StatefulController {
         }
     }
 
-    fun clearCache() = tokenCache.clear()
+    /**
+     * Подсказать Python-модулю профиль устройства.
+     * Для увлажнителя включается MIoT-диалект (set_properties/get_properties),
+     * для пылесоса — legacy app_start/app_stop.
+     */
+    fun setDeviceProfile(ip: String, deviceType: String) {
+        profileCache[ip] = deviceType.uppercase()
+    }
+
+    fun clearCache() {
+        tokenCache.clear()
+        profileCache.clear()
+    }
 
     override suspend fun turnOn(ip: String, port: Int): ControlResult =
         callPython(ip, "turn_on")
@@ -53,7 +72,7 @@ class MiioController @Inject constructor() : StatefulController {
         callPython(ip, "turn_off")
 
     override suspend fun setBrightness(ip: String, port: Int, level: Int): ControlResult =
-        callPython(ip, "set_brightness", "{\"level\": $level}")
+        callPython(ip, "set_brightness", JSONObject(mapOf("level" to level)).toString())
 
     override suspend fun setColorTemp(ip: String, port: Int, temp: Int): ControlResult =
         ControlResult(success = false, error = "Цвет. температура не поддерживается для MiIO")
@@ -74,10 +93,19 @@ class MiioController @Inject constructor() : StatefulController {
     }
 
     /**
-     * Состояние пылесоса через get_prop (state, battery, ...).
+     * Состояние устройства.
+     *
+     * Увлажнитель (MIoT) возвращает объект с power/humidity/temperature/mode;
+     * пылесос (legacy) — массив get_prop (state, battery, ...).
      */
     override suspend fun readState(ip: String, port: Int): DeviceState? = withContext(Dispatchers.IO) {
         val json = invokePython(ip, "status") ?: return@withContext null
+
+        val objectResult = json.optJSONObject("result")
+        if (objectResult != null) {
+            return@withContext parseMiotState(objectResult)
+        }
+
         val result = json.optJSONArray("result") ?: return@withContext null
 
         val state = result.optString(0, "").lowercase()
@@ -98,6 +126,52 @@ class MiioController @Inject constructor() : StatefulController {
         )
     }
 
+    private fun parseMiotState(result: JSONObject): DeviceState {
+        val power = if (result.has("power") && !result.isNull("power")) {
+            result.optBoolean("power")
+        } else null
+
+        val extra = linkedMapOf<String, String>()
+
+        result.optString("status", "")
+            .takeIf { it.isNotBlank() }
+            ?.let { extra["status"] = it }
+
+        result.optString("mode", "")
+            .takeIf { it.isNotBlank() }
+            ?.let { extra["mode"] = it }
+
+        if (result.has("humidity") && !result.isNull("humidity")) {
+            extra["humidity"] = result.optInt("humidity").toString()
+        }
+
+        if (result.has("temperature") && !result.isNull("temperature")) {
+            extra["temperature"] = formatNumber(result.optDouble("temperature"))
+        }
+
+        if (result.has("target_humidity") && !result.isNull("target_humidity")) {
+            extra["target_humidity"] = result.optInt("target_humidity").toString()
+        }
+
+        if (result.has("water_level") && !result.isNull("water_level")) {
+            extra["water_level"] = result.optInt("water_level").toString()
+        }
+
+        if (result.has("fault") && result.optInt("fault", 0) != 0) {
+            extra["fault"] = result.optString("fault")
+        }
+
+        return DeviceState(power = power, extra = extra)
+    }
+
+    private fun formatNumber(value: Double): String {
+        return if (value == value.toInt().toDouble()) {
+            value.toInt().toString()
+        } else {
+            String.format(java.util.Locale.US, "%.1f", value)
+        }
+    }
+
     // ═══════════════════ Внутренняя реализация ═══════════════════
 
     private fun callPython(ip: String, command: String, paramsJson: String = "{}"): ControlResult {
@@ -112,7 +186,13 @@ class MiioController @Inject constructor() : StatefulController {
             ?: return ControlResult(success = false, error = "MiIO: устройство не ответило")
 
         return if (json.optString("status") == "ok") {
-            ControlResult(success = true, message = "✅ ${json.optString("result", "OK")}")
+            val message = when (val result = json.opt("result")) {
+                null -> "OK"
+                is String -> result
+                is JSONObject, is org.json.JSONArray -> result.toString()
+                else -> result.toString()
+            }
+            ControlResult(success = true, message = "✅ $message")
         } else {
             ControlResult(success = false, error = json.optString("error", "Ошибка MiIO"))
         }
@@ -124,7 +204,8 @@ class MiioController @Inject constructor() : StatefulController {
         return try {
             val python = Python.getInstance()
             val module = python.getModule(MODULE)
-            val result = module.callAttr(FUNCTION, ip, token, command, paramsJson)
+            val profile = profileCache[ip] ?: DeviceType.OTHER.name
+            val result = module.callAttr(FUNCTION, ip, token, command, paramsJson, profile)
             JSONObject(result.toString())
         } catch (e: Exception) {
             println("MiioController: python error — ${e.message}")

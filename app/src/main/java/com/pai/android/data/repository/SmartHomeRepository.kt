@@ -139,6 +139,11 @@ class SmartHomeRepository @Inject constructor(
         return dao.getDeviceByMac(mac)
     }
 
+    /** Записи-дубликаты того же физического устройства (по MAC или IP в сети). */
+    suspend fun getDevicesSharingIdentity(device: SmartHomeDevice): List<SmartHomeDevice> {
+        return dao.getDevicesSharingIdentity(device.mac, device.ip, device.networkId)
+    }
+
     fun observeDevices(networkId: String): Flow<List<SmartHomeDevice>> {
         return dao.observeDevices(networkId)
     }

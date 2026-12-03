@@ -22,6 +22,7 @@ import com.pai.android.R
 import com.pai.android.ui.theme.PaiAmbientBackground
 import com.pai.android.ui.theme.PaiCard
 import com.pai.android.ui.viewmodel.ManufacturerSettingsViewModel
+import com.pai.android.ui.viewmodel.isValidMiioToken
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -280,7 +281,7 @@ private fun DeviceTokenCard(
             supportingText = if (hasToken) {
                 { Text(stringResource(R.string.manufacturer_auth_token_saved), fontSize = 11.sp) }
             } else null,
-            isError = entry.token.isNotBlank() && entry.token.length != 32
+            isError = entry.token.isNotBlank() && !isValidMiioToken(entry.token)
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -307,7 +308,7 @@ private fun DeviceTokenCard(
 
             Button(
                 onClick = onSave,
-                enabled = tokenChanged && entry.token.length == 32,
+                enabled = tokenChanged && isValidMiioToken(entry.token),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
                 )

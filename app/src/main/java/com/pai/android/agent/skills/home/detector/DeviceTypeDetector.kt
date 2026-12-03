@@ -81,8 +81,8 @@ object DeviceTypeDetector {
         "wiz-" to DeviceTypeInfo.LIGHT("wiz", 0),
         "roborock-vacuum" to DeviceTypeInfo.VACUUM("roborock"),
         "roborock" to DeviceTypeInfo.VACUUM("roborock"),
-        "zhimi-humidifier" to DeviceTypeInfo.HUMIDIFIER("xiaomi_miio"),
-        "zhimi" to DeviceTypeInfo.HUMIDIFIER("xiaomi_miio"),
+        "zhimi-humidifier" to DeviceTypeInfo.HUMIDIFIER("miio"),
+        "zhimi" to DeviceTypeInfo.HUMIDIFIER("miio"),
         "esp_" to DeviceTypeInfo.ESP_DEVICE("tasmota"),
         "esp-" to DeviceTypeInfo.ESP_DEVICE("tasmota"),
         "tasmota" to DeviceTypeInfo.ESP_DEVICE("tasmota"),
@@ -91,7 +91,7 @@ object DeviceTypeDetector {
         "yandexstation" to DeviceTypeInfo.SPEAKER("yandex"),
         "yandex-mini" to DeviceTypeInfo.SPEAKER("yandex"),
         "yandex" to DeviceTypeInfo.SPEAKER("yandex"),
-        "xiaomi" to DeviceTypeInfo.OTHER("xiaomi_miio"),
+        "xiaomi" to DeviceTypeInfo.OTHER("miio"),
         "shelly" to DeviceTypeInfo.OTHER("tasmota"),
         "philips" to DeviceTypeInfo.LIGHT("unknown"),
         "hue" to DeviceTypeInfo.LIGHT("unknown"),
@@ -235,18 +235,18 @@ object DeviceTypeDetector {
             "wiz_light" -> DeviceTypeInfo.LIGHT("wiz", 38899)
             "yeelight" -> DeviceTypeInfo.LIGHT("yeelight", 55443)
             "roborock" -> DeviceTypeInfo.VACUUM("roborock")
-            "xiaomi_humidifier" -> DeviceTypeInfo.HUMIDIFIER("xiaomi_miio")
-            "xiaomi_plug" -> DeviceTypeInfo.OTHER("xiaomi_miio")
-            "xiaomi_gateway" -> DeviceTypeInfo.OTHER("xiaomi_miio")
-            "xiaomi_light" -> DeviceTypeInfo.LIGHT("xiaomi_miio")
-            "xiaomi_airpurifier" -> DeviceTypeInfo.HUMIDIFIER("xiaomi_miio")
-            "xiaomi_ac" -> DeviceTypeInfo.OTHER("xiaomi_miio")
-            "xiaomi_fan" -> DeviceTypeInfo.OTHER("xiaomi_miio")
-            "xiaomi_speaker" -> DeviceTypeInfo.SPEAKER("xiaomi_miio")
-            "xiaomi_camera" -> DeviceTypeInfo.OTHER("xiaomi_miio")
-            "xiaomi_switch" -> DeviceTypeInfo.OTHER("xiaomi_miio")
-            "xiaomi_tv" -> DeviceTypeInfo.TV("xiaomi_miio")
-            "xiaomi_unknown" -> DeviceTypeInfo.OTHER("xiaomi_miio")
+            "xiaomi_humidifier" -> DeviceTypeInfo.HUMIDIFIER("miio")
+            "xiaomi_plug" -> DeviceTypeInfo.OTHER("miio")
+            "xiaomi_gateway" -> DeviceTypeInfo.OTHER("miio")
+            "xiaomi_light" -> DeviceTypeInfo.LIGHT("miio")
+            "xiaomi_airpurifier" -> DeviceTypeInfo.HUMIDIFIER("miio")
+            "xiaomi_ac" -> DeviceTypeInfo.OTHER("miio")
+            "xiaomi_fan" -> DeviceTypeInfo.OTHER("miio")
+            "xiaomi_speaker" -> DeviceTypeInfo.SPEAKER("miio")
+            "xiaomi_camera" -> DeviceTypeInfo.OTHER("miio")
+            "xiaomi_switch" -> DeviceTypeInfo.OTHER("miio")
+            "xiaomi_tv" -> DeviceTypeInfo.TV("miio")
+            "xiaomi_unknown" -> DeviceTypeInfo.OTHER("miio")
             "mqtt_device" -> DeviceTypeInfo.OTHER("mqtt")
             else -> null
         }
@@ -265,7 +265,7 @@ object DeviceTypeDetector {
             "keenetic_router" -> DeviceTypeInfo.ROUTER()
             "router" -> DeviceTypeInfo.ROUTER()
             "ip_camera" -> DeviceTypeInfo.OTHER("unknown")
-            "xiaomi" -> DeviceTypeInfo.OTHER("xiaomi_miio")
+            "xiaomi" -> DeviceTypeInfo.OTHER("miio")
             "philips_hue" -> DeviceTypeInfo.LIGHT("unknown")
             "broadlink" -> DeviceTypeInfo.OTHER("unknown")
             "wiz_light" -> DeviceTypeInfo.LIGHT("wiz", 80)

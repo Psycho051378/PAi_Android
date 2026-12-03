@@ -111,6 +111,22 @@ interface SmartHomeDao {
     @Query("SELECT * FROM smart_home_devices WHERE mac = :mac COLLATE NOCASE")
     suspend fun getDeviceByMac(mac: String): SmartHomeDevice?
 
+    /**
+     * Все записи, которые могут описывать одно и то же физическое устройство:
+     * совпадение по MAC или по IP внутри одной сети. Нужно, чтобы токен MiIO
+     * и определённый протокол не оставались на «дубликате» с другим MAC.
+     */
+    @Query("""
+        SELECT * FROM smart_home_devices
+        WHERE (mac = :mac COLLATE NOCASE)
+           OR (:ip != '' AND ip = :ip AND networkId = :networkId)
+    """)
+    suspend fun getDevicesSharingIdentity(
+        mac: String,
+        ip: String,
+        networkId: String
+    ): List<SmartHomeDevice>
+
     /** Все устройства в сети (наблюдение). */
     @Query("SELECT * FROM smart_home_devices WHERE networkId = :networkId ORDER BY deviceType, displayName")
     fun observeDevices(networkId: String): Flow<List<SmartHomeDevice>>

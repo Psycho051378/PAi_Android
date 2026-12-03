@@ -43,6 +43,16 @@ class CapabilityRegistryTest {
     }
 
     @Test
+    fun `miio humidifier supports power mode and target humidity`() {
+        val humidifier = device("HUMIDIFIER", "MIIO")
+        assertTrue(CapabilityRegistry.supportsAction(humidifier, "turn_on"))
+        assertTrue(CapabilityRegistry.supportsAction(humidifier, "set_mode"))
+        assertTrue(CapabilityRegistry.supportsAction(humidifier, "set_humidity"))
+        assertTrue(CapabilityRegistry.supportsAction(humidifier, "turn_off"))
+        assertFalse(CapabilityRegistry.supportsAction(humidifier, "set_rgb"))
+    }
+
+    @Test
     fun `unknown device does not block commands`() {
         val unknown = device("OTHER", "UNKNOWN")
         assertTrue(CapabilityRegistry.supportsAction(unknown, "set_rgb"))

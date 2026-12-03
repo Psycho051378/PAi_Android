@@ -60,14 +60,16 @@ class ManufacturerSettingsViewModel @Inject constructor(
                 val miioDevices = allNets.flatMap { net ->
                     smartHomeRepository.getDevices(net.id)
                         .filter(::mayNeedMiioToken)
-                        .distinctBy { it.ip.ifBlank { it.mac } }
                 }
+                    // Одна карточка на физическое устройство. Если токен уже
+                    // лежит на «дубликате» с другим MAC, показываем именно его.
+                    .groupBy { "${it.networkId}|${it.ip.ifBlank { it.mac }}" }
+                    .map { (_, group) ->
+                        group.firstOrNull { storedToken(it).isNotBlank() } ?: group.first()
+                    }
 
                 val entries = miioDevices.map { device ->
-                    val token = try {
-                        JSONObject(device.deviceConfig).optString("miio_token", "")
-                    } catch (e: Exception) { "" }
-                    MiioDeviceEntry(device = device, token = token)
+                    MiioDeviceEntry(device = device, token = storedToken(device))
                 }
 
                 _state.value = _state.value.copy(devices = entries)
@@ -157,24 +159,27 @@ class ManufacturerSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val entry = _state.value.devices.find { it.device.id == deviceId } ?: return@launch
             val device = entry.device
+            val token = entry.token.trim()
+            if (token.isBlank()) return@launch
 
-            val config = try {
-                JSONObject(device.deviceConfig)
-            } catch (e: Exception) { JSONObject() }
+            // Сканер мог сохранить одно устройство дважды: с реальным MAC и
+            // со случайным. Токен и протокол должны попасть на ВСЕ записи,
+            // иначе интерфейс выберет запись без токена.
+            val targets = smartHomeRepository.getDevicesSharingIdentity(device)
+                .ifEmpty { listOf(device) }
 
-            config.put("miio_token", entry.token)
-            // Если при первом сканировании протокол не определился, наличие
-            // токена — достаточный признак, чтобы попробовать MiIO-контроллер.
-            val protocol = if (device.protocol == DeviceProtocol.UNKNOWN.name) {
-                DeviceProtocol.MIIO.name
-            } else {
-                device.protocol
+            val updated = targets.map { target ->
+                val config = try {
+                    JSONObject(target.deviceConfig)
+                } catch (e: Exception) { JSONObject() }
+
+                config.put("miio_token", token)
+                target.copy(
+                    protocol = resolveMiioProtocol(target),
+                    deviceConfig = config.toString()
+                )
             }
-            val updated = device.copy(
-                protocol = protocol,
-                deviceConfig = config.toString()
-            )
-            smartHomeDao.upsertDevice(updated)
+            smartHomeDao.upsertDevices(updated)
             loadDevices()
         }
     }
@@ -208,14 +213,59 @@ class ManufacturerSettingsViewModel @Inject constructor(
     fun clearToken(deviceId: String) {
         viewModelScope.launch {
             val device = _state.value.devices.find { it.device.id == deviceId }?.device ?: return@launch
-            val config = try {
-                JSONObject(device.deviceConfig)
-            } catch (e: Exception) { JSONObject() }
+            val targets = smartHomeRepository.getDevicesSharingIdentity(device)
+                .ifEmpty { listOf(device) }
 
-            config.remove("miio_token")
-            val updated = device.copy(deviceConfig = config.toString())
-            smartHomeDao.upsertDevice(updated)
+            val updated = targets.map { target ->
+                val config = try {
+                    JSONObject(target.deviceConfig)
+                } catch (e: Exception) { JSONObject() }
+
+                config.remove("miio_token")
+                target.copy(deviceConfig = config.toString())
+            }
+            smartHomeDao.upsertDevices(updated)
             loadDevices()
         }
     }
+
+    private fun storedToken(device: SmartHomeDevice): String {
+        return try {
+            JSONObject(device.deviceConfig).optString("miio_token", "")
+        } catch (e: Exception) { "" }
+    }
+}
+
+/**
+ * Протокол, который получит запись после ввода MiIO-токена.
+ *
+ * Явный ROBOROCK сохраняем, всё остальное для пылесосов/увлажнителей и
+ * неопознанных устройств переводим на MIIO: токен — достаточный признак.
+ * Известные чужие протоколы (Yeelight, WiZ и т.п.) не ломаем.
+ */
+internal fun resolveMiioProtocol(device: SmartHomeDevice): String {
+    if (device.protocol == DeviceProtocol.ROBOROCK.name) {
+        return DeviceProtocol.ROBOROCK.name
+    }
+
+    val model = try {
+        JSONObject(device.metadata).optString("model", "")
+    } catch (e: Exception) { "" }
+    val looksLikeMiio = listOf("humidifier", "vacuum", "roborock", "dreame", "zhimi")
+        .any { model.contains(it, ignoreCase = true) }
+
+    if (device.deviceType == DeviceType.VACUUM.name ||
+        device.deviceType == DeviceType.HUMIDIFIER.name ||
+        device.protocol == DeviceProtocol.UNKNOWN.name ||
+        looksLikeMiio
+    ) {
+        return DeviceProtocol.MIIO.name
+    }
+    return device.protocol
+}
+
+/** 32 hex-символа — формат токена MiIO. */
+internal fun isValidMiioToken(token: String): Boolean {
+    val value = token.trim()
+    return value.length == 32 && value.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }
 }

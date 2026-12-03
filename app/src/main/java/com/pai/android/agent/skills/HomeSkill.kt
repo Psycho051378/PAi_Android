@@ -1198,15 +1198,18 @@ class HomeSkill @Inject constructor(
         put("httpFingerprint", http?.fingerprint ?: "")
         put("udpFingerprint", udp?.fingerprint ?: "")
         put("udpProtocol", udp?.protocol ?: "")
+        put("udpModel", udp?.model ?: "")
         put("mdnsServiceType", mdns?.serviceType ?: "")
         put("mdnsFriendlyName", mdns?.friendlyName ?: "")
         put("mdnsHostname", mdns?.hostname ?: "")
         put("realMac", realMac ?: "")
+        // MiIO-устройства не проходят слой identity, но модель приходит
+        // в broadcast-ответе и нужна для выбора MIoT-профиля.
+        put("model", hit?.model?.takeIf { it.isNotBlank() } ?: udp?.model ?: "")
         if (hit != null) {
             put("identity", hit.identityKey ?: "")
             put("probeProtocol", hit.protocol)
             put("probeSource", hit.source)
-            put("model", hit.model ?: "")
             put("firmware", hit.firmware ?: "")
             put("deviceName", hit.name ?: "")
             hit.state?.let { put("state", it.describe()) }
@@ -1563,16 +1566,19 @@ class HomeSkill @Inject constructor(
 7. Если пользователь просит переименовать — используй "set_name".
         8. «отправь на базу», «заряжайся», «возвращайся на базу», «заряди», «на зарядку», «зарядить» → "charge".
 9. «статус», «что с [устройством]», «сколько заряда», «проверь [устройство]» → "get_status".
+10. Для увлажнителя: «поставь влажность 50%» → "set_humidity"; «режим авто/ночь/избранное» → "set_mode".
 
 ФОРМАТ ОТВЕТА:
 [
   {
     "deviceId": "MAC-адрес-устройства",
-    "action": "turn_on|turn_off|set_brightness|set_color_temp|set_rgb|set_mode|set_fan_speed|charge|get_status|set_name",
+    "action": "turn_on|turn_off|set_brightness|set_color_temp|set_rgb|set_mode|set_fan_speed|set_humidity|charge|get_status|set_name",
     "params": {
       // для set_rgb: "color": "зелёный" или "r": 0, "g": 255, "b": 0
       // для set_brightness: "level": 70
       // для set_color_temp: "temp": 3500
+      // для set_mode: "mode": "auto" | "sleep" | "favorite"
+      // для set_humidity: "level": 50 (30-60)
       // для charge: {} (без параметров)
       // для get_status: {} (без параметров)
       // для set_name: "name": "Новое имя"

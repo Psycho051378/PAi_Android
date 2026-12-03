@@ -13,11 +13,12 @@ enum class CapabilityType(val displayName: String, val description: String) {
     BRIGHTNESS("Яркость", "Регулировка яркости от 1 до 100%"),
     COLOR_TEMP("Цветовая температура", "Изменение цветовой температуры в Кельвинах (2700K тёплый — 6500K холодный)"),
     RGB("Цвет RGB", "Установка произвольного цвета через RGB (0-255) или название цвета"),
-    MODE("Режим", "Переключение режимов работы (auto, silent, turbo, manual, sleep и т.д.)"),
+    MODE("Режим", "Переключение режимов работы (auto, sleep, favorite, silent, turbo и т.д.)"),
     FAN_SPEED("Скорость вентилятора", "Регулировка скорости вращения вентилятора"),
     STATUS("Статус", "Получение статуса устройства (убирается, заряжается, температура и т.д.)"),
     BATTERY("Уровень батареи", "Уровень заряда аккумулятора 0-100%"),
     HUMIDITY("Влажность", "Текущий уровень влажности (показание датчика)"),
+    TARGET_HUMIDITY("Целевая влажность", "Установить целевой уровень влажности 30-60%"),
     TEMPERATURE("Температура", "Текущая температура (показание датчика)"),
     CHARGE("Зарядка", "Отправить устройство на зарядную базу"),
     NAME("Переименование", "Изменение отображаемого имени устройства")
@@ -76,7 +77,7 @@ object CapabilityRegistry {
     /** Получить список возможностей для типа устройства. */
     fun getCapabilities(deviceType: String, protocol: String): List<Capability> {
         val base = getBaseCapabilities(deviceType)
-        val protoFeatures = getProtocolFeatures(protocol)
+        val protoFeatures = getProtocolFeatures(protocol, deviceType)
         return (base + protoFeatures).distinctBy { it.type }
     }
 
@@ -130,6 +131,7 @@ object CapabilityRegistry {
             "set_rgb" -> CapabilityType.RGB
             "set_mode" -> CapabilityType.MODE
             "set_fan_speed" -> CapabilityType.FAN_SPEED
+            "set_humidity", "set_target_humidity" -> CapabilityType.TARGET_HUMIDITY
             "charge" -> CapabilityType.CHARGE
             else -> return true
         }
@@ -189,8 +191,10 @@ object CapabilityRegistry {
             )
             DeviceType.HUMIDIFIER -> listOf(
                 Capability(CapabilityType.POWER, "Включить/выключить увлажнитель"),
-                Capability(CapabilityType.MODE, "Переключить режим", mapOf("modes" to listOf("auto", "low", "mid", "high", "sleep"))),
+                Capability(CapabilityType.MODE, "Переключить режим", mapOf("modes" to listOf("auto", "sleep", "favorite"))),
+                Capability(CapabilityType.TARGET_HUMIDITY, "Установить целевую влажность", mapOf("min" to 30, "max" to 60)),
                 Capability(CapabilityType.HUMIDITY, "Уровень влажности (показание датчика)"),
+                Capability(CapabilityType.TEMPERATURE, "Температура (показание датчика)"),
                 Capability(CapabilityType.NAME, "Переименовать устройство")
             )
             DeviceType.SPEAKER -> listOf(
@@ -228,7 +232,7 @@ object CapabilityRegistry {
         return base
     }
 
-    private fun getProtocolFeatures(protocol: String): List<Capability> {
+    private fun getProtocolFeatures(protocol: String, deviceType: String): List<Capability> {
         return when (DeviceProtocol.fromString(protocol)) {
             DeviceProtocol.YEELIGHT -> listOf(
                 Capability(CapabilityType.RGB, "Цвет Yeelight (RGB или название цвета)"),
@@ -240,11 +244,25 @@ object CapabilityRegistry {
                 Capability(CapabilityType.BRIGHTNESS, "Яркость 10-100", mapOf("min" to 10, "max" to 100)),
                 Capability(CapabilityType.COLOR_TEMP, "Цветовая температура 2700-6500K", mapOf("min" to 2700, "max" to 6500))
             )
-            DeviceProtocol.MIIO, DeviceProtocol.ROBOROCK -> listOf(
-                Capability(CapabilityType.STATUS, "Статус уборки (заряжается, убирается, припаркован)"),
-                Capability(CapabilityType.BATTERY, "Уровень заряда батареи 0-100%"),
-                Capability(CapabilityType.FAN_SPEED, "Скорость вентилятора", mapOf("levels" to listOf("quiet", "balanced", "turbo", "max")))
-            )
+            DeviceProtocol.MIIO, DeviceProtocol.ROBOROCK -> when (DeviceType.fromString(deviceType)) {
+                DeviceType.VACUUM -> listOf(
+                    Capability(CapabilityType.STATUS, "Статус уборки (заряжается, убирается, припаркован)"),
+                    Capability(CapabilityType.BATTERY, "Уровень заряда батареи 0-100%"),
+                    Capability(CapabilityType.FAN_SPEED, "Скорость вентилятора", mapOf("levels" to listOf("quiet", "balanced", "turbo", "max")))
+                )
+                DeviceType.HUMIDIFIER -> listOf(
+                    Capability(CapabilityType.STATUS, "Влажность, температура, режим и уровень воды"),
+                    Capability(CapabilityType.HUMIDITY, "Текущая влажность 0-100%"),
+                    Capability(CapabilityType.TARGET_HUMIDITY, "Целевая влажность 30-60%", mapOf("min" to 30, "max" to 60)),
+                    Capability(CapabilityType.TEMPERATURE, "Текущая температура")
+                )
+                DeviceType.LIGHT -> listOf(
+                    Capability(CapabilityType.BRIGHTNESS, "Яркость 1-100", mapOf("min" to 1, "max" to 100))
+                )
+                else -> listOf(
+                    Capability(CapabilityType.STATUS, "Статус устройства")
+                )
+            }
             DeviceProtocol.SHELLY -> listOf(
                 Capability(CapabilityType.POWER, "Включить/выключить (реле Shelly)"),
                 Capability(CapabilityType.BRIGHTNESS, "Яркость 1-100", mapOf("min" to 1, "max" to 100)),

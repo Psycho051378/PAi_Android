@@ -34,7 +34,9 @@ object UdpProber {
     data class ProbeResult(
         val protocol: String,
         val fingerprint: String,
-        val mac: String? = null
+        val mac: String? = null,
+        /** Модель из ответа MiIO (например, zhimi.humidifier.ca7). */
+        val model: String? = null
     )
 
     private val httpClient = OkHttpClient.Builder()
@@ -255,7 +257,12 @@ object UdpProber {
             val macStr = normalizeMiioMac(mac)
 
             Log.d(TAG, "MiIO: $model @ $ip -> $macStr")
-            ProbeResult(protocol = "miio", fingerprint = fingerprint, mac = macStr)
+            ProbeResult(
+                protocol = "miio",
+                fingerprint = fingerprint,
+                mac = macStr,
+                model = model.takeIf { it.isNotBlank() }
+            )
         } catch (e: Exception) {
             null
         }

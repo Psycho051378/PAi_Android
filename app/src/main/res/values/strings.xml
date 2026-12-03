@@ -570,6 +570,12 @@
     <string name="home_device_vacuum_start">Начать уборку</string>
     <string name="home_device_vacuum_stop">Стоп</string>
     <string name="home_device_vacuum_dock">На базу</string>
+    <string name="home_device_humidifier_mode">Режим</string>
+    <string name="home_device_mode_auto">Авто</string>
+    <string name="home_device_mode_sleep">Ночь</string>
+    <string name="home_device_mode_favorite">Избранное</string>
+    <string name="home_device_humidity">Целевая влажность</string>
+    <string name="home_device_humidity_value">%1$d%%</string>
     <string name="home_device_no_control">Протокол управления не определён. Доступны только имя, комната и удаление.</string>
     <string name="home_device_name_section">Название</string>
     <string name="home_device_name_label">Имя устройства</string>
