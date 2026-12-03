@@ -7,6 +7,7 @@ import com.pai.android.agent.skills.HomeSkill
 import com.pai.android.agent.skills.RouterConfigData
 import com.pai.android.agent.skills.home.router.ProtocolType
 import com.pai.android.agent.skills.home.router.RouterConfig
+import com.pai.android.agent.skills.home.router.RouterVendor
 import com.pai.android.agent.skills.home.router.RouterScanner
 import com.pai.android.agent.skills.home.router.TestResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,6 +26,7 @@ data class RouterSettingsUiState(
     val ip: String = "192.168.0.1",
     val port: String = "80",
     val protocol: ProtocolType = ProtocolType.HTTP,
+    val vendor: RouterVendor = RouterVendor.AUTO,
     val username: String = "",
     val password: String = "",
     val community: String = "public",
@@ -69,7 +71,7 @@ class RouterSettingsViewModel @Inject constructor(
             try {
                 val ssid = routerScanner.getCurrentSsid()
                 val gatewayIp = routerScanner.getGatewayIp()
-                val savedConfig = homeSkill.getRouterConfig()
+                val savedConfig = homeSkill.getRouterConfig(ssid)
 
                 val haConfig = homeSkill.getHomeAssistantConfig()
                 _uiState.update { state ->
@@ -80,6 +82,7 @@ class RouterSettingsViewModel @Inject constructor(
                         protocol = savedConfig?.let {
                             try { ProtocolType.valueOf(it.protocol) } catch (_: Exception) { ProtocolType.HTTP }
                         } ?: ProtocolType.HTTP,
+                        vendor = RouterVendor.fromString(savedConfig?.vendor),
                         username = savedConfig?.username ?: "",
                         password = savedConfig?.password ?: "",
                         community = savedConfig?.community ?: "public",
@@ -136,6 +139,11 @@ class RouterSettingsViewModel @Inject constructor(
         }
     }
 
+    /** Явный драйвер роутера или AUTO-определение. */
+    fun updateVendor(vendor: RouterVendor) {
+        _uiState.update { it.copy(vendor = vendor, saved = false) }
+    }
+
     /** Обновляет имя пользователя. */
     fun updateUsername(username: String) {
         _uiState.update { it.copy(username = username, saved = false) }
@@ -167,7 +175,8 @@ class RouterSettingsViewModel @Inject constructor(
                     password = state.password,
                     community = state.community,
                     protocol = state.protocol,
-                    ssid = state.currentSsid ?: ""
+                    ssid = state.currentSsid ?: "",
+                    vendor = state.vendor
                 )
 
                 val result = routerScanner.testConnection(config)
@@ -204,10 +213,11 @@ class RouterSettingsViewModel @Inject constructor(
                 username = state.username,
                 password = state.password,
                 community = state.community,
-                protocol = state.protocol.name
+                protocol = state.protocol.name,
+                vendor = state.vendor.name
             )
 
-            homeSkill.saveRouterConfig(config)
+            homeSkill.saveRouterConfig(config, state.currentSsid)
             _uiState.update { it.copy(saved = true, error = null) }
             println("RouterSettingsVM: config saved (enabled=${state.enabled})")
         } catch (e: Exception) {

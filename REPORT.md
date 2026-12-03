@@ -883,3 +883,29 @@ Default-heartbeat выключен по умолчанию, чтобы не тр
 Проверено: группа «Люстра» с двумя лампами, два устройства Xiaomi в
 авторизации (увлажнитель и пылесос) с отдельными токенами, скрытие/
 возврат пункта «Дом», light/dark, сборка.
+
+## 33. Драйверы роутеров и разрешения Wi-Fi (03.12.2026)
+
+- Добавлен `RouterVendor` и слой HTTP-драйверов `VendorRouterDrivers`:
+  Keenetic (RCI), ASUSWRT (`login.cgi` + `appGet.cgi`), D-Link
+  (login + ARP/DHCP endpoints), OpenWrt (ubus JSON-RPC), MikroTik REST,
+  FRITZ!Box TR-064 (digest auth), UniFi local controller API.
+- TP-Link остался в существующем `HttpRouterClient`; UPnP и SNMP v2c
+  работают как универсальные fallback-слои. AUTO определяет вендора по
+  HTML/заголовкам и запускает подходящий драйвер; при неудаче остаются
+  прежние протоколы.
+- Настройки роутера теперь хранятся **на SSID/Wi-Fi сеть**, старый
+  глобальный профиль мигрирует в профиль текущей сети. В UI добавлен
+  выбор драйвера: Авто / TP-Link / Keenetic / ASUS / D-Link / OpenWrt /
+  MikroTik / FRITZ!Box / UniFi.
+- Ограничения: HTTP-эндпоинты вендоров best-effort и требуют проверки на
+  реальных прошивках; SSH, бинарный RouterOS API и SNMP v3 не добавлены,
+  потому что требуют новых зависимостей (их можно согласовать отдельно).
+- Разрешения: в манифесте есть `ACCESS_WIFI_STATE`, `CHANGE_WIFI_STATE`,
+  `CHANGE_WIFI_MULTICAST_STATE` (normal, без runtime-диалога) и
+  `NEARBY_WIFI_DEVICES` (runtime на Android 13+). Раньше Nearby был
+  спрятан внутри карточки «Геолокация»; теперь это отдельная карточка
+  «Wi-Fi и устройства поблизости» с пояснением, зачем нужно.
+
+Проверено: экран разрешений показывает Wi-Fi/Nearby отдельно, в настройках
+роутера видны драйверы, сборка; 234 unit / 25 instrumented.

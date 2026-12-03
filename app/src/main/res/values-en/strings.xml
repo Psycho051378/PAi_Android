@@ -472,6 +472,9 @@
 
     <!-- RouterSettingsScreen -->
     <string name="router_settings_title">Network Settings</string>
+    <string name="router_vendor_title">Router driver</string>
+    <string name="router_vendor_desc">Auto detects the vendor via HTTP/UPnP. If the client list is not found, select the router manually.</string>
+    <string name="router_vendor_auto">Auto</string>
     <string name="home_dashboard_title">Home</string>
     <string name="home_dashboard_network">Home network</string>
     <string name="home_dashboard_settings_desc">Devices, rooms and network status</string>
@@ -671,6 +674,8 @@
     <string name="perm_notifications_desc">Proactive alerts and reminders from the agent</string>
     <string name="perm_location">Location</string>
     <string name="perm_location_desc">Location detection for contextual hints</string>
+    <string name="perm_nearby_wifi">Wi-Fi and nearby devices</string>
+    <string name="perm_nearby_wifi_desc">Discover smart devices on the home Wi-Fi network and scan the local network. On Android 13+ this is the separate "Nearby devices" permission; Wi-Fi state and multicast are normal permissions and are not requested separately.</string>
     <string name="perm_microphone">Microphone</string>
     <string name="perm_microphone_desc">Voice input for commands and messages</string>
     <string name="perm_camera">Camera</string>

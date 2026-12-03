@@ -524,6 +524,9 @@
 
     <!-- RouterSettingsScreen -->
     <string name="router_settings_title">Настройки сети</string>
+    <string name="router_vendor_title">Драйвер роутера</string>
+    <string name="router_vendor_desc">Авто определяет вендора по HTTP/UPnP. Если список клиентов не находится, выберите роутер вручную.</string>
+    <string name="router_vendor_auto">Авто</string>
     <string name="home_dashboard_title">Дом</string>
     <string name="home_dashboard_network">Домашняя сеть</string>
     <string name="home_dashboard_settings_desc">Устройства, комнаты и состояние сети</string>
@@ -723,6 +726,8 @@
     <string name="perm_notifications_desc">Проактивные оповещения и напоминания от агента</string>
     <string name="perm_location">Геолокация</string>
     <string name="perm_location_desc">Определение местоположения для контекстных подсказок</string>
+    <string name="perm_nearby_wifi">Wi-Fi и устройства поблизости</string>
+    <string name="perm_nearby_wifi_desc">Поиск умных устройств в домашней Wi-Fi сети и сканирование локальной сети. На Android 13+ это отдельное разрешение «Устройства поблизости»; доступ к Wi-Fi-состоянию и multicast — обычные разрешения и отдельно не запрашиваются.</string>
     <string name="perm_microphone">Микрофон</string>
     <string name="perm_microphone_desc">Голосовой ввод команд и сообщений</string>
     <string name="perm_camera">Камера</string>

@@ -84,17 +84,24 @@ class PermissionsViewModel @Inject constructor() : ViewModel() {
 
         list += PermissionItem(
             id = "location",
-            runtimePermissions = buildList {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    add(Manifest.permission.NEARBY_WIFI_DEVICES)
-                }
-            },
+            runtimePermissions = listOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ),
             titleResId = com.pai.android.R.string.perm_location,
             descriptionResId = com.pai.android.R.string.perm_location_desc,
             icon = "📍"
         )
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            list += PermissionItem(
+                id = "nearby_wifi",
+                runtimePermissions = listOf(Manifest.permission.NEARBY_WIFI_DEVICES),
+                titleResId = com.pai.android.R.string.perm_nearby_wifi,
+                descriptionResId = com.pai.android.R.string.perm_nearby_wifi_desc,
+                icon = "📶"
+            )
+        }
 
         list += PermissionItem(
             id = "microphone",

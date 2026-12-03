@@ -10,6 +10,28 @@ enum class ProtocolType {
 }
 
 /**
+ * Вендор/драйвер роутера. AUTO — определить по HTTP/UPnP/SNMP.
+ * SSH и бинарный RouterOS API сюда намеренно не входят: для них нужна
+ * отдельная зависимость, которую нельзя добавлять без согласования.
+ */
+enum class RouterVendor {
+    AUTO,
+    TP_LINK,
+    KEENETIC,
+    ASUS,
+    D_LINK,
+    OPENWRT,
+    MIKROTIK,
+    FRITZBOX,
+    UNIFI;
+
+    companion object {
+        fun fromString(value: String?): RouterVendor =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: AUTO
+    }
+}
+
+/**
  * Универсальный интерфейс для подключения к роутеру через различные протоколы.
  * Поддерживает HTTP (веб-интерфейс), SSH (терминальный доступ) и SNMP (v2c).
  */

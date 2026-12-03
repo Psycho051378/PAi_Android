@@ -78,6 +78,19 @@ class RouterScanner @Inject constructor(
             println("RouterScanner: UPnP error: ${e.message}")
         }
 
+        // Вендорные HTTP-драйверы: Keenetic, ASUS, D-Link, OpenWrt,
+        // MikroTik REST, FRITZ!Box TR-064, UniFi. TP-Link остаётся в
+        // HttpRouterClient ниже, а UPnP уже попробован выше.
+        try {
+            val vendorResult = VendorRouterDrivers.scan(config, okHttpClient)
+            if (vendorResult.isNotEmpty()) {
+                println("RouterScanner: vendor driver returned ${vendorResult.size} entries")
+                return vendorResult
+            }
+        } catch (e: Exception) {
+            println("RouterScanner: vendor driver error: ${e.message}")
+        }
+
         val protocolsToTry = when (config.protocol) {
             ProtocolType.HTTP -> listOf(ProtocolType.HTTP, ProtocolType.SNMP)
             ProtocolType.SNMP -> listOf(ProtocolType.SNMP, ProtocolType.HTTP)
@@ -136,6 +149,19 @@ class RouterScanner @Inject constructor(
      */
     suspend fun testConnection(config: RouterConfig): TestResult = withContext(Dispatchers.IO) {
         println("RouterScanner: testConnection to ${config.ip} via ${config.protocol}")
+
+        try {
+            val vendorClients = VendorRouterDrivers.scan(config, okHttpClient)
+            if (vendorClients.isNotEmpty()) {
+                return@withContext TestResult(
+                    success = true,
+                    deviceCount = vendorClients.size,
+                    protocol = config.protocol
+                )
+            }
+        } catch (e: Exception) {
+            println("RouterScanner: vendor test error: ${e.message}")
+        }
 
         try {
             val client = createClient(config, config.protocol)

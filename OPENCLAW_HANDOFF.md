@@ -327,6 +327,18 @@ adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 - Агент умеет `home_rename_device`/`home_set_group`; planner содержит
   примеры, voice/text идут через общий AgentTaskRunner.
 
+### 4.14. Роутеры и локальная сеть (03.12.2026)
+
+- `RouterVendor` + `VendorRouterDrivers`: Keenetic, ASUSWRT, D-Link,
+  OpenWrt (ubus), MikroTik REST, FRITZ!Box TR-064, UniFi; TP-Link —
+  прежний `HttpRouterClient`; UPnP/SNMP — fallback.
+- Профиль роутера хранится на SSID; старый глобальный конфиг мигрирует.
+  В UI добавлен выбор драйвера.
+- `NEARBY_WIFI_DEVICES` вынесен в отдельную карточку разрешений
+  «Wi-Fi и устройства поблизости»; normal-разрешения Wi-Fi/multicast
+  не показываются, потому что не требуют runtime-диалога.
+- SSH/бинарный RouterOS/SNMP v3 не добавлены: нужны новые зависимости.
+
 ---
 
 ## 5. Тесты и проверка

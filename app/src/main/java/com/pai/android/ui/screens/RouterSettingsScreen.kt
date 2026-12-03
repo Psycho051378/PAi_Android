@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.pai.android.agent.skills.home.router.ProtocolType
+import com.pai.android.agent.skills.home.router.RouterVendor
 import com.pai.android.agent.skills.home.router.TestResult
 
 /**
@@ -214,6 +215,31 @@ fun RouterSettingsScreen(
                             enabled = fieldsEnabled
                         )
                     }
+            }
+
+            if (state.protocol == ProtocolType.HTTP) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.router_vendor_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                Text(
+                    text = stringResource(R.string.router_vendor_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                    RouterVendor.entries.forEach { vendor ->
+                        PaiFilterChip(
+                            selected = state.vendor == vendor,
+                            label = vendorLabel(vendor),
+                            onClick = { viewModel.updateVendor(vendor) },
+                            enabled = fieldsEnabled
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -481,6 +507,19 @@ fun RouterSettingsScreen(
         }
     }
     }
+}
+
+@Composable
+private fun vendorLabel(vendor: RouterVendor): String = when (vendor) {
+    RouterVendor.AUTO -> stringResource(R.string.router_vendor_auto)
+    RouterVendor.TP_LINK -> "TP-Link"
+    RouterVendor.KEENETIC -> "Keenetic"
+    RouterVendor.ASUS -> "ASUS"
+    RouterVendor.D_LINK -> "D-Link"
+    RouterVendor.OPENWRT -> "OpenWrt"
+    RouterVendor.MIKROTIK -> "MikroTik"
+    RouterVendor.FRITZBOX -> "FRITZ!Box"
+    RouterVendor.UNIFI -> "UniFi"
 }
 
 /**

@@ -155,6 +155,7 @@ class HomeSkill @Inject constructor(
         )
         private const val PREFS_NAME = "home_skill"
         private const val PREF_ROUTER_CONFIG = "router_config"
+        private const val PREF_ROUTER_CONFIG_PREFIX = "router_config_"
         private const val PREF_HA_CONFIG = "home_assistant_config"
 
         /** Сколько ждать ответов на broadcast-опрос WiZ/Yeelight. */
@@ -183,10 +184,33 @@ class HomeSkill @Inject constructor(
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    fun getRouterConfig(): RouterConfigData? {
-        val json = prefs.getString(PREF_ROUTER_CONFIG, null) ?: return null
+    /** Ключ профиля роутера для текущей/указанной сети. */
+    private fun routerConfigKey(ssid: String?): String {
+        val key = ssid?.takeIf { it.isNotBlank() } ?: currentNetworkKey()
+        if (key == null) return PREF_ROUTER_CONFIG
+        val safe = key.take(24).replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return "$PREF_ROUTER_CONFIG_PREFIX${key.hashCode().toUInt().toString(16)}_$safe"
+    }
+
+    /**
+     * Конфигурация роутера для сети. При первом чтении после обновления
+     * допускает старый глобальный ключ как миграцию.
+     */
+    fun getRouterConfig(ssid: String? = null): RouterConfigData? {
+        val key = routerConfigKey(ssid)
+        var raw = prefs.getString(key, null)
+        if (raw == null && key != PREF_ROUTER_CONFIG) {
+            // Одноразовая миграция старого глобального профиля в профиль
+            // текущей сети. После первого сохранения legacy-ключ удаляется.
+            val legacy = prefs.getString(PREF_ROUTER_CONFIG, null)
+            if (legacy != null) {
+                prefs.edit().putString(key, legacy).remove(PREF_ROUTER_CONFIG).apply()
+                raw = legacy
+            }
+        }
+        if (raw == null) return null
         return try {
-            val obj = org.json.JSONObject(json)
+            val obj = org.json.JSONObject(raw)
             RouterConfigData(
                 enabled = obj.optBoolean("enabled", false),
                 ip = obj.optString("ip", "192.168.0.1"),
@@ -194,7 +218,8 @@ class HomeSkill @Inject constructor(
                 username = obj.optString("username", ""),
                 password = secretCipher.decrypt(obj.optString("password", "")),
                 community = obj.optString("community", "public"),
-                protocol = obj.optString("protocol", "HTTP")
+                protocol = obj.optString("protocol", "HTTP"),
+                vendor = obj.optString("vendor", "AUTO")
             )
         } catch (e: Exception) {
             println("HomeSkill: getRouterConfig error: ${e.message}")
@@ -202,7 +227,7 @@ class HomeSkill @Inject constructor(
         }
     }
 
-    fun saveRouterConfig(config: RouterConfigData) {
+    fun saveRouterConfig(config: RouterConfigData, ssid: String? = null) {
         try {
             val json = org.json.JSONObject().apply {
                 put("enabled", config.enabled)
@@ -212,20 +237,24 @@ class HomeSkill @Inject constructor(
                 put("password", secretCipher.encrypt(config.password).orEmpty())
                 put("community", config.community)
                 put("protocol", config.protocol)
+                put("vendor", config.vendor)
             }.toString()
-            prefs.edit().putString(PREF_ROUTER_CONFIG, json).apply()
-            println("HomeSkill: router config saved")
+            val key = routerConfigKey(ssid)
+            val editor = prefs.edit().putString(key, json)
+            if (key != PREF_ROUTER_CONFIG) editor.remove(PREF_ROUTER_CONFIG)
+            editor.apply()
+            println("HomeSkill: router config saved for ssid=${ssid ?: currentNetworkKey()}")
         } catch (e: Exception) {
             println("HomeSkill: saveRouterConfig error: ${e.message}")
         }
     }
 
-    fun clearRouterConfig() {
-        prefs.edit().remove(PREF_ROUTER_CONFIG).apply()
+    fun clearRouterConfig(ssid: String? = null) {
+        prefs.edit().remove(routerConfigKey(ssid)).apply()
     }
 
-    fun isRouterEnabled(): Boolean {
-        return getRouterConfig()?.enabled ?: false
+    fun isRouterEnabled(ssid: String? = null): Boolean {
+        return getRouterConfig(ssid)?.enabled ?: false
     }
 
     fun getHomeAssistantConfig(): HomeAssistantClient.Config? {
@@ -715,7 +744,7 @@ class HomeSkill @Inject constructor(
         var routerArp = emptyMap<String, String>()
         var deviceNames = emptyMap<String, String>()
         try {
-            val routerConfig = getRouterConfig()
+            val routerConfig = getRouterConfig(ssid)
             val routerScan = routerScanner
             if (routerScan != null && routerConfig != null && routerConfig.enabled) {
                 println("HomeSkill: router scan via ${routerConfig.protocol}")
@@ -1291,7 +1320,7 @@ class HomeSkill @Inject constructor(
             password = password,
             protocol = "HTTP"
         )
-        saveRouterConfig(config)
+        saveRouterConfig(config, currentNetworkKey())
 
         return try {
             val scanner = routerScanner
@@ -1896,7 +1925,8 @@ data class RouterConfigData(
     val username: String = "",
     val password: String = "",
     val community: String = "public",
-    val protocol: String = "HTTP"
+    val protocol: String = "HTTP",
+    val vendor: String = "AUTO"
 ) {
     fun toRouterConfig(): com.pai.android.agent.skills.home.router.RouterConfig {
         val protocolType = try {
@@ -1910,7 +1940,8 @@ data class RouterConfigData(
             username = username,
             password = password,
             community = community,
-            protocol = protocolType
+            protocol = protocolType,
+            vendor = com.pai.android.agent.skills.home.router.RouterVendor.fromString(vendor)
         )
     }
 }
