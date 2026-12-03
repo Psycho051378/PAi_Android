@@ -413,8 +413,14 @@ class SmartHomeDispatcher @Inject constructor(
             return device
         }
 
+        val model = try {
+            JSONObject(device.metadata).optString("model", "")
+        } catch (e: Exception) { "" }
+        val looksLikeMiioModel = listOf("humidifier", "vacuum", "roborock", "dreame", "zhimi")
+            .any { model.contains(it, ignoreCase = true) }
         val isMiioType = device.deviceType == DeviceType.HUMIDIFIER.name ||
-            device.deviceType == DeviceType.VACUUM.name
+            device.deviceType == DeviceType.VACUUM.name ||
+            looksLikeMiioModel
 
         // Уже известный чужой протокол не перебиваем.
         if (!isMiioType && router.getController(device.protocol) != null) {
