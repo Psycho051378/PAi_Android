@@ -44,6 +44,43 @@ object ControlIntentParser {
     }
 
     private fun detectAction(query: String): String? {
+        // Влажность увлажнителя: «поставь влажность 50%» / «humidity 50»
+        val humidityNumber = Regex(
+            "(?:влажност\\w*|humidity)[^0-9]{0,15}(\\d{1,3})",
+            RegexOption.IGNORE_CASE
+        ).find(query)
+        if (humidityNumber != null) return "set_humidity"
+
+        if (query.contains("влажност") || query.contains("humidity")) {
+            return if (query.contains("какая") || query.contains("какой") ||
+                query.contains("сколько") || query.contains("уровень") ||
+                query.contains("what") || query.contains("check")
+            ) {
+                "get_status"
+            } else {
+                "set_humidity"
+            }
+        }
+
+        // Режим увлажнителя/устройства: «режим ночь», «mode auto»
+        val modeWords = listOf(
+            "авто", "ноч", "избран", "тих", "сон", "комфорт",
+            "auto", "sleep", "night", "favorite", "low", "medium", "high", "turbo"
+        )
+        if (query.contains("режим") || query.contains("mode")) {
+            if (modeWords.any { query.contains(it) }) return "set_mode"
+            if (query.contains("какой") || query.contains("какая") || query.contains("what")) {
+                return "get_status"
+            }
+        }
+
+        // «увлажнитель на 40%» без слова «влажность»
+        if ((query.contains("увлажнитель") || query.contains("humidifier")) &&
+            query.contains("%")
+        ) {
+            return "set_humidity"
+        }
+
         return when {
             // Charge / return to base
             query.contains("на зарядк") || query.contains("на базу") ||
@@ -81,7 +118,11 @@ object ControlIntentParser {
             // Color temperature
             query.contains("теплее") || query.contains("холоднее") ||
             query.contains("цветовая температура") ||
-            query.contains("color temp") || query.contains("warmer") || query.contains("cooler") ->
+            query.contains("тёплый свет") || query.contains("теплый свет") ||
+            query.contains("холодный свет") ||
+            query.contains("color temp") || query.contains("warmer") ||
+            query.contains("cooler") || query.contains("warm light") ||
+            query.contains("cold light") ->
                 "set_color_temp"
 
             // RGB
@@ -104,7 +145,11 @@ object ControlIntentParser {
             query.contains("пылесос") || query.contains("vacuum") || query.contains("roborock") ->
                 "VACUUM"
 
-            query.contains("увлажнитель") || query.contains("humidifier") ->
+            query.contains("увлажнитель") || query.contains("humidifier") ||
+            query.contains("влажност") || query.contains("humidity") ||
+            ((query.contains("режим") || query.contains("mode")) &&
+                (query.contains("ноч") || query.contains("сон") ||
+                    query.contains("sleep") || query.contains("night"))) ->
                 "HUMIDIFIER"
 
             query.contains("колонк") || query.contains("speaker") || query.contains("яндекс") ||
@@ -160,6 +205,49 @@ object ControlIntentParser {
 
     private fun detectParams(query: String): Map<String, Any> {
         val params = mutableMapOf<String, Any>()
+
+        // Целевая влажность: «влажность 50», «humidity 50»
+        val humidityPattern = Regex(
+            "(?:влажност\\w*|humidity)[^0-9]{0,15}(\\d{1,3})",
+            RegexOption.IGNORE_CASE
+        )
+        humidityPattern.find(query)?.groupValues?.get(1)?.toIntOrNull()?.let {
+            params["level"] = it.coerceIn(0, 100)
+        }
+
+        // «увлажнитель на 40%» — процент относится к влажности, не к яркости
+        if (!params.containsKey("level") &&
+            (query.contains("увлажнитель") || query.contains("humidifier"))
+        ) {
+            Regex("(\\d{1,3})\\s*%").find(query)
+                ?.groupValues?.get(1)?.toIntOrNull()
+                ?.let { params["level"] = it.coerceIn(0, 100) }
+        }
+
+        // Режим: «режим ночь», «mode auto»
+        val modeMatch = Regex(
+            "(?:режим|mode)\\s*[:=]?\\s*(?:(?:to|на|в)\\s+)?([\\wа-яё-]+)",
+            RegexOption.IGNORE_CASE
+        ).find(query)
+        modeMatch?.groupValues?.get(1)?.lowercase()?.let { raw ->
+            params["mode"] = when {
+                raw.startsWith("ноч") || raw.startsWith("сон") ||
+                    raw.contains("sleep") || raw.contains("night") -> "sleep"
+                raw.contains("избран") || raw.contains("favor") ||
+                    raw.contains("комфорт") -> "favorite"
+                raw.contains("авто") || raw.contains("auto") -> "auto"
+                else -> raw
+            }
+        }
+
+        // Цветовая температура: «теплее» / «холоднее» / «тёплый свет»
+        when {
+            query.contains("тёплый свет") || query.contains("теплый свет") ||
+                query.contains("warm light") -> params["temp"] = 2700
+            query.contains("холодный свет") || query.contains("cold light") -> params["temp"] = 6500
+            query.contains("теплее") || query.contains("warmer") -> params["temp"] = 3000
+            query.contains("холоднее") || query.contains("cooler") -> params["temp"] = 5500
+        }
 
         // Яркость: "50%" или "яркость 50" или "уровень 75"
         val brightnessPattern = Regex("(?:яркость|уровень|brightness|dim|percent)\\s*(?:в\\s*)?(\\d+)%?", RegexOption.IGNORE_CASE)

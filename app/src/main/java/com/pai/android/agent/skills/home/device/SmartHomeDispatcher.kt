@@ -350,11 +350,19 @@ class SmartHomeDispatcher @Inject constructor(
                     controller.customCommand(device.ip, controlPort, "charge", emptyMap())
                 }
                 "get_status" -> {
-                    val online = controller.ping(device.ip, controlPort)
-                    if (online) {
-                        controller.customCommand(device.ip, controlPort, "status", emptyMap())
+                    val stateful = controller as? StatefulController
+                    val state = if (stateful != null) {
+                        runCatching { stateful.readState(device.ip, controlPort) }.getOrNull()
+                    } else null
+                    if (state != null) {
+                        ControlResult(success = true, message = state.describe())
                     } else {
-                        ControlResult(false, error = "Устройство недоступно")
+                        val online = controller.ping(device.ip, controlPort)
+                        if (online) {
+                            controller.customCommand(device.ip, controlPort, "status", emptyMap())
+                        } else {
+                            ControlResult(false, error = "Устройство недоступно")
+                        }
                     }
                 }
                 else -> ControlResult(false, error = "Неизвестное действие: ${intent.action}")

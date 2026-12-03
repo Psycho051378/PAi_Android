@@ -312,10 +312,15 @@ class HomeSkill @Inject constructor(
             }
             val deviceName = params["device_name"] as? String ?: params["name"] as? String ?: ""
             val deviceIp = params["device_ip"] as? String ?: params["ip"] as? String ?: ""
+            val localOnly = when (val value = params["local_only"]) {
+                is Boolean -> value
+                is String -> value.equals("true", ignoreCase = true)
+                else -> false
+            }
 
             // Планировщик передаёт типизированную команду. Текст запроса
             // нужен только как содержимое для семантического control-парсера.
-            println("HomeSkill: execute command='$command' query='$query' deep=$deep")
+            println("HomeSkill: execute command='$command' query='$query' deep=$deep localOnly=$localOnly")
             return@withContext when (command) {
                 "home_scan" -> doScan(deep)
                 "home_status" -> getStatus()
@@ -324,7 +329,7 @@ class HomeSkill @Inject constructor(
                     if (controlQuery.isBlank()) {
                         SkillResult.Error("home_control: не указано устройство или запрос.")
                     } else {
-                        doControl(controlQuery)
+                        doControl(controlQuery, localOnly)
                     }
                 }
                 "home_rename_device" -> renameDeviceCommand(params)
@@ -353,7 +358,8 @@ class HomeSkill @Inject constructor(
                         "charge" -> "отправь на базу ${deviceName.ifBlank { deviceIp }}"
                         "set_brightness" -> "яркость ${params["level"] ?: 50} ${deviceName.ifBlank { deviceIp }}"
                         else -> "цвет ${params["color"] ?: params["r"] ?: ""} ${deviceName.ifBlank { deviceIp }}"
-                    }
+                    },
+                    localOnly
                 )
                 else -> {
                     if (query.isBlank()) {
@@ -364,7 +370,7 @@ class HomeSkill @Inject constructor(
                         when (homeRequestResolver.resolve(query)) {
                             HomeRequestResolver.Command.SCAN -> doScan(deep)
                             HomeRequestResolver.Command.STATUS -> getStatus()
-                            HomeRequestResolver.Command.CONTROL -> doControl(query)
+                            HomeRequestResolver.Command.CONTROL -> doControl(query, localOnly)
                             null -> SkillResult.Error(
                                 "Не удалось определить действие Home Network. Уточните: " +
                                     "сканировать сеть, показать сохранённые устройства или управлять устройством."
@@ -1363,7 +1369,7 @@ class HomeSkill @Inject constructor(
         }
     }
 
-    private suspend fun doControl(query: String): SkillResult {
+    private suspend fun doControl(query: String, localOnly: Boolean = false): SkillResult {
         val ssid = currentNetworkKey()
         if (ssid == null) {
             return SkillResult.Success(
@@ -1379,16 +1385,22 @@ class HomeSkill @Inject constructor(
             try {
                 val devices = smartHomeRepository.getManageableDevices(network.id)
                 if (devices.isNotEmpty()) {
-                    // 1. LLM-driven dispatch
-                    val commands = generateLLMCommands(query, devices)
-                    if (commands != null && commands.isNotEmpty()) {
-                        val result = smartHomeDispatcher.dispatchCommands(commands)
-                        println("HomeSkill: LLM dispatch result: ${result.take(100)}")
-                        return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+                    if (localOnly) {
+                        // Локальная модель уже выбрала home_control. Второй
+                        // LLM-вызов здесь не нужен и опасен рекурсией.
+                        println("HomeSkill: local-only control — LLM skipped")
+                    } else {
+                        // 1. LLM-driven dispatch
+                        val commands = generateLLMCommands(query, devices)
+                        if (commands != null && commands.isNotEmpty()) {
+                            val result = smartHomeDispatcher.dispatchCommands(commands)
+                            println("HomeSkill: LLM dispatch result: ${result.take(100)}")
+                            return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+                        }
                     }
 
                     // 2. Fallback к ControlIntentParser
-                    println("HomeSkill: LLM dispatch failed, fallback to ControlIntentParser")
+                    println("HomeSkill: fallback to ControlIntentParser")
                     val result = smartHomeDispatcher.dispatch(query, network.id)
                     return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
                 }
@@ -1407,12 +1419,22 @@ class HomeSkill @Inject constructor(
             val discovered = quickDiscoverManageable(ssid)
             if (discovered.isNotEmpty()) {
                 println("HomeSkill: quick identity found ${discovered.size} manageable devices")
-                val commands = generateLLMCommands(query, discovered)
-                if (commands != null && commands.isNotEmpty()) {
-                    return SkillResult.Success(
-                        message = smartHomeDispatcher.dispatchCommands(commands),
-                        responseType = ResponseType.TEXT
-                    )
+                if (localOnly) {
+                    val discoveredNetwork = smartHomeRepository.getNetworkBySsid(ssid)
+                    if (discoveredNetwork != null) {
+                        return SkillResult.Success(
+                            message = smartHomeDispatcher.dispatch(query, discoveredNetwork.id),
+                            responseType = ResponseType.TEXT
+                        )
+                    }
+                } else {
+                    val commands = generateLLMCommands(query, discovered)
+                    if (commands != null && commands.isNotEmpty()) {
+                        return SkillResult.Success(
+                            message = smartHomeDispatcher.dispatchCommands(commands),
+                            responseType = ResponseType.TEXT
+                        )
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -1551,6 +1573,18 @@ class HomeSkill @Inject constructor(
         query: String,
         devices: List<SmartHomeDevice>
     ): List<DeviceCommand>? {
+        // Если активна локальная модель, не гоняем её по кругу: HomeSkill уже
+        // вызван как инструмент, а для команд есть детерминированный парсер.
+        val activeProvider = aiRepository.getCurrentProviderSettings()?.provider
+        if (activeProvider == com.pai.android.data.model.AiProvider.LITE_RT) {
+            println("HomeSkill: local provider — LLM command generation skipped")
+            return null
+        }
+        if (!hasValidatedInternet()) {
+            println("HomeSkill: no internet — deterministic parser, LLM skipped")
+            return null
+        }
+
         val devicesPrompt = CapabilityRegistry.buildDevicesPrompt(devices)
 
         val systemPrompt = """
@@ -1615,6 +1649,19 @@ class HomeSkill @Inject constructor(
         } catch (e: Exception) {
             println("HomeSkill: LLM command generation error: ${e.message}")
             null
+        }
+    }
+
+    /** Есть ли валидированный интернет для облачной LLM (Wi-Fi без интернета — false). */
+    private fun hasValidatedInternet(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (e: Exception) {
+            true
         }
     }
 
