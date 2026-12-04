@@ -94,7 +94,9 @@ You can download the latest debug APK directly:
 
 | File | Size | Android | Build |
 |------|------|---------|-------|
-| [`PAi_Android-0.9.0-debug.apk`](https://github.com/Psycho051378/PAi_Android/releases/download/v0.9.0/PAi_Android-0.9.0-debug.apk) | ~179 MB | 7.0+ (API 24) | Debug |
+| [`PAi_Android-0.11.0-debug.apk`](https://github.com/Psycho051378/PAi_Android/releases/download/v0.11.0/PAi_Android-0.11.0-debug.apk) | ~181 MB | 7.0+ (API 24) | Debug |
+
+All versions: [releases](https://github.com/Psycho051378/PAi_Android/releases).
 
 > ⚠️ This is a **debug build** — requires `Install from unknown apps` permission.
 > For a release build, clone the repo and run `./gradlew assembleRelease`.
