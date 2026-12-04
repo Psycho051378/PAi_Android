@@ -37,6 +37,8 @@ import com.pai.android.agent.skills.home.net.LanNetwork
 import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import com.pai.android.agent.skills.home.router.RouterScanner
 import com.pai.android.agent.skills.home.router.RouterScannerPython
+import com.pai.android.agent.skills.home.yandex.YandexSyncManager
+import com.pai.android.agent.skills.home.yandex.YandexDeviceMapper
 import com.pai.android.agent.skills.home.security.SecretCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
@@ -1222,13 +1224,25 @@ class HomeSkill @Inject constructor(
         }
     }.toString()
 
+    /** Устройства, синхронизированные из Yandex Smart Home. */
+    private suspend fun yandexDevices(): List<SmartHomeDevice> {
+        val network = smartHomeRepository.getNetworkBySsid(YandexSyncManager.NETWORK_SSID)
+            ?: return emptyList()
+        return smartHomeRepository.getManageableDevices(network.id)
+    }
+
     private suspend fun getStatus(): SkillResult {
         val ssid = getSsid()
         val gatewayIp = getGatewayIp()
         val gatewayMac = if (gatewayIp != null) getGatewayMac(gatewayIp) else null
         val myIp = getMyIp()
 
-        if (gatewayIp == null && ssid == null) {
+        val yandexNetwork = smartHomeRepository.getNetworkBySsid(YandexSyncManager.NETWORK_SSID)
+        val yandexDevices = yandexNetwork?.let {
+            smartHomeRepository.getManageableDevices(it.id)
+        }.orEmpty()
+
+        if (gatewayIp == null && ssid == null && yandexDevices.isEmpty()) {
             return SkillResult.Success(
                 message = "❌ Не удалось определить текущую сеть.",
                 responseType = ResponseType.TEXT
@@ -1289,11 +1303,46 @@ class HomeSkill @Inject constructor(
             }
             sb.appendLine()
             sb.appendLine("ℹ️ Для свежих данных скажи «сканируй сеть».")
-        } else {
+        } else if (yandexDevices.isEmpty()) {
             // Нет сохранённого результата — «что есть в сети?» должно дать
             // свежий скан, а не отговорку «сначала скажи сканируй».
             println("HomeSkill: no saved devices for '$ssid', running fresh scan")
             return doScan(deep = false)
+        }
+
+        if (yandexDevices.isNotEmpty()) {
+            val scenarios = yandexDevices.count {
+                YandexDeviceMapper.kindOf(it) == YandexDeviceMapper.KIND_SCENARIO
+            }
+            sb.appendLine("☁️ **Yandex Smart Home**")
+            sb.appendLine("┌────────────────────────────────────")
+            sb.appendLine("│ Устройств: ${yandexDevices.size - scenarios}")
+            sb.appendLine("│ Сценариев: $scenarios")
+            sb.appendLine("└────────────────────────────────────")
+            sb.appendLine()
+            var idx = 1
+            for (device in yandexDevices) {
+                val emoji = when (DeviceType.fromString(device.deviceType)) {
+                    DeviceType.LIGHT -> "💡"
+                    DeviceType.VACUUM -> "🧹"
+                    DeviceType.HUMIDIFIER -> "💨"
+                    DeviceType.SPEAKER -> "🔊"
+                    DeviceType.TV -> "📺"
+                    else -> if (YandexDeviceMapper.kindOf(device) == YandexDeviceMapper.KIND_SCENARIO) "🎬" else "☁️"
+                }
+                val name = device.displayName.ifBlank { device.hostname.ifBlank { "Yandex" } }
+                val typeLabel = when (YandexDeviceMapper.kindOf(device)) {
+                    YandexDeviceMapper.KIND_SCENARIO -> "Сценарий"
+                    YandexDeviceMapper.KIND_GROUP -> "Группа"
+                    else -> DeviceType.fromString(device.deviceType).displayName
+                }
+                sb.appendLine("$idx. $emoji **$name** ($typeLabel)")
+                smartHomeRepository.deviceGroup(device)?.takeIf { it.isNotBlank() }?.let {
+                    sb.appendLine("   Комната: $it")
+                }
+                idx++
+            }
+            sb.appendLine()
         }
 
         return SkillResult.Success(message = sb.toString(), responseType = ResponseType.TEXT)
@@ -1371,44 +1420,43 @@ class HomeSkill @Inject constructor(
 
     private suspend fun doControl(query: String, localOnly: Boolean = false): SkillResult {
         val ssid = currentNetworkKey()
-        if (ssid == null) {
-            return SkillResult.Success(
-                message = "❌ Не удалось определить текущую сеть. Проверьте Wi-Fi.",
-                responseType = ResponseType.TEXT
-            )
-        }
-        val network = smartHomeRepository.getNetworkBySsid(ssid)
+        val network = ssid?.let { smartHomeRepository.getNetworkBySsid(it) }
+        val localDevices = network?.let { smartHomeRepository.getManageableDevices(it.id) }.orEmpty()
+        val yandexDevices = yandexDevices()
+        val devices = (localDevices + yandexDevices).distinctBy { it.mac }
 
         // ==================== ADDRESSED MODE ====================
-        // Если есть сохранённая сеть с управляемыми устройствами — используем её
-        if (network != null) {
+        if (devices.isNotEmpty()) {
             try {
-                val devices = smartHomeRepository.getManageableDevices(network.id)
-                if (devices.isNotEmpty()) {
-                    if (localOnly) {
-                        // Локальная модель уже выбрала home_control. Второй
-                        // LLM-вызов здесь не нужен и опасен рекурсией.
-                        println("HomeSkill: local-only control — LLM skipped")
-                    } else {
-                        // 1. LLM-driven dispatch
-                        val commands = generateLLMCommands(query, devices)
-                        if (commands != null && commands.isNotEmpty()) {
-                            val result = smartHomeDispatcher.dispatchCommands(commands)
-                            println("HomeSkill: LLM dispatch result: ${result.take(100)}")
-                            return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
-                        }
+                if (localOnly) {
+                    // Локальная модель уже выбрала home_control. Второй
+                    // LLM-вызов здесь не нужен и опасен рекурсией.
+                    println("HomeSkill: local-only control — LLM skipped")
+                } else {
+                    // 1. LLM-driven dispatch
+                    val commands = generateLLMCommands(query, devices)
+                    if (commands != null && commands.isNotEmpty()) {
+                        val result = smartHomeDispatcher.dispatchCommands(commands)
+                        println("HomeSkill: LLM dispatch result: ${result.take(100)}")
+                        return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
                     }
-
-                    // 2. Fallback к ControlIntentParser
-                    println("HomeSkill: fallback to ControlIntentParser")
-                    val result = smartHomeDispatcher.dispatch(query, network.id)
-                    return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
                 }
-                // Устройства есть в БД, но ни одно не управляемое — проваливаемся в Blind
-                println("HomeSkill: network exists but no manageable devices, trying blind mode")
+
+                // 2. Fallback к ControlIntentParser — по объединённому списку
+                println("HomeSkill: fallback to ControlIntentParser")
+                val result = smartHomeDispatcher.dispatch(query, devices)
+                return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
             } catch (e: Exception) {
                 println("HomeSkill: addressed dispatch error: ${e.message}")
             }
+        }
+
+        if (ssid == null) {
+            return SkillResult.Success(
+                message = "❌ Не удалось определить текущую сеть, а Yandex-устройства не найдены. " +
+                    "Проверь Wi-Fi или синхронизируй Yandex Smart Home.",
+                responseType = ResponseType.TEXT
+            )
         }
 
         // ==================== QUICK IDENTITY ====================
@@ -1417,18 +1465,16 @@ class HomeSkill @Inject constructor(
         // Это 1–2 секунды вместо залпа по 254 адресам.
         try {
             val discovered = quickDiscoverManageable(ssid)
-            if (discovered.isNotEmpty()) {
-                println("HomeSkill: quick identity found ${discovered.size} manageable devices")
+            val merged = (discovered + yandexDevices()).distinctBy { it.mac }
+            if (merged.isNotEmpty()) {
+                println("HomeSkill: quick identity found ${merged.size} manageable devices")
                 if (localOnly) {
-                    val discoveredNetwork = smartHomeRepository.getNetworkBySsid(ssid)
-                    if (discoveredNetwork != null) {
-                        return SkillResult.Success(
-                            message = smartHomeDispatcher.dispatch(query, discoveredNetwork.id),
-                            responseType = ResponseType.TEXT
-                        )
-                    }
+                    return SkillResult.Success(
+                        message = smartHomeDispatcher.dispatch(query, merged),
+                        responseType = ResponseType.TEXT
+                    )
                 } else {
-                    val commands = generateLLMCommands(query, discovered)
+                    val commands = generateLLMCommands(query, merged)
                     if (commands != null && commands.isNotEmpty()) {
                         return SkillResult.Success(
                             message = smartHomeDispatcher.dispatchCommands(commands),

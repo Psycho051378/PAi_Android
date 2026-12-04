@@ -21,6 +21,9 @@ enum class CapabilityType(val displayName: String, val description: String) {
     TARGET_HUMIDITY("Целевая влажность", "Установить целевой уровень влажности 30-60%"),
     TEMPERATURE("Температура", "Текущая температура (показание датчика)"),
     CHARGE("Зарядка", "Отправить устройство на зарядную базу"),
+    VOLUME("Громкость", "Регулировка громкости"),
+    TOGGLE("Переключатель", "Включение/выключение дополнительной функции"),
+    SCENARIO("Сценарий", "Запуск сценария умного дома"),
     NAME("Переименование", "Изменение отображаемого имени устройства")
 }
 
@@ -81,6 +84,14 @@ object CapabilityRegistry {
         return (base + protoFeatures).distinctBy { it.type }
     }
 
+    /** Возможности конкретного устройства: Yandex отдаёт их динамически. */
+    fun getCapabilities(device: SmartHomeDevice): List<Capability> {
+        if (DeviceProtocol.fromString(device.protocol) == DeviceProtocol.YANDEX) {
+            return com.pai.android.agent.skills.home.yandex.YandexCapabilityMapper.forDevice(device)
+        }
+        return getCapabilities(device.deviceType, device.protocol)
+    }
+
     /** Преобразовать SmartHomeDevice в DeviceDescriptor для LLM. */
     fun toDeviceDescriptor(device: SmartHomeDevice): DeviceDescriptor {
         val type = try {
@@ -104,7 +115,7 @@ object CapabilityRegistry {
             protocol = protocol.displayName,
             ip = device.ip,
             group = group,
-            capabilities = getCapabilities(device.deviceType, device.protocol)
+            capabilities = getCapabilities(device)
         )
     }
 
@@ -117,6 +128,10 @@ object CapabilityRegistry {
      */
     fun supportsAction(device: SmartHomeDevice, action: String): Boolean {
         if (action == "get_status" || action == "set_name") return true
+        if (DeviceProtocol.fromString(device.protocol) == DeviceProtocol.YANDEX) {
+            return com.pai.android.agent.skills.home.yandex.YandexCapabilityMapper
+                .supportsAction(device, action)
+        }
         // Для «прочего»/неизвестного протокола не угадываем: пусть контроллер
         // попробует и честно ответит.
         if (device.deviceType == DeviceType.OTHER.name ||
@@ -132,6 +147,9 @@ object CapabilityRegistry {
             "set_mode" -> CapabilityType.MODE
             "set_fan_speed" -> CapabilityType.FAN_SPEED
             "set_humidity", "set_target_humidity" -> CapabilityType.TARGET_HUMIDITY
+            "set_volume" -> CapabilityType.VOLUME
+            "toggle" -> CapabilityType.TOGGLE
+            "run_scenario" -> CapabilityType.SCENARIO
             "charge" -> CapabilityType.CHARGE
             else -> return true
         }

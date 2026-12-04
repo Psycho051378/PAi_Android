@@ -38,7 +38,8 @@ class SmartHomeDispatcher @Inject constructor(
         private val WRITE_ACTIONS = setOf(
             "turn_on", "turn_off", "start", "stop",
             "set_brightness", "set_color_temp", "set_rgb",
-            "set_mode", "set_fan_speed", "set_humidity", "set_target_humidity", "charge"
+            "set_mode", "set_fan_speed", "set_humidity", "set_target_humidity",
+            "set_volume", "toggle", "run_scenario", "charge"
         )
     }
 
@@ -98,6 +99,9 @@ class SmartHomeDispatcher @Inject constructor(
             controller.setToken(device.ip, token)
             controller.setDeviceProfile(device.ip, resolveMiioProfile(device))
             controller.setDeviceModel(device.ip, resolveMiioModel(device))
+        }
+        if (controller is com.pai.android.agent.skills.home.yandex.YandexController) {
+            controller.attach(device)
         }
 
         val stateful = controller as? StatefulController
@@ -170,7 +174,9 @@ class SmartHomeDispatcher @Inject constructor(
             }
             "set_mode" -> {
                 val mode = command.params["mode"] as? String ?: "auto"
-                controller.customCommand(ip, port, "set_mode", mapOf("mode" to mode))
+                val params = mutableMapOf<String, Any>("mode" to mode)
+                (command.params["instance"] as? String)?.let { params["instance"] = it }
+                controller.customCommand(ip, port, "set_mode", params)
             }
             "set_fan_speed" -> {
                 val speed = command.params["speed"] as? String ?: "balanced"
@@ -179,6 +185,22 @@ class SmartHomeDispatcher @Inject constructor(
             "set_humidity", "set_target_humidity" -> {
                 val level = extractIntParam(command.params, "level", 50)
                 controller.customCommand(ip, port, "set_humidity", mapOf("level" to level))
+            }
+            "set_volume" -> {
+                val level = extractIntParam(command.params, "level", 50)
+                controller.customCommand(ip, port, "set_volume", mapOf("level" to level))
+            }
+            "toggle" -> {
+                val params = mutableMapOf<String, Any>()
+                (command.params["instance"] as? String)?.let { params["instance"] = it }
+                (command.params["value"] as? Boolean)?.let { params["value"] = it }
+                    ?: runCatching {
+                        (command.params["value"] as? String)?.toBooleanStrictOrNull()
+                    }.getOrNull()?.let { params["value"] = it }
+                controller.customCommand(ip, port, "toggle", params)
+            }
+            "run_scenario" -> {
+                controller.customCommand(ip, port, "run_scenario", emptyMap())
             }
             "get_status" -> {
                 // У протоколов с чтением состояния спрашиваем их самих,
@@ -269,23 +291,48 @@ class SmartHomeDispatcher @Inject constructor(
      * @return человекочитаемый результат
      */
     suspend fun dispatch(query: String, networkId: String): String {
-        val intent = ControlIntentParser.parse(query)
-        if (intent == null) {
-            return "❌ Не могу понять, что нужно сделать. Попробуй:\n" +
-                    "• «включи свет»\n" +
-                    "• «выключи лампу 2»\n" +
-                    "• «поставь яркость 50%»\n" +
-                    "• «включи пылесос»\n" +
-                    "• «turn on vacuum»\n" +
-                    "• «set brightness to 75%»"
-        }
-
+        val intent = ControlIntentParser.parse(query) ?: return controlParseError()
         val devices = repository.resolveIntent(networkId, intent.targetType, intent.targetName)
+        return dispatchIntent(intent, devices)
+    }
 
+    /**
+     * То же, но по готовому списку устройств: так HomeSkill может объединить
+     * локальную сеть и Yandex Smart Home в один запрос.
+     */
+    suspend fun dispatch(query: String, devices: List<SmartHomeDevice>): String {
+        val intent = ControlIntentParser.parse(query) ?: return controlParseError()
+        val candidates = intent.targetType?.let { type ->
+            devices.filter { it.deviceType == type }
+        } ?: devices
+        val targets = if (intent.targetName.isNullOrBlank()) {
+            candidates
+        } else {
+            candidates.filter {
+                it.displayName.contains(intent.targetName, ignoreCase = true) ||
+                    it.hostname.contains(intent.targetName, ignoreCase = true)
+            }
+        }
+        return dispatchIntent(intent, targets)
+    }
+
+    private fun controlParseError(): String =
+        "❌ Не могу понять, что нужно сделать. Попробуй:\n" +
+            "• «включи свет»\n" +
+            "• «выключи лампу 2»\n" +
+            "• «поставь яркость 50%»\n" +
+            "• «включи пылесос»\n" +
+            "• «turn on vacuum»\n" +
+            "• «set brightness to 75%»"
+
+    private suspend fun dispatchIntent(
+        intent: ControlIntent,
+        devices: List<SmartHomeDevice>
+    ): String {
         if (devices.isEmpty()) {
             val typeMsg = intent.targetType?.let { " типа $it" } ?: ""
             val nameMsg = intent.targetName?.let { " с именем '$it'" } ?: ""
-            return "❌ Не найдено устройств$typeMsg$nameMsg в текущей сети."
+            return "❌ Не найдено устройств$typeMsg$nameMsg."
         }
 
         val manageable = devices.filter { it.protocol != "UNKNOWN" }
@@ -313,6 +360,9 @@ class SmartHomeDispatcher @Inject constructor(
                 controller.setToken(device.ip, token)
                 controller.setDeviceProfile(device.ip, resolveMiioProfile(device))
                 controller.setDeviceModel(device.ip, resolveMiioModel(device))
+            }
+            if (controller is com.pai.android.agent.skills.home.yandex.YandexController) {
+                controller.attach(device)
             }
 
             val result = when (intent.action) {
@@ -345,6 +395,21 @@ class SmartHomeDispatcher @Inject constructor(
                 "set_humidity", "set_target_humidity" -> {
                     val level = (intent.params["level"] as? Int) ?: 50
                     controller.customCommand(device.ip, controlPort, "set_humidity", mapOf("level" to level))
+                }
+                "set_volume" -> {
+                    val level = (intent.params["level"] as? Int) ?: 50
+                    controller.customCommand(device.ip, controlPort, "set_volume", mapOf("level" to level))
+                }
+                "toggle" -> {
+                    controller.customCommand(
+                        device.ip,
+                        controlPort,
+                        "toggle",
+                        intent.params.filterKeys { it == "instance" || it == "value" }
+                    )
+                }
+                "run_scenario" -> {
+                    controller.customCommand(device.ip, controlPort, "run_scenario", emptyMap())
                 }
                 "charge" -> {
                     controller.customCommand(device.ip, controlPort, "charge", emptyMap())
