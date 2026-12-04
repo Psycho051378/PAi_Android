@@ -7,6 +7,8 @@ import com.pai.android.agent.skills.HomeSkill
 import com.pai.android.agent.skills.home.device.DeviceCommand
 import com.pai.android.agent.skills.home.device.SmartHomeDispatcher
 import com.pai.android.agent.skills.home.router.RouterScanner
+import com.pai.android.agent.skills.home.yandex.YandexAuthRepository
+import com.pai.android.agent.skills.home.yandex.YandexDeviceMapper
 import com.pai.android.agent.skills.home.yandex.YandexSyncManager
 import com.pai.android.data.model.DeviceProtocol
 import com.pai.android.data.model.DeviceType
@@ -32,12 +34,19 @@ data class HomeDeviceUi(
     val fixture: String?,
     val type: DeviceType,
     val protocol: DeviceProtocol,
-    val source: HomeSource = HomeSource.LOCAL
+    val source: HomeSource = HomeSource.LOCAL,
+    val kind: String? = null
 ) {
     val name: String
         get() = device.displayName.ifBlank {
             device.hostname.ifBlank { device.ip }
         }
+
+    val isScenario: Boolean
+        get() = kind == YandexDeviceMapper.KIND_SCENARIO
+
+    val isGroup: Boolean
+        get() = kind == YandexDeviceMapper.KIND_GROUP
 }
 
 data class HomeDashboardUiState(
@@ -56,24 +65,47 @@ data class HomeDashboardUiState(
     val actionMessage: String? = null,
     val error: String? = null
 ) {
+    /** Настроенные источники, даже если в одном из них пока нет устройств. */
     val sources: List<HomeSource>
-        get() = devices.map { it.source }.distinct()
+        get() = buildList {
+            if (networkId != null || devices.any { it.source == HomeSource.LOCAL }) {
+                add(HomeSource.LOCAL)
+            }
+            if (yandexNetworkId != null || devices.any { it.source == HomeSource.YANDEX }) {
+                add(HomeSource.YANDEX)
+            }
+        }
+
+    /** Фильтр показываем и для одного Yandex-источника, чтобы он был явным. */
+    val showSourceFilter: Boolean
+        get() = sources.size > 1 || (yandexNetworkId != null && sources.isNotEmpty())
 
     /** Устройства выбранного источника (Wi-Fi / Yandex) и комнаты. */
     val sourceDevices: List<HomeDeviceUi>
         get() = selectedSource?.let { source -> devices.filter { it.source == source } } ?: devices
 
     val visibleRooms: List<String>
-        get() = sourceDevices.mapNotNull { it.group }.distinct()
+        get() = sourceDevices.filter { !it.isScenario }.mapNotNull { it.group }.distinct()
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
 
-    val visibleDevices: List<HomeDeviceUi>
+    private val filteredDevices: List<HomeDeviceUi>
         get() = selectedRoom?.let { room ->
             sourceDevices.filter { it.group == room }
         } ?: sourceDevices
 
+    /** Физические устройства без сценариев — для радара и списка. */
+    val visibleDevices: List<HomeDeviceUi>
+        get() = filteredDevices.filter { !it.isScenario }
+
+    /** Yandex-сценарии (команды) показываем отдельной секцией. */
+    val visibleScenarios: List<HomeDeviceUi>
+        get() = filteredDevices.filter { it.isScenario }
+
     val presentCount: Int
-        get() = devices.count { it.device.present }
+        get() = devices.count { !it.isScenario && it.device.present }
+
+    val deviceCount: Int
+        get() = devices.count { !it.isScenario && !it.isGroup }
 
     val roomCount: Int
         get() = rooms.size
@@ -89,13 +121,20 @@ class HomeDashboardViewModel @Inject constructor(
     private val homeSkill: HomeSkill,
     private val repository: SmartHomeRepository,
     private val routerScanner: RouterScanner,
-    private val dispatcher: SmartHomeDispatcher
+    private val dispatcher: SmartHomeDispatcher,
+    private val yandexAuth: YandexAuthRepository,
+    private val yandexSync: YandexSyncManager
 ) : ViewModel() {
+
+    companion object {
+        private const val YANDEX_SYNC_TTL_MS = 5 * 60_000L
+    }
 
     private val _state = MutableStateFlow(HomeDashboardUiState())
     val state: StateFlow<HomeDashboardUiState> = _state.asStateFlow()
 
     private var observeJob: Job? = null
+    private var yandexSyncJob: Job? = null
 
     init {
         refresh()
@@ -126,6 +165,7 @@ class HomeDashboardViewModel @Inject constructor(
                         )
                     }
                     observe(snapshot.networkId, snapshot.yandexNetworkId)
+                    syncYandexIfStale()
                 }
                 .onFailure { error ->
                     _state.update {
@@ -137,6 +177,67 @@ class HomeDashboardViewModel @Inject constructor(
                 }
         }
     }
+
+    /**
+     * Обновляет облачные имена комнат и сценариев в фоне. Если токена нет
+     * или сеть недоступна — молча оставляем локальные данные.
+     */
+    private fun syncYandexIfStale() {
+        if (yandexSyncJob?.isActive == true) return
+        yandexSyncJob = viewModelScope.launch {
+            val connected = runCatching { yandexAuth.isConnected() }.getOrDefault(false)
+            if (!connected) return@launch
+            val lastSync = runCatching { yandexAuth.lastSync() }.getOrDefault(0L)
+            val stale = System.currentTimeMillis() - lastSync >= YANDEX_SYNC_TTL_MS
+            // Даже при свежей синхронизации чиним записи ранних сборок,
+            // где вместо имён комнат и сценариев сохранились UUID.
+            if (!stale && !needsYandexRepair()) return@launch
+
+            runCatching { yandexSync.sync() }
+                .onSuccess {
+                    val snapshot = loadSnapshot()
+                    _state.update { current ->
+                        current.copy(
+                            ssid = snapshot.ssid,
+                            gatewayIp = snapshot.gatewayIp,
+                            networkId = snapshot.networkId,
+                            devices = snapshot.devices,
+                            rooms = snapshot.rooms,
+                            selectedRoom = current.selectedRoom?.takeIf { room ->
+                                snapshot.devices.any { it.group == room }
+                            },
+                            selectedSource = current.selectedSource?.takeIf { source ->
+                                snapshot.devices.any { it.source == source }
+                            },
+                            yandexNetworkId = snapshot.yandexNetworkId,
+                            lastScan = snapshot.lastScan
+                        )
+                    }
+                    observe(snapshot.networkId, snapshot.yandexNetworkId)
+                }
+        }
+    }
+
+    private fun needsYandexRepair(): Boolean =
+        _state.value.devices.any { device ->
+            if (device.source != HomeSource.YANDEX) return@any false
+
+            val yandexId = YandexDeviceMapper.yandexIdOf(device.device)
+            val badScenarioName = device.isScenario && (
+                (!yandexId.isNullOrBlank() && device.name.equals(yandexId, ignoreCase = true)) ||
+                    device.name.startsWith(YandexDeviceMapper.KEY_PREFIX)
+                )
+
+            // Ранние сборки писали room-id прямо в group и yandex_room,
+            // не сохраняя отдельного yandex_room_id.
+            val meta = runCatching { org.json.JSONObject(device.device.metadata) }.getOrNull()
+            val badRoom = meta != null &&
+                !meta.has("yandex_room_id") &&
+                !device.group.isNullOrBlank() &&
+                device.group.equals(meta.optString("yandex_room"), ignoreCase = true)
+
+            badScenarioName || badRoom
+        }
 
     fun scan() {
         if (_state.value.scanning) return
@@ -402,7 +503,8 @@ class HomeDashboardViewModel @Inject constructor(
                 fixture = repository.deviceFixture(device),
                 type = DeviceType.fromString(device.deviceType),
                 protocol = DeviceProtocol.fromString(device.protocol),
-                source = source
+                source = source,
+                kind = YandexDeviceMapper.kindOf(device)
             )
         }
 

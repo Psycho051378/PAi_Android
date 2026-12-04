@@ -558,6 +558,9 @@
     <string name="home_dashboard_no_rooms">Комнат пока нет. Нажмите на устройство, чтобы назначить комнату.</string>
     <string name="home_dashboard_tap_device">Нажмите на устройство, чтобы управлять им и назначить комнату.</string>
     <string name="home_dashboard_lamp_groups">Группы ламп</string>
+    <string name="home_dashboard_devices_section">Устройства</string>
+    <string name="home_dashboard_scenarios_section">Сценарии</string>
+    <string name="home_dashboard_scenario_type">Сценарий</string>
     <string name="home_fixture_lamp_count">Ламп: %1$d</string>
     <string name="home_device_actions">Управление</string>
     <string name="home_device_turn_on">Включить</string>

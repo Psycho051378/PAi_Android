@@ -506,6 +506,9 @@
     <string name="home_dashboard_no_rooms">No rooms yet. Tap a device to assign a room.</string>
     <string name="home_dashboard_tap_device">Tap a device to control it and assign a room.</string>
     <string name="home_dashboard_lamp_groups">Lamp groups</string>
+    <string name="home_dashboard_devices_section">Devices</string>
+    <string name="home_dashboard_scenarios_section">Scenarios</string>
+    <string name="home_dashboard_scenario_type">Scenario</string>
     <string name="home_fixture_lamp_count">Lamps: %1$d</string>
     <string name="home_device_actions">Controls</string>
     <string name="home_device_turn_on">Turn on</string>

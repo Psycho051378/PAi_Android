@@ -23,7 +23,7 @@ class YandexMapperInstrumentedTest {
               "id": "d1",
               "name": "Lamp",
               "type": "devices.types.light",
-              "room": "Living room",
+              "room": "r1",
               "capabilities": [
                 {"type":"devices.capabilities.on_off","state":{"instance":"on","value":true}},
                 {"type":"devices.capabilities.range","parameters":{"instance":"brightness","range":{"min":1,"max":100}},"state":{"instance":"brightness","value":70}},
@@ -50,7 +50,13 @@ class YandexMapperInstrumentedTest {
     @Test
     fun mapsDeviceAndBuildsDynamicCapabilities() {
         val snapshot = YandexDeviceMapper.parseUserInfo(sample())
-        val device = YandexDeviceMapper.toDevice(snapshot.devices[0], "net-yandex", null, 1L)
+        val device = YandexDeviceMapper.toDevice(
+            info = snapshot.devices[0],
+            networkId = "net-yandex",
+            existing = null,
+            rooms = snapshot.rooms,
+            now = 1L
+        )
 
         assertEquals(DeviceProtocol.YANDEX.name, device.protocol)
         assertEquals(DeviceType.LIGHT.name, device.deviceType)
@@ -58,6 +64,8 @@ class YandexMapperInstrumentedTest {
         assertEquals("yandex:device:d1", device.ip)
         assertEquals(YandexDeviceMapper.KIND_DEVICE, YandexDeviceMapper.kindOf(device))
         assertEquals("d1", JSONObject(device.deviceConfig).optString("yandex_device_id"))
+        assertEquals("Living room", JSONObject(device.deviceConfig).optString("group"))
+        assertEquals("r1", JSONObject(device.deviceConfig).optString("yandex_room_id"))
 
         val caps = YandexCapabilityMapper.forDevice(device)
         assertTrue(caps.any { it.type == CapabilityType.POWER })
@@ -73,8 +81,43 @@ class YandexMapperInstrumentedTest {
         val scenario = YandexDeviceMapper.toScenario(snapshot.scenarios[0], "net-yandex", null, 1L)
 
         assertEquals("yandex:scenario:s1", scenario.mac)
+        assertEquals("Morning", scenario.displayName)
         assertEquals(DeviceType.OTHER.name, scenario.deviceType)
         assertEquals("scenario", JSONArray(scenario.capabilities).optString(0))
         assertTrue(YandexCapabilityMapper.supportsAction(scenario, "run_scenario"))
+    }
+
+    @Test
+    fun migratesTechnicalNamesAndRoomIds() {
+        val snapshot = YandexDeviceMapper.parseUserInfo(sample())
+
+        val staleDevice = YandexDeviceMapper.toDevice(
+            info = snapshot.devices[0],
+            networkId = "net-yandex",
+            existing = null,
+            rooms = emptyMap(),
+            now = 1L
+        ).copy(
+            displayName = "d1",
+            deviceConfig = """{"group":"r1","yandex_room_id":"r1"}""",
+            metadata = """{"yandex_kind":"device","yandex_room":"r1"}"""
+        )
+        val migrated = YandexDeviceMapper.toDevice(
+            info = snapshot.devices[0],
+            networkId = "net-yandex",
+            existing = staleDevice,
+            rooms = snapshot.rooms,
+            now = 2L
+        )
+        assertEquals("Lamp", migrated.displayName)
+        assertEquals("Living room", JSONObject(migrated.deviceConfig).optString("group"))
+
+        val staleScenario = YandexDeviceMapper.toScenario(
+            snapshot.scenarios[0], "net-yandex", null, 1L
+        ).copy(displayName = "s1", hostname = "s1")
+        val migratedScenario = YandexDeviceMapper.toScenario(
+            snapshot.scenarios[0], "net-yandex", staleScenario, 2L
+        )
+        assertEquals("Morning", migratedScenario.displayName)
     }
 }

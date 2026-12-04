@@ -101,13 +101,17 @@ object YandexDeviceMapper {
         info: YandexDeviceInfo,
         networkId: String,
         existing: SmartHomeDevice?,
+        rooms: Map<String, String> = emptyMap(),
         now: Long = System.currentTimeMillis()
     ): SmartHomeDevice {
         val key = "$KEY_PREFIX$KIND_DEVICE:${info.id}"
+        val roomId = info.room
+        val roomName = roomId?.let { rooms[it] }
         val metadata = JSONObject().apply {
             put("yandex_kind", KIND_DEVICE)
             put("yandex_type", info.type)
-            info.room?.let { put("yandex_room", it) }
+            roomId?.let { put("yandex_room_id", it) }
+            (roomName ?: roomId)?.let { put("yandex_room", it) }
             put("capabilities", info.capabilities)
             put("properties", info.properties)
             put("device_info", info.raw.optJSONObject("device_info") ?: JSONObject())
@@ -116,8 +120,21 @@ object YandexDeviceMapper {
         val config = existingConfig(existing).apply {
             put("yandex_device_id", info.id)
             put("yandex_kind", KIND_DEVICE)
-            if (optString("group").isBlank() && !info.room.isNullOrBlank()) {
-                put("group", info.room)
+            roomId?.let { put("yandex_room_id", it) }
+            if (!roomId.isNullOrBlank()) {
+                val current = optString("group").trim()
+                val previousAuto = existingMetadata(existing).optString("yandex_room").trim()
+                // Раньше в group попадал сырой room-id из user/info. Мигрируем
+                // его в человекочитаемое имя, но не трогаем комнату,
+                // назначенную пользователем вручную.
+                val migrated = when {
+                    current.isBlank() -> roomName ?: roomId
+                    rooms[current] != null -> rooms[current]
+                    current == roomId -> roomName ?: roomId
+                    previousAuto.isNotBlank() && current == previousAuto -> roomName ?: roomId
+                    else -> current
+                }
+                if (!migrated.isNullOrBlank()) put("group", migrated) else remove("group")
             }
         }
 
@@ -127,7 +144,7 @@ object YandexDeviceMapper {
             mac = key,
             ip = key,
             hostname = info.name,
-            displayName = existing?.displayName?.takeIf { it.isNotBlank() } ?: info.name,
+            displayName = preferredDisplayName(existing, info.name, info.id, key),
             deviceType = deviceType(info.type, info.capabilities).name,
             protocol = DeviceProtocol.YANDEX.name,
             port = 0,
@@ -165,7 +182,7 @@ object YandexDeviceMapper {
             mac = key,
             ip = key,
             hostname = scenario.name,
-            displayName = existing?.displayName?.takeIf { it.isNotBlank() } ?: scenario.name,
+            displayName = preferredDisplayName(existing, scenario.name, scenario.id, key),
             deviceType = DeviceType.OTHER.name,
             protocol = DeviceProtocol.YANDEX.name,
             port = 0,
@@ -202,7 +219,7 @@ object YandexDeviceMapper {
             mac = key,
             ip = key,
             hostname = group.name,
-            displayName = existing?.displayName?.takeIf { it.isNotBlank() } ?: group.name,
+            displayName = preferredDisplayName(existing, group.name, group.id, key),
             deviceType = DeviceType.OTHER.name,
             protocol = DeviceProtocol.YANDEX.name,
             port = 0,
@@ -236,6 +253,31 @@ object YandexDeviceMapper {
     private fun existingConfig(device: SmartHomeDevice?): JSONObject = runCatching {
         JSONObject(device?.deviceConfig?.ifBlank { "{}" } ?: "{}")
     }.getOrDefault(JSONObject())
+
+    private fun existingMetadata(device: SmartHomeDevice?): JSONObject = runCatching {
+        JSONObject(device?.metadata?.ifBlank { "{}" } ?: "{}")
+    }.getOrDefault(JSONObject())
+
+    /**
+     * Сохраняет пользовательское имя, но заменяет технические заглушки
+     * (id сценария, synthetic key) на свежее имя из Yandex API. Это лечит
+     * записи, сохранённые ранними сборками.
+     */
+    private fun preferredDisplayName(
+        existing: SmartHomeDevice?,
+        fresh: String,
+        vararg technicalIds: String
+    ): String {
+        val current = existing?.displayName?.trim().orEmpty()
+        val isTechnical = current.isBlank() ||
+            current.startsWith(KEY_PREFIX) ||
+            technicalIds.any { current.equals(it, ignoreCase = true) }
+        return when {
+            isTechnical && fresh.isNotBlank() -> fresh
+            current.isNotBlank() -> current
+            else -> fresh
+        }
+    }
 
     private fun capabilityTypes(capabilities: JSONArray): JSONArray {
         val result = JSONArray()

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Router
@@ -56,7 +57,6 @@ import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -252,7 +252,7 @@ fun HomeDashboardScreen(
                         }
                     }
 
-                    if (state.sources.size > 1) {
+                    if (state.showSourceFilter) {
                         item {
                             PaiChipRow(contentPadding = PaddingValues(0.dp)) {
                                 PaiFilterChip(
@@ -383,7 +383,7 @@ fun HomeDashboardScreen(
                                 }
                             )
                         }
-                    } else if (state.visibleDevices.isEmpty()) {
+                    } else if (state.visibleDevices.isEmpty() && state.visibleScenarios.isEmpty()) {
                         item {
                             Text(
                                 text = stringResource(R.string.home_dashboard_room_empty),
@@ -393,11 +393,33 @@ fun HomeDashboardScreen(
                             )
                         }
                     } else {
-                        items(state.visibleDevices, key = { it.device.id }) { device ->
-                            HomeDeviceCard(
-                                device = device,
-                                onClick = { selectedDeviceId = device.device.id }
-                            )
+                        if (state.visibleDevices.isNotEmpty()) {
+                            if (state.visibleScenarios.isNotEmpty()) {
+                                item {
+                                    HomeSectionTitle(
+                                        stringResource(R.string.home_dashboard_devices_section)
+                                    )
+                                }
+                            }
+                            items(state.visibleDevices, key = { it.device.id }) { device ->
+                                HomeDeviceCard(
+                                    device = device,
+                                    onClick = { selectedDeviceId = device.device.id }
+                                )
+                            }
+                        }
+                        if (state.visibleScenarios.isNotEmpty()) {
+                            item {
+                                HomeSectionTitle(
+                                    stringResource(R.string.home_dashboard_scenarios_section)
+                                )
+                            }
+                            items(state.visibleScenarios, key = { it.device.id }) { device ->
+                                HomeDeviceCard(
+                                    device = device,
+                                    onClick = { selectedDeviceId = device.device.id }
+                                )
+                            }
                         }
                     }
                 }
@@ -516,7 +538,7 @@ private fun HomeNetworkCard(
                         } else {
                             stringResource(
                                 R.string.home_dashboard_network_summary,
-                                state.devices.size,
+                                state.deviceCount,
                                 state.roomCount
                             )
                         },
@@ -871,10 +893,15 @@ private fun FixtureCard(
     }
 }
 
+private data class YandexUiMode(
+    val value: String,
+    val label: String
+)
+
 private data class YandexUiCapability(
     val type: String,
     val instance: String,
-    val modes: List<String> = emptyList()
+    val modes: List<YandexUiMode> = emptyList()
 )
 
 private fun parseYandexCapabilities(metadata: String): List<YandexUiCapability> {
@@ -890,8 +917,18 @@ private fun parseYandexCapabilities(metadata: String): List<YandexUiCapability> 
         val modes = params?.optJSONArray("modes")?.let { arr ->
             (0 until arr.length()).mapNotNull { index ->
                 val obj = arr.optJSONObject(index)
-                obj?.optString("value")?.ifBlank { obj.optString("name") }
-                    ?: arr.optString(index).takeIf { it.isNotBlank() }
+                if (obj != null) {
+                    val value = obj.optString("value").ifBlank { obj.optString("name") }
+                    if (value.isBlank()) return@mapNotNull null
+                    YandexUiMode(
+                        value = value,
+                        label = obj.optString("name").ifBlank { value }
+                    )
+                } else {
+                    arr.optString(index).takeIf { it.isNotBlank() }?.let { value ->
+                        YandexUiMode(value, value)
+                    }
+                }
             }
         }.orEmpty()
         result.add(YandexUiCapability(type, instance, modes))
@@ -965,11 +1002,11 @@ private fun YandexExtraControls(
             cap.modes.take(8).forEach { mode ->
                 PaiFilterChip(
                     selected = false,
-                    label = mode,
+                    label = mode.label,
                     onClick = {
                         onControl(
                             "set_mode",
-                            mapOf("mode" to mode, "instance" to cap.instance)
+                            mapOf("mode" to mode.value, "instance" to cap.instance)
                         )
                     }
                 )
@@ -1011,11 +1048,23 @@ private fun YandexExtraControls(
 }
 
 @Composable
+private fun HomeSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
 private fun HomeDeviceCard(
     device: HomeDeviceUi,
     onClick: () -> Unit
 ) {
     val online = device.device.present
+    val scenario = device.isScenario
     PaiCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick
@@ -1035,7 +1084,7 @@ private fun HomeDeviceCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = deviceIcon(device.type),
+                    imageVector = if (scenario) Icons.Default.PlayArrow else deviceIcon(device.type),
                     contentDescription = null,
                     tint = if (online) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1052,7 +1101,11 @@ private fun HomeDeviceCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${device.type.displayName} · ${device.protocol.displayName}",
+                    text = if (scenario) {
+                        "${stringResource(R.string.home_dashboard_scenario_type)} · ${device.protocol.displayName}"
+                    } else {
+                        "${device.type.displayName} · ${device.protocol.displayName}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -1067,33 +1120,35 @@ private fun HomeDeviceCard(
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .background(
-                                color = if (online) {
-                                    MaterialTheme.colorScheme.tertiary
-                                } else {
-                                    MaterialTheme.colorScheme.outline
-                                },
-                                shape = CircleShape
-                            )
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = if (online) {
-                            stringResource(R.string.home_dashboard_online)
-                        } else {
-                            stringResource(R.string.home_dashboard_offline)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (online) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
+                if (!scenario) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .background(
+                                    color = if (online) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline
+                                    },
+                                    shape = CircleShape
+                                )
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (online) {
+                                stringResource(R.string.home_dashboard_online)
+                            } else {
+                                stringResource(R.string.home_dashboard_offline)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (online) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
                 }
                 Text(
                     text = if (device.protocol == DeviceProtocol.YANDEX) {

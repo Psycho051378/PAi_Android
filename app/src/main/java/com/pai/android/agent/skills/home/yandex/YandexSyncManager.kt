@@ -50,7 +50,15 @@ class YandexSyncManager @Inject constructor(
         val existing = repository.getDevices(network.id).associateBy { it.mac }
         val mapped = buildList {
             snapshot.devices.forEach { device ->
-                add(YandexDeviceMapper.toDevice(device, network.id, existing[deviceKey(device.id)], now))
+                add(
+                    YandexDeviceMapper.toDevice(
+                        info = device,
+                        networkId = network.id,
+                        existing = existing[deviceKey(device.id)],
+                        rooms = snapshot.rooms,
+                        now = now
+                    )
+                )
             }
             snapshot.scenarios.forEach { scenario ->
                 add(YandexDeviceMapper.toScenario(scenario, network.id, existing[scenarioKey(scenario.id)], now))
