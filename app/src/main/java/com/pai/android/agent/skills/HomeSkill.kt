@@ -1648,20 +1648,21 @@ class HomeSkill @Inject constructor(
 9. «статус», «что с [устройством]», «сколько заряда», «проверь [устройство]» → "get_status".
 10. Для увлажнителя: «поставь влажность 50%» → "set_humidity"; «режим авто/ночь/избранное» → "set_mode".
 11. Для Yandex-сценария: «запусти сценарий X» → "run_scenario".
-12. Для громкости: «громче», «тише», «громкость 50» → "set_volume"; для mute/pause/подсветки → "toggle".
+12. Для громкости: «громче», «тише», «громкость 50» → "set_volume"; для температуры «поставь 22 градуса» → "set_temperature"; для mute/pause/подсветки → "toggle".
 13. Для Yandex-устройств режим и его instance бери из возможностей устройства в списке.
 
 ФОРМАТ ОТВЕТА:
 [
   {
     "deviceId": "MAC-адрес-устройства",
-    "action": "turn_on|turn_off|set_brightness|set_color_temp|set_rgb|set_mode|set_fan_speed|set_humidity|set_volume|toggle|run_scenario|charge|get_status|set_name",
+    "action": "turn_on|turn_off|set_brightness|set_color_temp|set_rgb|set_mode|set_fan_speed|set_humidity|set_temperature|set_volume|toggle|run_scenario|charge|get_status|set_name",
     "params": {
       // для set_rgb: "color": "зелёный" или "r": 0, "g": 255, "b": 0
       // для set_brightness: "level": 70
       // для set_color_temp: "temp": 3500
       // для set_mode: "mode": "auto" | "sleep" | "favorite", опционально "instance"
       // для set_humidity: "level": 50 (30-60)
+      // для set_temperature: "level": 22
       // для set_volume: "level": 50
       // для toggle: "instance": "mute" | "pause" | "backlight", "value": true
       // для run_scenario: {} (без параметров)

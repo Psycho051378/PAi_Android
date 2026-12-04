@@ -39,7 +39,7 @@ class SmartHomeDispatcher @Inject constructor(
             "turn_on", "turn_off", "start", "stop",
             "set_brightness", "set_color_temp", "set_rgb",
             "set_mode", "set_fan_speed", "set_humidity", "set_target_humidity",
-            "set_volume", "toggle", "run_scenario", "charge"
+            "set_temperature", "set_volume", "toggle", "run_scenario", "charge"
         )
     }
 
@@ -185,6 +185,10 @@ class SmartHomeDispatcher @Inject constructor(
             "set_humidity", "set_target_humidity" -> {
                 val level = extractIntParam(command.params, "level", 50)
                 controller.customCommand(ip, port, "set_humidity", mapOf("level" to level))
+            }
+            "set_temperature" -> {
+                val temp = extractIntParam(command.params, "level", 22)
+                controller.customCommand(ip, port, "set_temperature", mapOf("level" to temp))
             }
             "set_volume" -> {
                 val level = extractIntParam(command.params, "level", 50)
@@ -401,6 +405,10 @@ class SmartHomeDispatcher @Inject constructor(
                 "set_humidity", "set_target_humidity" -> {
                     val level = (intent.params["level"] as? Int) ?: 50
                     controller.customCommand(device.ip, controlPort, "set_humidity", mapOf("level" to level))
+                }
+                "set_temperature" -> {
+                    val temp = (intent.params["level"] as? Int) ?: 22
+                    controller.customCommand(device.ip, controlPort, "set_temperature", mapOf("level" to temp))
                 }
                 "set_volume" -> {
                     val level = (intent.params["level"] as? Int) ?: 50

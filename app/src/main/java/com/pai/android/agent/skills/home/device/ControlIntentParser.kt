@@ -44,6 +44,13 @@ object ControlIntentParser {
     }
 
     private fun detectAction(query: String): String? {
+        // Целевая температура: «поставь 22 градуса», «temperature 23»
+        val temperatureNumber = Regex(
+            "(?:температур\\w*|temperature)[^0-9-]{0,12}(-?\\d{1,2})",
+            RegexOption.IGNORE_CASE
+        ).find(query)
+        if (temperatureNumber != null) return "set_temperature"
+
         // Влажность увлажнителя: «поставь влажность 50%» / «humidity 50»
         val humidityNumber = Regex(
             "(?:влажност\\w*|humidity)[^0-9]{0,15}(\\d{1,3})",
@@ -85,7 +92,7 @@ object ControlIntentParser {
         if (query.contains("сценари") || query.contains("scenario")) return "run_scenario"
         if (query.contains("громкость") || query.contains("volume")) return "set_volume"
         if (query.contains("без звука") || query.contains("mute") ||
-            query.contains("пауза") || query.contains("pause")
+            query.contains("звук") || query.contains("пауза") || query.contains("pause")
         ) {
             return "toggle"
         }
@@ -225,6 +232,14 @@ object ControlIntentParser {
     private fun detectParams(query: String): Map<String, Any> {
         val params = mutableMapOf<String, Any>()
 
+        // Целевая температура
+        Regex(
+            "(?:температур\\w*|temperature)[^0-9-]{0,12}(-?\\d{1,2})",
+            RegexOption.IGNORE_CASE
+        ).find(query)?.groupValues?.get(1)?.toIntOrNull()?.let {
+            params["level"] = it
+        }
+
         // Целевая влажность: «влажность 50», «humidity 50»
         val humidityPattern = Regex(
             "(?:влажност\\w*|humidity)[^0-9]{0,15}(\\d{1,3})",
@@ -269,9 +284,9 @@ object ControlIntentParser {
 
         // Mute / пауза
         when {
-            query.contains("без звука") || query.contains("mute") -> {
+            query.contains("без звука") || query.contains("mute") || query.contains("звук") -> {
                 params["instance"] = "mute"
-                params["value"] = true
+                params["value"] = !query.contains("включи") || query.contains("выключи")
             }
             query.contains("пауза") || query.contains("pause") -> {
                 params["instance"] = "pause"

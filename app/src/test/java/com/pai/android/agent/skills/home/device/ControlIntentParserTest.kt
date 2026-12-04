@@ -58,4 +58,29 @@ class ControlIntentParserTest {
         assertEquals("turn_on", intent?.action)
         assertEquals("HUMIDIFIER", intent?.targetType)
     }
+
+    @Test
+    fun `yandex scenario name is parsed`() {
+        val intent = ControlIntentParser.parse("запусти сценарий Утро")
+        assertEquals("run_scenario", intent?.action)
+        assertEquals("утро", intent?.targetName)
+    }
+
+    @Test
+    fun `volume and mute are parsed`() {
+        val volume = ControlIntentParser.parse("громкость 50")
+        assertEquals("set_volume", volume?.action)
+        assertEquals(50, volume?.params?.get("level"))
+
+        val mute = ControlIntentParser.parse("выключи звук")
+        assertEquals("toggle", mute?.action)
+        assertEquals("mute", mute?.params?.get("instance"))
+    }
+
+    @Test
+    fun `target temperature is parsed`() {
+        val intent = ControlIntentParser.parse("поставь температуру 23")
+        assertEquals("set_temperature", intent?.action)
+        assertEquals(23, intent?.params?.get("level"))
+    }
 }

@@ -147,6 +147,7 @@ object CapabilityRegistry {
             "set_mode" -> CapabilityType.MODE
             "set_fan_speed" -> CapabilityType.FAN_SPEED
             "set_humidity", "set_target_humidity" -> CapabilityType.TARGET_HUMIDITY
+            "set_temperature" -> CapabilityType.TEMPERATURE
             "set_volume" -> CapabilityType.VOLUME
             "toggle" -> CapabilityType.TOGGLE
             "run_scenario" -> CapabilityType.SCENARIO

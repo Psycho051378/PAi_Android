@@ -564,6 +564,14 @@
     <string name="home_device_turn_off">Выключить</string>
     <string name="home_device_status">Статус</string>
     <string name="home_device_run_scenario">Запустить сценарий</string>
+    <string name="home_device_yandex_volume">Громкость</string>
+    <string name="home_device_yandex_temperature">Температура</string>
+    <string name="home_device_yandex_mode">Режим %1$s</string>
+    <string name="home_device_yandex_toggle">Переключить: %1$s</string>
+    <string name="home_device_yandex_toggle_mute">без звука</string>
+    <string name="home_device_yandex_toggle_pause">пауза</string>
+    <string name="home_device_yandex_toggle_backlight">подсветка</string>
+    <string name="home_device_yandex_toggle_lock">блокировка</string>
     <string name="home_device_brightness">Яркость</string>
     <string name="home_device_color">Цвет</string>
     <string name="home_device_color_red">Красный</string>

@@ -871,6 +871,145 @@ private fun FixtureCard(
     }
 }
 
+private data class YandexUiCapability(
+    val type: String,
+    val instance: String,
+    val modes: List<String> = emptyList()
+)
+
+private fun parseYandexCapabilities(metadata: String): List<YandexUiCapability> {
+    val root = runCatching { org.json.JSONObject(metadata) }.getOrNull() ?: return emptyList()
+    val caps = root.optJSONArray("capabilities") ?: return emptyList()
+    val result = mutableListOf<YandexUiCapability>()
+    for (i in 0 until caps.length()) {
+        val cap = caps.optJSONObject(i) ?: continue
+        val type = cap.optString("type").removePrefix("devices.capabilities.")
+        val params = cap.optJSONObject("parameters")
+        val instance = cap.optJSONObject("state")?.optString("instance").orEmpty()
+            .ifBlank { params?.optString("instance").orEmpty() }
+        val modes = params?.optJSONArray("modes")?.let { arr ->
+            (0 until arr.length()).mapNotNull { index ->
+                val obj = arr.optJSONObject(index)
+                obj?.optString("value")?.ifBlank { obj.optString("name") }
+                    ?: arr.optString(index).takeIf { it.isNotBlank() }
+            }
+        }.orEmpty()
+        result.add(YandexUiCapability(type, instance, modes))
+    }
+    return result
+}
+
+@Composable
+private fun YandexExtraControls(
+    device: HomeDeviceUi,
+    onControl: (String, Map<String, Any>) -> Unit
+) {
+    val caps = remember(device.device.id) { parseYandexCapabilities(device.device.metadata) }
+
+    if (caps.any { it.type == "on_off" }) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { onControl("turn_on", emptyMap()) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(stringResource(R.string.home_device_turn_on))
+            }
+            OutlinedButton(
+                onClick = { onControl("turn_off", emptyMap()) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(stringResource(R.string.home_device_turn_off))
+            }
+        }
+    }
+
+    @Composable
+    fun rangeChips(instance: String, values: List<Int>, label: String, action: String) {
+        if (caps.none { it.type == "range" && it.instance == instance }) return
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+            values.forEach { value ->
+                PaiFilterChip(
+                    selected = false,
+                    label = value.toString(),
+                    onClick = {
+                        onControl(action, mapOf("level" to value))
+                    }
+                )
+            }
+        }
+    }
+
+    rangeChips("volume", listOf(20, 50, 80), stringResource(R.string.home_device_yandex_volume), "set_volume")
+    rangeChips("temperature", listOf(18, 22, 26), stringResource(R.string.home_device_yandex_temperature), "set_temperature")
+    rangeChips("humidity", listOf(40, 50, 60), stringResource(R.string.home_device_humidity), "set_humidity")
+    rangeChips("brightness", listOf(25, 50, 75, 100), stringResource(R.string.home_device_brightness), "set_brightness")
+
+    caps.filter { it.type == "mode" && it.modes.isNotEmpty() }.forEach { cap ->
+        Text(
+            text = stringResource(
+                R.string.home_device_yandex_mode,
+                cap.instance.ifBlank { "mode" }
+            ),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+            cap.modes.take(8).forEach { mode ->
+                PaiFilterChip(
+                    selected = false,
+                    label = mode,
+                    onClick = {
+                        onControl(
+                            "set_mode",
+                            mapOf("mode" to mode, "instance" to cap.instance)
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    caps.filter { it.type == "toggle" && it.instance.isNotBlank() }.forEach { cap ->
+        OutlinedButton(
+            onClick = {
+                onControl(
+                    "toggle",
+                    mapOf("instance" to cap.instance, "value" to true)
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                stringResource(
+                    R.string.home_device_yandex_toggle,
+                    when (cap.instance) {
+                        "mute" -> stringResource(R.string.home_device_yandex_toggle_mute)
+                        "pause" -> stringResource(R.string.home_device_yandex_toggle_pause)
+                        "backlight" -> stringResource(R.string.home_device_yandex_toggle_backlight)
+                        "controls_locked" -> stringResource(R.string.home_device_yandex_toggle_lock)
+                        else -> cap.instance
+                    }
+                )
+            )
+        }
+    }
+
+    OutlinedButton(
+        onClick = { onControl("get_status", emptyMap()) },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(stringResource(R.string.home_device_status))
+    }
+}
+
 @Composable
 private fun HomeDeviceCard(
     device: HomeDeviceUi,
@@ -1281,6 +1420,8 @@ private fun DeviceDetailSheet(
                             ) {
                                 Text(stringResource(R.string.home_device_status))
                             }
+                        } else if (device.protocol == DeviceProtocol.YANDEX) {
+                            YandexExtraControls(device = device, onControl = onControl)
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

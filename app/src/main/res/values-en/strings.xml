@@ -512,6 +512,14 @@
     <string name="home_device_turn_off">Turn off</string>
     <string name="home_device_status">Status</string>
     <string name="home_device_run_scenario">Run scenario</string>
+    <string name="home_device_yandex_volume">Volume</string>
+    <string name="home_device_yandex_temperature">Temperature</string>
+    <string name="home_device_yandex_mode">Mode %1$s</string>
+    <string name="home_device_yandex_toggle">Toggle: %1$s</string>
+    <string name="home_device_yandex_toggle_mute">mute</string>
+    <string name="home_device_yandex_toggle_pause">pause</string>
+    <string name="home_device_yandex_toggle_backlight">backlight</string>
+    <string name="home_device_yandex_toggle_lock">child lock</string>
     <string name="home_device_brightness">Brightness</string>
     <string name="home_device_color">Color</string>
     <string name="home_device_color_red">Red</string>

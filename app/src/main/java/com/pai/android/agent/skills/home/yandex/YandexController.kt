@@ -158,11 +158,13 @@ class YandexController @Inject constructor(
                 val cap = findCapability(target, "devices.capabilities.mode", "fan_speed")
                     ?: findCapability(target, "devices.capabilities.mode", null)
                     ?: return ControlResult(false, error = "Скорость вентилятора не поддерживается")
+                val instance = cap.optJSONObject("state")?.optString("instance").orEmpty()
+                    .ifBlank { "fan_speed" }
                 val desired = (params["speed"] ?: params["mode"] ?: "medium").toString()
                 val value = resolveModeValue(cap, desired)
                 execute(
                     target,
-                    action("devices.capabilities.mode", "fan_speed", value),
+                    action("devices.capabilities.mode", instance, value),
                     "скорость изменена"
                 )
             }
@@ -176,6 +178,18 @@ class YandexController @Inject constructor(
                     target,
                     action("devices.capabilities.range", "humidity", level),
                     "целевая влажность изменена"
+                )
+            }
+            "set_temperature", "temperature" -> {
+                findCapability(target, "devices.capabilities.range", "temperature")
+                    ?: return ControlResult(false, error = "Целевая температура не поддерживается")
+                val level = (params["level"] as? Number)?.toInt()
+                    ?: (params["level"] as? String)?.toIntOrNull()
+                    ?: 22
+                execute(
+                    target,
+                    action("devices.capabilities.range", "temperature", level),
+                    "температура изменена"
                 )
             }
             "set_volume", "volume" -> {
