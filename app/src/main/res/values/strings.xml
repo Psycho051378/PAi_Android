@@ -87,6 +87,14 @@
 
     <!-- SettingsScreen -->
     <string name="settings_title">Настройки</string>
+    <string name="settings_help">Помощь</string>
+    <string name="settings_help_desc">Инструкции по настройке и возможностям приложения</string>
+    <string name="help_title">Помощь</string>
+    <string name="help_intro">Справка по приложению. Агент отвечает на эти вопросы из этой же базы знаний — спроси: «как настроить Yandex Smart Home» или «где взять токен Xiaomi».</string>
+    <string name="help_search_hint">Найти: Yandex, Xiaomi, память, разрешения…</string>
+    <string name="help_empty">Ничего не найдено. Попробуй другой запрос или спроси агента в чате.</string>
+    <string name="help_open_settings">Открыть настройки</string>
+    <string name="help_clear_search">Очистить поиск</string>
     <string name="settings_ai_providers">AI провайдеры</string>
     <string name="settings_ai_providers_desc">Настройки API ключей и моделей AI</string>
     <string name="settings_ai_roles">Роли AI</string>

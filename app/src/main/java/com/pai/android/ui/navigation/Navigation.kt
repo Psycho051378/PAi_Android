@@ -8,6 +8,7 @@ import com.google.accompanist.navigation.animation.AnimatedNavHost
 import com.google.accompanist.navigation.animation.rememberAnimatedNavController
 import com.google.accompanist.navigation.animation.composable
 import com.pai.android.ui.screens.AboutScreen
+import com.pai.android.ui.screens.AppHelpScreen
 import com.pai.android.ui.screens.LogTerminalScreen
 import com.pai.android.ui.screens.AgentTaskHistoryScreen
 import com.pai.android.ui.screens.AppearanceSettingsScreen
@@ -88,6 +89,7 @@ sealed class Screen(val route: String) {
     object AppearanceSettings : Screen("appearance_settings")
     object ProactiveSettings : Screen("proactive_settings")
     object About : Screen("about")
+    object Help : Screen("app_help")
     object LogTerminal : Screen("log_terminal")
     object MemoryManagement : Screen("memory_management")
     object Projects : Screen("projects")
@@ -234,7 +236,18 @@ fun PaiNavigation(
         ) {
             AboutScreen(navController = navController)
         }
-        
+
+        // Встроенная справка: общая база знаний с навыком app_help
+        composable(
+            route = Screen.Help.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            AppHelpScreen(navController = navController)
+        }
+
         // Log Terminal
         composable(
             route = Screen.LogTerminal.route
