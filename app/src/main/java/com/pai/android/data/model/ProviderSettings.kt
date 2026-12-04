@@ -125,7 +125,11 @@ data class ProviderSettings(
             )
             
             // Логирование для отладки
-            println("🔧 ProviderSettings.createDefault: provider=${provider}, apiKey=${apiKey}, isDefault=$isDefault, model=${provider.defaultModel}")
+            println(
+                "🔧 ProviderSettings.createDefault: provider=$provider, " +
+                    "apiKey=${if (apiKey.isNullOrBlank()) "missing" else "set"}, " +
+                    "isDefault=$isDefault, model=${provider.defaultModel}"
+            )
             println("🔧 ProviderSettings.createDefault: maxTokens=$maxTokens, modelMaxContext=$modelMaxContext, modelMaxOutput=$modelMaxOutput")
             
             return settings

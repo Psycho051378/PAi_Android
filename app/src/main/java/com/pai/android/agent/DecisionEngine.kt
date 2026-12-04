@@ -1866,21 +1866,29 @@ listOf(
             return processWatchTask(query)
         }
 
+        val scheduledContext = buildScheduledContext(context)
+
         // Короткие reminders (<100 chars) — быстро, без инструментов
-        if (query.length < 100 && !query.contains("почт") && !query.contains("email") 
+        if (query.length < 100 && !query.contains("почт") && !query.contains("email")
             && !query.contains("письм") && !query.contains("пиши")
             && !query.contains("search") && !query.contains("найд")
             && !query.contains("провер") && !query.contains("монитор")) {
-            println("📅 SchedulerTask: короткий reminder, без инструментов")
+            println("📅 SchedulerTask: короткий ответ без инструментов")
             val response = aiRepository.sendMessage(
                 messages = listOf(com.pai.android.data.model.Message.createUserMessage("scheduler", query)),
-                systemPrompt = buildDateAwarePrompt(
-                    "You are a helpful AI assistant. Be CONCISE. " +
-                    "Reply in the user's language."
-                ),
-                memoryContext = context
+                systemPrompt = buildScheduledTaskPrompt(),
+                memoryContext = scheduledContext,
+                plainCompletion = isPersonalDaySummary(query)
             )
-            val text = response.getOrNull()?.text ?: "ok"
+            val text = response.getOrNull()?.text?.trim().orEmpty()
+            if (text.isBlank()) {
+                val error = response.exceptionOrNull()?.message
+                    ?: "Модель вернула пустой ответ"
+                return AgentResponse.Error(
+                    error = "Не удалось выполнить задачу: $error",
+                    details = null
+                )
+            }
             return AgentResponse.Success(answer = text, thoughts = listOf("Scheduler: short"), actions = emptyList())
         }
 
@@ -1911,7 +1919,19 @@ listOf(
             } catch (_: Exception) { "" }
         } else ""
 
-        val enhancedContext = if (emailContext.isNotBlank()) "$context\n$emailContext" else context
+        val enhancedContext = buildString {
+            append(scheduledContext)
+            if (emailContext.isNotBlank()) {
+                appendLine()
+                append(emailContext)
+            }
+            appendLine()
+            appendLine(
+                "РЕЖИМ ЗАПЛАНИРОВАННОЙ ЗАДАЧИ: верни только готовый текст для пользователя. " +
+                    "Не показывай DSML, XML, JSON, вызовы инструментов, код или рассуждения. " +
+                    "Если использовал инструменты — кратко изложи результат."
+            )
+        }
 
         // Всё остальное — ReAct цикл с полными инструментами
         println("📅 SchedulerTask: ReAct с инструментами")
@@ -1920,6 +1940,51 @@ listOf(
             context = enhancedContext,
             fileAttachmentNames = emptyList()
         )
+    }
+
+    /**
+     * Личное резюме дня не требует инструментов: данные уже лежат в контексте.
+     * Для новостей и погоды ReAct оставляем — им нужны web/weather tools.
+     */
+    private fun isPersonalDaySummary(query: String): Boolean {
+        val q = query.lowercase(Locale("ru"))
+        return q.contains("резюме дня") ||
+            q.contains("вечернее резюме") ||
+            q.contains("итоги дня") ||
+            q.contains("итог дня") ||
+            q.contains("day summary")
+    }
+
+    /**
+     * Отдельный промпт для запланированных задач: без инструкций про файлы,
+     * Python и intent=COMMAND, которые подталкивали модель к tool-call.
+     */
+    private fun buildScheduledTaskPrompt(): String {
+        val today = SimpleDateFormat("dd MMMM yyyy", Locale("ru")).format(Date())
+        return ScheduledTaskPrompt.build(today)
+    }
+
+    /**
+     * Контекст для запланированных задач: устройство, уведомления, задачи и
+     * дневная память. Это позволяет «Вечернему резюме» отвечать по фактам,
+     * а не сканировать файлы приложения.
+     */
+    private suspend fun buildScheduledContext(base: String): String = buildString {
+        append(base.trim())
+        val device = runCatching { contextEngine.formatForPrompt() }.getOrDefault("")
+        if (device.isNotBlank()) {
+            appendLine()
+            appendLine()
+            appendLine("КОНТЕКСТ УСТРОЙСТВА:")
+            append(device.trim())
+        }
+        val daily = runCatching { memoryRepository.getDailyMemory() }.getOrNull()
+        if (!daily?.content.isNullOrBlank()) {
+            appendLine()
+            appendLine()
+            appendLine("ДНЕВНАЯ ПАМЯТЬ ЗА СЕГОДНЯ:")
+            append(daily.content.trim().take(4000))
+        }
     }
 
     /**
