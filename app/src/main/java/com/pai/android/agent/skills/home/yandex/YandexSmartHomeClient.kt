@@ -53,7 +53,9 @@ class YandexSmartHomeClient @Inject constructor(
                     .put("actions", actions)
             )
         )
-        return request("POST", "/v1.0/devices/actions", body)
+        val response = request("POST", "/v1.0/devices/actions", body)
+        ensureActionResults(response)
+        return response
     }
 
     /**
@@ -63,7 +65,9 @@ class YandexSmartHomeClient @Inject constructor(
      */
     suspend fun executeGroupActions(groupId: String, actions: JSONArray): JSONObject {
         val body = JSONObject().put("actions", actions)
-        return request("POST", "/v1.0/groups/${encode(groupId)}/actions", body)
+        val response = request("POST", "/v1.0/groups/${encode(groupId)}/actions", body)
+        ensureActionResults(response)
+        return response
     }
 
     /** Сценарий запускается пустым POST. */
@@ -115,6 +119,28 @@ class YandexSmartHomeClient @Inject constructor(
             throw e
         } catch (e: Exception) {
             throw YandexApiException(0, "Yandex API: ${e.message ?: "сетевая ошибка"}")
+        }
+    }
+
+    /**
+     * Даже при status=ok отдельная capability может вернуть action_result=ERROR.
+     * Не показываем пользователю ложный успех.
+     */
+    private fun ensureActionResults(json: JSONObject) {
+        val devices = json.optJSONArray("devices") ?: return
+        devices.forEachObject { device ->
+            val capabilities = device.optJSONArray("capabilities") ?: return@forEachObject
+            capabilities.forEachObject { cap ->
+                val result = cap.optJSONObject("state")?.optJSONObject("action_result")
+                    ?: return@forEachObject
+                val status = result.optString("status")
+                if (status.isNotBlank() && !status.equals("DONE", ignoreCase = true)) {
+                    val message = result.optString("error_message").ifBlank {
+                        result.optString("error_code").ifBlank { "действие не выполнено ($status)" }
+                    }
+                    throw YandexApiException(0, "Yandex: $message")
+                }
+            }
         }
     }
 

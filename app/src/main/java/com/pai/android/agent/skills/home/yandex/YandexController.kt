@@ -219,6 +219,17 @@ class YandexController @Inject constructor(
                     ControlResult(false, error = "Это не сценарий Yandex")
                 }
             }
+            "status", "get_status" -> {
+                val state = readState(ip, port)
+                ControlResult(
+                    true,
+                    state?.describe() ?: when (target.kind) {
+                        YandexDeviceMapper.KIND_SCENARIO -> "сценарий готов к запуску"
+                        YandexDeviceMapper.KIND_GROUP -> "группа доступна"
+                        else -> "нет данных"
+                    }
+                )
+            }
             else -> ControlResult(false, error = "Неизвестная команда Yandex: $command")
         }
     }

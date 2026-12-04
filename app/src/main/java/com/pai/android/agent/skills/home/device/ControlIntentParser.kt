@@ -81,6 +81,15 @@ object ControlIntentParser {
             return "set_humidity"
         }
 
+        // Yandex-сценарии и громкость
+        if (query.contains("сценари") || query.contains("scenario")) return "run_scenario"
+        if (query.contains("громкость") || query.contains("volume")) return "set_volume"
+        if (query.contains("без звука") || query.contains("mute") ||
+            query.contains("пауза") || query.contains("pause")
+        ) {
+            return "toggle"
+        }
+
         return when {
             // Charge / return to base
             query.contains("на зарядк") || query.contains("на базу") ||
@@ -171,6 +180,16 @@ object ControlIntentParser {
     }
 
     private fun detectTargetName(query: String): String? {
+        // «запусти сценарий Утро» → имя сценария
+        Regex("(?:сценари[йя]|scenario)\\s+(.+)", RegexOption.IGNORE_CASE)
+            .find(query)
+            ?.groupValues
+            ?.get(1)
+            ?.trim()
+            ?.trim('"', '\'')
+            ?.takeIf { it.isNotBlank() }
+            ?.let { return it }
+
         // Ищем "лампу 2" → "Lamp 2"
         val patterns = listOf(
             Regex("ламп[уаы]?\\s+(\\d+)", RegexOption.IGNORE_CASE),
@@ -237,6 +256,26 @@ object ControlIntentParser {
                     raw.contains("комфорт") -> "favorite"
                 raw.contains("авто") || raw.contains("auto") -> "auto"
                 else -> raw
+            }
+        }
+
+        // Громкость
+        Regex("(?:громкость|volume)\\s*(\\d{1,3})", RegexOption.IGNORE_CASE)
+            .find(query)
+            ?.groupValues
+            ?.get(1)
+            ?.toIntOrNull()
+            ?.let { params["level"] = it.coerceIn(0, 100) }
+
+        // Mute / пауза
+        when {
+            query.contains("без звука") || query.contains("mute") -> {
+                params["instance"] = "mute"
+                params["value"] = true
+            }
+            query.contains("пауза") || query.contains("pause") -> {
+                params["instance"] = "pause"
+                params["value"] = true
             }
         }
 

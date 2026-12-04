@@ -7,6 +7,7 @@ import com.pai.android.agent.skills.HomeSkill
 import com.pai.android.agent.skills.home.device.DeviceCommand
 import com.pai.android.agent.skills.home.device.SmartHomeDispatcher
 import com.pai.android.agent.skills.home.router.RouterScanner
+import com.pai.android.agent.skills.home.yandex.YandexSyncManager
 import com.pai.android.data.model.DeviceProtocol
 import com.pai.android.data.model.DeviceType
 import com.pai.android.data.model.SmartHomeDevice
@@ -16,9 +17,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+enum class HomeSource { LOCAL, YANDEX }
 
 /** Устройство в представлении домашнего радара. */
 data class HomeDeviceUi(
@@ -26,7 +31,8 @@ data class HomeDeviceUi(
     val group: String?,
     val fixture: String?,
     val type: DeviceType,
-    val protocol: DeviceProtocol
+    val protocol: DeviceProtocol,
+    val source: HomeSource = HomeSource.LOCAL
 ) {
     val name: String
         get() = device.displayName.ifBlank {
@@ -41,6 +47,8 @@ data class HomeDashboardUiState(
     val devices: List<HomeDeviceUi> = emptyList(),
     val rooms: List<String> = emptyList(),
     val selectedRoom: String? = null,
+    val selectedSource: HomeSource? = null,
+    val yandexNetworkId: String? = null,
     val loading: Boolean = true,
     val scanning: Boolean = false,
     val lastScan: Long? = null,
@@ -48,10 +56,21 @@ data class HomeDashboardUiState(
     val actionMessage: String? = null,
     val error: String? = null
 ) {
+    val sources: List<HomeSource>
+        get() = devices.map { it.source }.distinct()
+
+    /** Устройства выбранного источника (Wi-Fi / Yandex) и комнаты. */
+    val sourceDevices: List<HomeDeviceUi>
+        get() = selectedSource?.let { source -> devices.filter { it.source == source } } ?: devices
+
+    val visibleRooms: List<String>
+        get() = sourceDevices.mapNotNull { it.group }.distinct()
+            .sortedWith(String.CASE_INSENSITIVE_ORDER)
+
     val visibleDevices: List<HomeDeviceUi>
         get() = selectedRoom?.let { room ->
-            devices.filter { it.group == room }
-        } ?: devices
+            sourceDevices.filter { it.group == room }
+        } ?: sourceDevices
 
     val presentCount: Int
         get() = devices.count { it.device.present }
@@ -94,13 +113,19 @@ class HomeDashboardViewModel @Inject constructor(
                             networkId = snapshot.networkId,
                             devices = snapshot.devices,
                             rooms = snapshot.rooms,
-                            selectedRoom = current.selectedRoom?.takeIf { it in snapshot.rooms },
+                            selectedRoom = current.selectedRoom?.takeIf { room ->
+                                snapshot.devices.any { it.group == room }
+                            },
+                            selectedSource = current.selectedSource?.takeIf { source ->
+                                snapshot.devices.any { it.source == source }
+                            },
+                            yandexNetworkId = snapshot.yandexNetworkId,
                             lastScan = snapshot.lastScan,
                             loading = false,
                             error = null
                         )
                     }
-                    snapshot.networkId?.let(::observe)
+                    observe(snapshot.networkId, snapshot.yandexNetworkId)
                 }
                 .onFailure { error ->
                     _state.update {
@@ -152,14 +177,20 @@ class HomeDashboardViewModel @Inject constructor(
                         networkId = snapshot.networkId,
                         devices = snapshot.devices,
                         rooms = snapshot.rooms,
-                        selectedRoom = current.selectedRoom?.takeIf { it in snapshot.rooms },
+                        selectedRoom = current.selectedRoom?.takeIf { room ->
+                            snapshot.devices.any { it.group == room }
+                        },
+                        selectedSource = current.selectedSource?.takeIf { source ->
+                            snapshot.devices.any { it.source == source }
+                        },
+                        yandexNetworkId = snapshot.yandexNetworkId,
                         lastScan = snapshot.lastScan,
                         scanning = false,
                         lastScanCount = snapshot.devices.count { it.device.present },
                         error = null
                     )
                 }
-                snapshot.networkId?.let(::observe)
+                observe(snapshot.networkId, snapshot.yandexNetworkId)
             } catch (error: Exception) {
                 _state.update {
                     it.copy(
@@ -173,6 +204,17 @@ class HomeDashboardViewModel @Inject constructor(
 
     fun selectRoom(room: String?) {
         _state.update { it.copy(selectedRoom = room) }
+    }
+
+    fun selectSource(source: HomeSource?) {
+        _state.update { current ->
+            current.copy(
+                selectedSource = source,
+                selectedRoom = current.selectedRoom?.takeIf { room ->
+                    current.devices.any { it.source == (source ?: it.source) && it.group == room }
+                }
+            )
+        }
     }
 
     fun clearError() {
@@ -283,7 +325,7 @@ class HomeDashboardViewModel @Inject constructor(
 
     /** Все записи, относящиеся к тому же физическому хосту (IP или MAC). */
     private suspend fun relatedDevices(device: HomeDeviceUi): List<SmartHomeDevice> {
-        val networkId = _state.value.networkId ?: return listOf(device.device)
+        val networkId = device.device.networkId
         return repository.getDevices(networkId).filter {
             it.id == device.device.id ||
                 it.mac == device.device.mac ||
@@ -291,20 +333,29 @@ class HomeDashboardViewModel @Inject constructor(
         }
     }
 
-    private fun observe(networkId: String) {
+    private fun observe(localNetworkId: String?, yandexNetworkId: String?) {
         observeJob?.cancel()
+        val localFlow = localNetworkId?.let { repository.observeDevices(it) } ?: flowOf(emptyList())
+        val yandexFlow = yandexNetworkId?.let { repository.observeDevices(it) } ?: flowOf(emptyList())
         observeJob = viewModelScope.launch {
-            repository.observeDevices(networkId).collect { rawDevices ->
-                val devices = mapDevices(rawDevices)
-                val rooms = roomsOf(devices)
-                _state.update { current ->
-                    current.copy(
-                        devices = devices,
-                        rooms = rooms,
-                        selectedRoom = current.selectedRoom?.takeIf { it in rooms }
+            combine(localFlow, yandexFlow) { local, yandex -> local to yandex }
+                .collect { (local, yandex) ->
+                    val devices = mergeMapped(
+                        mapDevices(local, HomeSource.LOCAL),
+                        mapDevices(yandex, HomeSource.YANDEX)
                     )
+                    val rooms = roomsOf(devices)
+                    _state.update { current ->
+                        current.copy(
+                            devices = devices,
+                            rooms = rooms,
+                            selectedRoom = current.selectedRoom?.takeIf { it in rooms },
+                            selectedSource = current.selectedSource?.takeIf { source ->
+                                devices.any { it.source == source }
+                            }
+                        )
+                    }
                 }
-            }
         }
     }
 
@@ -312,26 +363,46 @@ class HomeDashboardViewModel @Inject constructor(
         val ssid = routerScanner.getCurrentSsid()
         val gatewayIp = routerScanner.getGatewayIp()
         val network = ssid?.let { repository.getNetworkBySsid(it) }
-        val rawDevices = network?.let { repository.getDevices(it.id) }.orEmpty()
-        val devices = mapDevices(rawDevices)
+        val yandexNetwork = repository.getNetworkBySsid(YandexSyncManager.NETWORK_SSID)
+        val localRaw = network?.let { repository.getDevices(it.id) }.orEmpty()
+        val yandexRaw = yandexNetwork?.let { repository.getDevices(it.id) }.orEmpty()
+        val devices = mergeMapped(
+            mapDevices(localRaw, HomeSource.LOCAL),
+            mapDevices(yandexRaw, HomeSource.YANDEX)
+        )
         return Snapshot(
             ssid = ssid,
             gatewayIp = gatewayIp,
             networkId = network?.id,
+            yandexNetworkId = yandexNetwork?.id,
             devices = devices,
             rooms = roomsOf(devices),
             lastScan = network?.lastScan
         )
     }
 
-    private fun mapDevices(rawDevices: List<SmartHomeDevice>): List<HomeDeviceUi> {
+    private fun mergeMapped(
+        local: List<HomeDeviceUi>,
+        yandex: List<HomeDeviceUi>
+    ): List<HomeDeviceUi> {
+        return (local + yandex).sortedWith(
+            compareByDescending<HomeDeviceUi> { it.device.present }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+
+    private fun mapDevices(
+        rawDevices: List<SmartHomeDevice>,
+        source: HomeSource = HomeSource.LOCAL
+    ): List<HomeDeviceUi> {
         val mapped = rawDevices.map { device ->
             HomeDeviceUi(
                 device = device,
                 group = repository.deviceGroup(device),
                 fixture = repository.deviceFixture(device),
                 type = DeviceType.fromString(device.deviceType),
-                protocol = DeviceProtocol.fromString(device.protocol)
+                protocol = DeviceProtocol.fromString(device.protocol),
+                source = source
             )
         }
 
@@ -364,6 +435,7 @@ class HomeDashboardViewModel @Inject constructor(
         val ssid: String?,
         val gatewayIp: String?,
         val networkId: String?,
+        val yandexNetworkId: String?,
         val devices: List<HomeDeviceUi>,
         val rooms: List<String>,
         val lastScan: Long?

@@ -73,10 +73,10 @@ object YandexCapabilityMapper {
                 type == "devices.capabilities.color_setting" -> {
                     val models = params.opt("color_model")
                     val text = models?.toString().orEmpty().lowercase()
-                    if (text.contains("rgb") || text.contains("hsv")) {
+                    if (text.contains("rgb")) {
                         addIfMissing(result, Capability(CapabilityType.RGB, "Цвет"))
                     }
-                    if (text.contains("temperature_k")) {
+                    if (text.contains("temperature_k") || params.has("temperature_k")) {
                         addIfMissing(
                             result,
                             Capability(

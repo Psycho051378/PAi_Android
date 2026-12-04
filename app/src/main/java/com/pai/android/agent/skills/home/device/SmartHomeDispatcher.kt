@@ -339,9 +339,15 @@ class SmartHomeDispatcher @Inject constructor(
         if (manageable.isEmpty()) {
             return "⚠️ Найденные устройства не поддерживают управление (нет протокола)."
         }
+        val actionable = manageable.filter {
+            CapabilityRegistry.supportsAction(it, intent.action)
+        }
+        if (actionable.isEmpty()) {
+            return "⚠️ Ни одно устройство не поддерживает действие ${actionLabel(intent.action)}."
+        }
 
         val results = mutableListOf<String>()
-        for (found in manageable) {
+        for (found in actionable) {
             val device = resolveMiioTarget(found)
             val controller = router.getController(device.protocol)
             if (controller == null) {

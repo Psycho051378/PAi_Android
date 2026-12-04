@@ -483,6 +483,9 @@
     <string name="home_dashboard_space_title">Home space</string>
     <string name="home_dashboard_space_desc">Each dot is a device on the current network.</string>
     <string name="home_dashboard_all_rooms">All</string>
+    <string name="home_dashboard_source_all">All sources</string>
+    <string name="home_dashboard_source_local">Wi-Fi</string>
+    <string name="home_dashboard_source_yandex">Yandex</string>
     <string name="home_dashboard_room_empty">No devices in this room yet</string>
     <string name="home_dashboard_network_summary">%1$d devices · %2$d rooms</string>
     <string name="home_dashboard_last_scan">Last scan: %1$s</string>
@@ -508,6 +511,7 @@
     <string name="home_device_turn_on">Turn on</string>
     <string name="home_device_turn_off">Turn off</string>
     <string name="home_device_status">Status</string>
+    <string name="home_device_run_scenario">Run scenario</string>
     <string name="home_device_brightness">Brightness</string>
     <string name="home_device_color">Color</string>
     <string name="home_device_color_red">Red</string>
@@ -566,6 +570,17 @@
     <string name="manufacturer_auth_tplink_clear">Clear</string>
     <string name="manufacturer_auth_tplink_save">Save</string>
     <string name="manufacturer_auth_yandex_placeholder">Yandex.Station support will be added later.</string>
+    <string name="manufacturer_auth_yandex_title">Yandex Smart Home</string>
+    <string name="manufacturer_auth_yandex_description">Control Stations, lights, sockets, appliances and scenarios through the official Yandex IoT API.</string>
+    <string name="manufacturer_auth_yandex_token_label">OAuth token</string>
+    <string name="manufacturer_auth_yandex_hint">Requires a token with iot:view and iot:control scopes. Stored encrypted.</string>
+    <string name="manufacturer_auth_yandex_connect">Save and sync</string>
+    <string name="manufacturer_auth_yandex_sync">Sync</string>
+    <string name="manufacturer_auth_yandex_disconnect">Disconnect</string>
+    <string name="manufacturer_auth_yandex_connected">Connected</string>
+    <string name="manufacturer_auth_yandex_syncing">Syncing…</string>
+    <string name="manufacturer_auth_yandex_stats">%1$d devices · %2$d scenarios</string>
+    <string name="manufacturer_auth_yandex_last_sync">Last sync: %1$s</string>
     <string name="manufacturer_auth_token_instruction">Xiaomi devices (vacuum, humidifier) require a device token to be controlled locally. Enter the token manually (32 hex chars), obtained via third-party tools (e.g., Mi Home app backup dump).</string>
     <string name="manufacturer_auth_token_saved">✅ Token saved</string>
     <string name="manufacturer_auth_clear">Clear</string>

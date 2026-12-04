@@ -225,24 +225,150 @@ fun ManufacturerSettingsScreen(
                 }
             }
 
-            // Заглушка Яндекс
-            PaiCard(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🔜", fontSize = 20.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Яндекс", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
+            YandexCard(
+                state = state.yandex,
+                onTokenChange = viewModel::updateYandexToken,
+                onConnect = viewModel::saveYandexToken,
+                onSync = viewModel::syncYandex,
+                onDisconnect = viewModel::disconnectYandex
+            )
+        }
+    }
+    }
+}
+
+@Composable
+private fun YandexCard(
+    state: com.pai.android.ui.viewmodel.YandexCredentials,
+    onTokenChange: (String) -> Unit,
+    onConnect: () -> Unit,
+    onSync: () -> Unit,
+    onDisconnect: () -> Unit
+) {
+    var showToken by remember { mutableStateOf(false) }
+    val fmt = remember { java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()) }
+
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("☁️", fontSize = 20.sp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.manufacturer_auth_yandex_title),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                if (state.connected) {
                     Text(
-                        stringResource(R.string.manufacturer_auth_yandex_placeholder),
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
+                        stringResource(R.string.manufacturer_auth_yandex_connected),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.tertiary
                     )
                 }
             }
+
+            Text(
+                stringResource(R.string.manufacturer_auth_yandex_description),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            if (state.connected) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    stringResource(
+                        R.string.manufacturer_auth_yandex_stats,
+                        state.deviceCount,
+                        state.scenarioCount
+                    ),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                state.lastSync?.let {
+                    Text(
+                        stringResource(
+                            R.string.manufacturer_auth_yandex_last_sync,
+                            fmt.format(java.util.Date(it))
+                        ),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (state.syncing) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.manufacturer_auth_yandex_syncing),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDisconnect) {
+                        Text(
+                            stringResource(R.string.manufacturer_auth_yandex_disconnect),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(onClick = onSync, enabled = !state.syncing) {
+                        Text(stringResource(R.string.manufacturer_auth_yandex_sync))
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = state.token,
+                    onValueChange = onTokenChange,
+                    label = { Text(stringResource(R.string.manufacturer_auth_yandex_token_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = if (showToken) {
+                        androidx.compose.ui.text.input.VisualTransformation.None
+                    } else {
+                        androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        TextButton(onClick = { showToken = !showToken }) {
+                            Text(
+                                if (showToken) stringResource(R.string.manufacturer_auth_tplink_hide)
+                                else stringResource(R.string.manufacturer_auth_tplink_show),
+                                fontSize = 12.sp
+                            )
+                        }
+                    },
+                    supportingText = {
+                        Text(
+                            stringResource(R.string.manufacturer_auth_yandex_hint),
+                            fontSize = 11.sp
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onConnect,
+                    enabled = state.token.isNotBlank() && !state.syncing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.manufacturer_auth_yandex_connect))
+                }
+            }
+
+            state.error?.let { error ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = error,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
-    }
     }
 }
 

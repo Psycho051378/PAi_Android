@@ -102,6 +102,7 @@ import com.pai.android.data.model.DeviceType
 import com.pai.android.presentation.home.HomeDashboardUiState
 import com.pai.android.presentation.home.HomeDashboardViewModel
 import com.pai.android.presentation.home.HomeDeviceUi
+import com.pai.android.presentation.home.HomeSource
 import com.pai.android.ui.navigation.Screen
 import com.pai.android.ui.theme.PaiAmbientBackground
 import com.pai.android.ui.theme.PaiCard
@@ -251,7 +252,29 @@ fun HomeDashboardScreen(
                         }
                     }
 
-                    if (state.rooms.isNotEmpty()) {
+                    if (state.sources.size > 1) {
+                        item {
+                            PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                                PaiFilterChip(
+                                    selected = state.selectedSource == null,
+                                    label = stringResource(R.string.home_dashboard_source_all),
+                                    onClick = { viewModel.selectSource(null) }
+                                )
+                                state.sources.forEach { source ->
+                                    PaiFilterChip(
+                                        selected = state.selectedSource == source,
+                                        label = when (source) {
+                                            HomeSource.LOCAL -> stringResource(R.string.home_dashboard_source_local)
+                                            HomeSource.YANDEX -> stringResource(R.string.home_dashboard_source_yandex)
+                                        },
+                                        onClick = { viewModel.selectSource(source) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.visibleRooms.isNotEmpty()) {
                         item {
                             PaiChipRow(contentPadding = PaddingValues(0.dp)) {
                                 PaiFilterChip(
@@ -259,7 +282,7 @@ fun HomeDashboardScreen(
                                     label = stringResource(R.string.home_dashboard_all_rooms),
                                     onClick = { viewModel.selectRoom(null) }
                                 )
-                                state.rooms.forEach { room ->
+                                state.visibleRooms.forEach { room ->
                                     PaiFilterChip(
                                         selected = state.selectedRoom == room,
                                         label = room,
@@ -394,7 +417,7 @@ fun HomeDashboardScreen(
 
         DeviceDetailSheet(
             device = device,
-            rooms = state.rooms,
+            rooms = state.visibleRooms,
             fixtures = existingFixtures,
             onDismiss = { selectedDeviceId = null },
             onControl = { action, params ->
@@ -934,7 +957,11 @@ private fun HomeDeviceCard(
                     )
                 }
                 Text(
-                    text = device.device.ip,
+                    text = if (device.protocol == DeviceProtocol.YANDEX) {
+                        stringResource(R.string.home_dashboard_source_yandex)
+                    } else {
+                        device.device.ip
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -959,7 +986,8 @@ private val supportedControlProtocols = setOf(
     DeviceProtocol.TASMOTA,
     DeviceProtocol.GENERIC_HTTP,
     DeviceProtocol.WLED,
-    DeviceProtocol.TPLINK_KASA
+    DeviceProtocol.TPLINK_KASA,
+    DeviceProtocol.YANDEX
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -977,6 +1005,9 @@ private fun DeviceDetailSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val canControl = device.protocol in supportedControlProtocols
+    val isYandexScenario = device.protocol == DeviceProtocol.YANDEX && runCatching {
+        org.json.JSONObject(device.device.metadata).optString("yandex_kind") == "scenario"
+    }.getOrDefault(false)
     var name by remember(device.device.id) { mutableStateOf(device.name) }
     var room by remember(device.device.id) { mutableStateOf(device.group.orEmpty()) }
     var fixture by remember(device.device.id) { mutableStateOf(device.fixture.orEmpty()) }
@@ -1020,7 +1051,17 @@ private fun DeviceDetailSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${device.type.displayName} · ${device.protocol.displayName} · ${device.device.ip}",
+                        text = buildString {
+                            append(device.type.displayName)
+                            append(" · ")
+                            append(device.protocol.displayName)
+                            if (device.protocol == DeviceProtocol.YANDEX) {
+                                append(" · Yandex Smart Home")
+                            } else {
+                                append(" · ")
+                                append(device.device.ip)
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1227,28 +1268,43 @@ private fun DeviceDetailSheet(
                     }
 
                     else -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                        if (isYandexScenario) {
                             OutlinedButton(
-                                onClick = { onControl("turn_on", emptyMap()) },
-                                modifier = Modifier.weight(1f)
+                                onClick = { onControl("run_scenario", emptyMap()) },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(stringResource(R.string.home_device_turn_on))
+                                Text(stringResource(R.string.home_device_run_scenario))
                             }
                             OutlinedButton(
-                                onClick = { onControl("turn_off", emptyMap()) },
-                                modifier = Modifier.weight(1f)
+                                onClick = { onControl("get_status", emptyMap()) },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(stringResource(R.string.home_device_turn_off))
+                                Text(stringResource(R.string.home_device_status))
                             }
-                        }
-                        OutlinedButton(
-                            onClick = { onControl("get_status", emptyMap()) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.home_device_status))
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onControl("turn_on", emptyMap()) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(stringResource(R.string.home_device_turn_on))
+                                }
+                                OutlinedButton(
+                                    onClick = { onControl("turn_off", emptyMap()) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(stringResource(R.string.home_device_turn_off))
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { onControl("get_status", emptyMap()) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.home_device_status))
+                            }
                         }
                     }
                 }

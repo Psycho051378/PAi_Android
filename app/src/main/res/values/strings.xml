@@ -535,6 +535,9 @@
     <string name="home_dashboard_space_title">Пространство дома</string>
     <string name="home_dashboard_space_desc">Каждая точка — устройство в текущей сети.</string>
     <string name="home_dashboard_all_rooms">Все</string>
+    <string name="home_dashboard_source_all">Все источники</string>
+    <string name="home_dashboard_source_local">Wi-Fi</string>
+    <string name="home_dashboard_source_yandex">Yandex</string>
     <string name="home_dashboard_room_empty">В этой комнате пока нет устройств</string>
     <string name="home_dashboard_network_summary">Устройств: %1$d · комнат: %2$d</string>
     <string name="home_dashboard_last_scan">Последнее сканирование: %1$s</string>
@@ -560,6 +563,7 @@
     <string name="home_device_turn_on">Включить</string>
     <string name="home_device_turn_off">Выключить</string>
     <string name="home_device_status">Статус</string>
+    <string name="home_device_run_scenario">Запустить сценарий</string>
     <string name="home_device_brightness">Яркость</string>
     <string name="home_device_color">Цвет</string>
     <string name="home_device_color_red">Красный</string>
@@ -624,6 +628,17 @@
     <string name="manufacturer_auth_tplink_clear">Очистить</string>
     <string name="manufacturer_auth_tplink_save">Сохранить</string>
     <string name="manufacturer_auth_yandex_placeholder">Поддержка Яндекс.Станции будет добавлена позже.</string>
+    <string name="manufacturer_auth_yandex_title">Yandex Smart Home</string>
+    <string name="manufacturer_auth_yandex_description">Управление Станциями, лампами, розетками, техникой и сценариями через официальный Yandex IoT API.</string>
+    <string name="manufacturer_auth_yandex_token_label">OAuth-токен</string>
+    <string name="manufacturer_auth_yandex_hint">Нужен токен с правами iot:view и iot:control. Хранится зашифрованным.</string>
+    <string name="manufacturer_auth_yandex_connect">Сохранить и синхронизировать</string>
+    <string name="manufacturer_auth_yandex_sync">Синхронизировать</string>
+    <string name="manufacturer_auth_yandex_disconnect">Отключить</string>
+    <string name="manufacturer_auth_yandex_connected">Подключено</string>
+    <string name="manufacturer_auth_yandex_syncing">Синхронизация…</string>
+    <string name="manufacturer_auth_yandex_stats">%1$d устройств · %2$d сценариев</string>
+    <string name="manufacturer_auth_yandex_last_sync">Последняя синхронизация: %1$s</string>
     <string name="manufacturer_auth_token_instruction">Для управления устройствами Xiaomi (пылесос, увлажнитель) необходим device token. Введи токен вручную (32 hex-символа), полученный через сторонние утилиты (например, дамп Mi Home приложения).</string>
     <string name="manufacturer_auth_token_saved">✅ Токен сохранён</string>
     <string name="manufacturer_auth_clear">Очистить</string>

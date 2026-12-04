@@ -2,6 +2,8 @@ package com.pai.android.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pai.android.agent.skills.home.yandex.YandexAuthRepository
+import com.pai.android.agent.skills.home.yandex.YandexSyncManager
 import com.pai.android.data.local.SmartHomeDao
 import com.pai.android.data.model.DeviceProtocol
 import com.pai.android.data.model.DeviceType
@@ -28,16 +30,29 @@ data class TpLinkCredentials(
     val enabled: Boolean = false
 )
 
+data class YandexCredentials(
+    val token: String = "",
+    val connected: Boolean = false,
+    val syncing: Boolean = false,
+    val deviceCount: Int = 0,
+    val scenarioCount: Int = 0,
+    val lastSync: Long? = null,
+    val error: String? = null
+)
+
 data class ManufacturerUiState(
     val devices: List<MiioDeviceEntry> = emptyList(),
-    val tpLink: TpLinkCredentials = TpLinkCredentials()
+    val tpLink: TpLinkCredentials = TpLinkCredentials(),
+    val yandex: YandexCredentials = YandexCredentials()
 )
 
 @HiltViewModel
 class ManufacturerSettingsViewModel @Inject constructor(
     private val smartHomeRepository: SmartHomeRepository,
     private val smartHomeDao: SmartHomeDao,
-    private val manufacturerRepository: ManufacturerRepository
+    private val manufacturerRepository: ManufacturerRepository,
+    private val yandexAuthRepository: YandexAuthRepository,
+    private val yandexSyncManager: YandexSyncManager
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ManufacturerUiState())
@@ -46,6 +61,7 @@ class ManufacturerSettingsViewModel @Inject constructor(
     init {
         loadDevices()
         loadTpLink()
+        loadYandex()
     }
 
     fun loadDevices() {
@@ -59,6 +75,7 @@ class ManufacturerSettingsViewModel @Inject constructor(
 
                 val miioDevices = allNets.flatMap { net ->
                     smartHomeRepository.getDevices(net.id)
+                        .filter { it.protocol != DeviceProtocol.YANDEX.name }
                         .filter(::mayNeedMiioToken)
                 }
                     // Одна карточка на физическое устройство. Если токен уже
@@ -145,6 +162,114 @@ class ManufacturerSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             manufacturerRepository.delete("tplink")
             _state.value = _state.value.copy(tpLink = TpLinkCredentials())
+        }
+    }
+
+    // ==================== Yandex Smart Home ====================
+
+    fun loadYandex() {
+        viewModelScope.launch {
+            try {
+                val connected = yandexAuthRepository.isConnected()
+                val counts = if (connected) yandexSyncManager.syncedCounts() else 0 to 0
+                val lastSync = yandexAuthRepository.lastSync().takeIf { it > 0 }
+                _state.value = _state.value.copy(
+                    yandex = _state.value.yandex.copy(
+                        connected = connected,
+                        deviceCount = counts.first,
+                        scenarioCount = counts.second,
+                        lastSync = lastSync
+                    )
+                )
+            } catch (e: Exception) {
+                println("ManufacturerSettingsVM: loadYandex error: ${e.message}")
+            }
+        }
+    }
+
+    fun updateYandexToken(token: String) {
+        _state.value = _state.value.copy(
+            yandex = _state.value.yandex.copy(token = token, error = null)
+        )
+    }
+
+    fun saveYandexToken() {
+        val token = _state.value.yandex.token.trim()
+        if (token.isBlank()) {
+            _state.value = _state.value.copy(
+                yandex = _state.value.yandex.copy(error = "Введи OAuth-токен Yandex")
+            )
+            return
+        }
+        viewModelScope.launch {
+            try {
+                yandexAuthRepository.saveToken(token)
+                _state.value = _state.value.copy(
+                    yandex = _state.value.yandex.copy(
+                        token = "",
+                        connected = true,
+                        error = null
+                    )
+                )
+                syncYandex()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    yandex = _state.value.yandex.copy(
+                        error = e.message ?: "Не удалось сохранить токен"
+                    )
+                )
+            }
+        }
+    }
+
+    fun syncYandex() {
+        if (_state.value.yandex.syncing) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(
+                yandex = _state.value.yandex.copy(syncing = true, error = null)
+            )
+            try {
+                if (!yandexAuthRepository.isConnected()) {
+                    _state.value = _state.value.copy(
+                        yandex = _state.value.yandex.copy(
+                            syncing = false,
+                            connected = false,
+                            error = "Сначала сохрани OAuth-токен Yandex"
+                        )
+                    )
+                    return@launch
+                }
+                val result = yandexSyncManager.sync()
+                _state.value = _state.value.copy(
+                    yandex = _state.value.yandex.copy(
+                        connected = true,
+                        syncing = false,
+                        deviceCount = result.devices,
+                        scenarioCount = result.scenarios,
+                        lastSync = System.currentTimeMillis(),
+                        error = null
+                    )
+                )
+                loadDevices()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    yandex = _state.value.yandex.copy(
+                        syncing = false,
+                        error = e.message ?: "Синхронизация Yandex не удалась"
+                    )
+                )
+            }
+        }
+    }
+
+    fun disconnectYandex() {
+        viewModelScope.launch {
+            yandexAuthRepository.clear()
+            yandexSyncManager.deleteSyncedData()
+            _state.value = _state.value.copy(
+                yandex = YandexCredentials()
+            )
+            loadDevices()
         }
     }
 
