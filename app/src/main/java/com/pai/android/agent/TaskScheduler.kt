@@ -216,10 +216,19 @@ class TaskScheduler @Inject constructor(
             )
             when (response) {
                 is AgentResponse.Success -> {
-                    val answer = response.answer.trim()
-                    finishTask(task, nowMs, "SUCCESS", answer)
-                    if (deliver) deliverResult(task, answer)
-                    answer
+                    val raw = response.answer
+                    val answer = AssistantOutputSanitizer.sanitize(raw).trim()
+                    if (answer.isBlank() && raw.isNotBlank()) {
+                        val error = "Модель вернула технический ответ без текста. " +
+                            "Повторите задачу или выберите другую модель."
+                        finishTask(task, nowMs, "FAILED", error)
+                        if (deliver) deliverResult(task, "❌ $error")
+                        null
+                    } else {
+                        finishTask(task, nowMs, "SUCCESS", answer)
+                        if (deliver) deliverResult(task, answer)
+                        answer
+                    }
                 }
                 is AgentResponse.Error -> {
                     val error = response.error.ifBlank { "неизвестная ошибка" }
@@ -254,7 +263,7 @@ class TaskScheduler @Inject constructor(
     }
 
     private fun deliverResult(task: ScheduledTask, text: String) {
-        val clean = text.trim()
+        val clean = AssistantOutputSanitizer.sanitize(text).trim()
         if (clean.isBlank()) return
         val silent = clean.equals("ok", ignoreCase = true) || clean.length < 5
         if (silent) return

@@ -2,6 +2,7 @@ package com.pai.android.data.repository
 
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import com.pai.android.agent.AssistantOutputSanitizer
 import com.pai.android.agent.LocalAiInteraction
 import com.pai.android.agent.LocalReActAgent
 import com.pai.android.agent.LocalToolDescriptions
@@ -65,7 +66,9 @@ class AiRepository @Inject constructor(
         planExecuted: Boolean = false,
         parentIsHybridSubStep: Boolean = false,
         maxTokensOverride: Int? = null,
-        thinkingEnabledOverride: Boolean? = null
+        thinkingEnabledOverride: Boolean? = null,
+        /** Отключить ReAct-инструменты для обычного текстового ответа. */
+        plainCompletion: Boolean = false
     ): Result<AiResponse> = withContext(defaultDispatcher) {
       
         if (parentIsHybridSubStep) {
@@ -74,7 +77,12 @@ class AiRepository @Inject constructor(
         try {
             // Определяем настройки провайдера
             val settings = providerSettings ?: settingsRepository.getDefaultSettings()
-            println("🔧 AiRepository.sendMessage: settings=${settings?.provider}, model=${settings?.getEffectiveModel()}, apiKey=${settings?.apiKey}, isValid=${settings?.isValid()}")
+            println(
+                "🔧 AiRepository.sendMessage: settings=${settings?.provider}, " +
+                    "model=${settings?.getEffectiveModel()}, " +
+                    "apiKey=${if (settings?.apiKey.isNullOrBlank()) "missing" else "set"}, " +
+                    "isValid=${settings?.isValid()}"
+            )
             if (settings == null || !settings.isValid()) {
                 println("❌ AiRepository.sendMessage: нет валидных настроек провайдера")
                 return@withContext Result.failure(IllegalStateException("No valid AI provider configured"))
@@ -122,7 +130,12 @@ class AiRepository @Inject constructor(
                                 if (!systemPrompt.isNullOrBlank()) { append(systemPrompt.trim()); append("\n\n") }
                                 if (!memoryContext.isNullOrBlank()) { append(memoryContext.trim()); append("\n\n") }
                             }.trimEnd()
-                            return@withContext handleLocalInference(localSettings, messages, fullSystemContext.ifEmpty { null })
+                            return@withContext handleLocalInference(
+                                localSettings,
+                                messages,
+                                fullSystemContext.ifEmpty { null },
+                                plainCompletion = plainCompletion
+                            )
                         } else {
                             println("⚠️ SmartRouter: LOCAL decision but LiteRT not configured, falling back to network")
                         }
@@ -287,7 +300,16 @@ class AiRepository @Inject constructor(
             
             // LITE_RT: реальный вызов локальной модели
             if (settings.provider == AiProvider.LITE_RT) {
-                val localResult = handleLocalInference(settings, messages, systemPrompt)
+                val localSystem = listOfNotNull(
+                    systemPrompt?.takeIf { it.isNotBlank() },
+                    memoryContext?.takeIf { it.isNotBlank() }
+                ).joinToString("\n\n").ifBlank { null }
+                val localResult = handleLocalInference(
+                    settings,
+                    messages,
+                    localSystem,
+                    plainCompletion = plainCompletion
+                )
                 return@withContext localResult
             }
 
@@ -319,11 +341,20 @@ class AiRepository @Inject constructor(
                         }
                     }
                     
-                    val content = if (toolCalls != null) {
+                    val rawContent = if (toolCalls != null) {
                         val text = chatResponse.getContent()
                         if (text.isNotBlank()) text else ""
                     } else {
                         chatResponse.getContent()
+                    }
+                    val content = AssistantOutputSanitizer.sanitize(rawContent)
+                    if (content.isBlank() && AssistantOutputSanitizer.hasToolMarkup(rawContent)) {
+                        return@withContext Result.failure(
+                            IllegalStateException(
+                                "Модель вернула технический tool-call без текста. " +
+                                    "Повторите запрос или выберите другую модель."
+                            )
+                        )
                     }
                     
                     val aiResponse = AiResponse.success(
@@ -523,7 +554,16 @@ class AiRepository @Inject constructor(
             
             // LITE_RT: реальный вызов локальной модели
             if (settings.provider == AiProvider.LITE_RT) {
-                val localResult = handleLocalInference(settings, messages, systemPrompt, attachments = attachments)
+                val localSystem = listOfNotNull(
+                    systemPrompt?.takeIf { it.isNotBlank() },
+                    memoryContext?.takeIf { it.isNotBlank() }
+                ).joinToString("\n\n").ifBlank { null }
+                val localResult = handleLocalInference(
+                    settings,
+                    messages,
+                    localSystem,
+                    attachments = attachments
+                )
                 return@withContext localResult
             }
 
@@ -555,11 +595,20 @@ class AiRepository @Inject constructor(
                         }
                     }
                     
-                    val content = if (toolCalls != null) {
+                    val rawContent = if (toolCalls != null) {
                         val text = chatResponse.getContent()
                         if (text.isNotBlank()) text else ""
                     } else {
                         chatResponse.getContent()
+                    }
+                    val content = AssistantOutputSanitizer.sanitize(rawContent)
+                    if (content.isBlank() && AssistantOutputSanitizer.hasToolMarkup(rawContent)) {
+                        return@withContext Result.failure(
+                            IllegalStateException(
+                                "Модель вернула технический tool-call без текста. " +
+                                    "Повторите запрос или выберите другую модель."
+                            )
+                        )
                     }
                     
                     val aiResponse = AiResponse.success(
@@ -644,7 +693,8 @@ class AiRepository @Inject constructor(
         settings: ProviderSettings,
         messages: List<com.pai.android.data.model.Message>,
         systemPrompt: String?,
-        attachments: List<Attachment> = emptyList()
+        attachments: List<Attachment> = emptyList(),
+        plainCompletion: Boolean = false
     ): Result<AiResponse> {
         val modelName = settings.localModelName.ifBlank { settings.modelName ?: "gemma-4-e2b" }
         com.pai.android.agent.DecisionEngine.processingModelName = modelName
@@ -667,7 +717,7 @@ class AiRepository @Inject constructor(
             val imageCount = attachments.count { it.type == AttachmentType.IMAGE }
             
             // ReAct-режим: только текст, с инструментами
-            val useReAct = imageCount == 0 && localAiInteraction.isLoaded()
+            val useReAct = imageCount == 0 && localAiInteraction.isLoaded() && !plainCompletion
             
             val result: Result<String> = if (useReAct) {
                 println("🔧 LocalReAct: запуск с инструментами для '$modelName'...")
@@ -765,11 +815,19 @@ class AiRepository @Inject constructor(
             }
             
             return if (result.isSuccess) {
-                Result.success<AiResponse>(AiResponse.success(
-                    text = result.getOrThrow(),
-                    provider = AiProvider.LITE_RT,
-                    modelUsed = modelName
-                ))
+                val rawText = result.getOrThrow()
+                val cleanText = AssistantOutputSanitizer.sanitize(rawText)
+                if (cleanText.isBlank() && AssistantOutputSanitizer.hasToolMarkup(rawText)) {
+                    Result.failure<AiResponse>(
+                        Exception("Модель вернула технический tool-call без текста. Повторите запрос.")
+                    )
+                } else {
+                    Result.success<AiResponse>(AiResponse.success(
+                        text = cleanText,
+                        provider = AiProvider.LITE_RT,
+                        modelUsed = modelName
+                    ))
+                }
             } else {
                 Result.failure<AiResponse>(Exception(
                     "Ошибка локальной генерации: ${result.exceptionOrNull()?.message}"

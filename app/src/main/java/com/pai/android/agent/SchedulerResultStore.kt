@@ -52,7 +52,7 @@ class SchedulerResultStore @Inject constructor(
     val pending: StateFlow<List<SchedulerResult>> = _pending.asStateFlow()
 
     fun enqueue(taskId: String, taskName: String, text: String) {
-        val clean = text.trim()
+        val clean = AssistantOutputSanitizer.sanitize(text).trim()
         if (clean.isBlank()) return
         val result = SchedulerResult(
             id = UUID.randomUUID().toString(),
@@ -85,7 +85,7 @@ class SchedulerResultStore @Inject constructor(
         return runCatching {
             gson.fromJson(raw, Snapshot::class.java)?.results.orEmpty().mapNotNull { dto ->
                 val id = dto.id?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                val text = dto.text.orEmpty()
+                val text = AssistantOutputSanitizer.sanitize(dto.text.orEmpty()).trim()
                 if (text.isBlank()) return@mapNotNull null
                 SchedulerResult(
                     id = id,
