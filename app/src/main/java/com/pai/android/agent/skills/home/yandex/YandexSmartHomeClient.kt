@@ -93,8 +93,15 @@ class YandexSmartHomeClient @Inject constructor(
         if (method == "GET") {
             builder.get()
         } else {
-            val payload = body?.toString() ?: ""
-            builder.post(payload.toRequestBody(JSON))
+            val payload = body?.toString()
+            builder.post(
+                if (payload != null) {
+                    payload.toRequestBody(JSON)
+                } else {
+                    // Сценарий запускается пустым POST без тела.
+                    ByteArray(0).toRequestBody(null)
+                }
+            )
         }
 
         try {
