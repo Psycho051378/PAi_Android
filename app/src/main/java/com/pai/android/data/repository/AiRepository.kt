@@ -726,6 +726,29 @@ class AiRepository @Inject constructor(
                                     "Error: ${e.message}"
                                 }
                             }
+                        } else if (name.equals("app_help", ignoreCase = true)) {
+                            val helpSkill = skillRegistry.getSkill("app_help")
+                            if (helpSkill == null) {
+                                "Error: app_help is not registered"
+                            } else {
+                                try {
+                                    val anyArgs = args.mapValues { it.value as Any }.toMutableMap()
+                                    if ((anyArgs["command"] as? String).isNullOrBlank()) {
+                                        anyArgs["command"] = "help_search"
+                                    }
+                                    if ((anyArgs["query"] as? String).isNullOrBlank()) {
+                                        anyArgs["query"] = prompt
+                                    }
+                                    when (val result = helpSkill.execute(anyArgs)) {
+                                        is SkillResult.Success -> result.message
+                                        is SkillResult.Error -> "Error: ${result.message}"
+                                        is SkillResult.ConfirmationRequired ->
+                                            "Confirmation needed: ${result.question}"
+                                    }
+                                } catch (e: Exception) {
+                                    "Error: ${e.message}"
+                                }
+                            }
                         } else {
                             "Error: unknown tool '$name'. Available: ${LocalToolDescriptions.ALLOWED_TOOL_NAMES.joinToString(", ")}"
                         }
