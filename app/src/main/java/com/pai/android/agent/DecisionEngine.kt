@@ -1926,8 +1926,7 @@ listOf(
             val result = homeSkill.execute(
                 mapOf(
                     "command" to "home_control",
-                    "query" to query,
-                    "local_only" to true
+                    "query" to query
                 )
             )
             return when (result) {
