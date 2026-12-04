@@ -1,0 +1,1185 @@
+package com.pai.android.agent.help
+
+/**
+ * Единая база знаний о самом приложении.
+ *
+ * Её используют:
+ *  - навык `app_help` (ответы агента);
+ *  - экран «Помощь» в настройках;
+ *  - компактная карта приложения для ai_chat.
+ *
+ * Тексты намеренно хранятся в коде, а не в strings.xml: один и тот же
+ * источник нужен и UI, и агенту, и тестам. Секретов здесь быть не должно.
+ */
+
+private fun String.isRussian(): Boolean = startsWith("ru", ignoreCase = true)
+
+enum class HelpCategory(
+    val titleRu: String,
+    val titleEn: String
+) {
+    START("С чего начать", "Getting started"),
+    SMART_HOME("Умный дом", "Smart home"),
+    AI("AI и провайдеры", "AI and providers"),
+    DATA("Память и задачи", "Memory and tasks"),
+    SYSTEM("Система", "System"),
+    SECURITY("Безопасность", "Security");
+
+    fun title(lang: String): String = if (lang.isRussian()) titleRu else titleEn
+}
+
+data class HelpArticle(
+    val id: String,
+    val category: HelpCategory,
+    val route: String?,
+    val keywords: List<String>,
+    val titleRu: String,
+    val titleEn: String,
+    val summaryRu: String,
+    val summaryEn: String,
+    val bodyRu: String,
+    val bodyEn: String
+) {
+    fun title(lang: String): String = if (lang.isRussian()) titleRu else titleEn
+    fun summary(lang: String): String = if (lang.isRussian()) summaryRu else summaryEn
+    fun body(lang: String): String = if (lang.isRussian()) bodyRu else bodyEn
+}
+
+object AppHelpCatalog {
+
+    private val STOP_WORDS = setOf(
+        "как", "где", "для", "что", "это", "мне", "можно", "нужно", "или", "при",
+        "the", "how", "where", "what", "for", "with", "and", "you", "your", "can",
+        "get", "set", "use", "from", "into", "этот", "эту", "его", "она", "они"
+    )
+
+    val articles: List<HelpArticle> = listOf(
+        HelpArticle(
+            id = "quick_start",
+            category = HelpCategory.START,
+            route = null,
+            keywords = listOf(
+                "начать", "старт", "помощь", "help", "умеешь", "возможности", "функции",
+                "features", "capabilities", "what can you do", "пользоваться", "guide"
+            ),
+            titleRu = "С чего начать",
+            titleEn = "Getting started",
+            summaryRu = "Короткая карта приложения и первых шагов.",
+            summaryEn = "A short map of the app and the first steps.",
+            bodyRu = """
+                PAI — агент, который работает на телефоне. С ним можно общаться обычным языком,
+                а он сам выбирает инструменты: интернет, файлы, память, календарь, звонки,
+                сообщения и умный дом.
+
+                Первые шаги:
+                1. Настройки → AI провайдеры: выбери облачного провайдера и вставь API-ключ
+                   либо скачай локальную модель LiteRT.
+                2. Настройки → Разрешения: выдай нужные доступы. Для уведомлений нужно
+                   отдельное специальное разрешение Android.
+                3. Настройки → Дом: включи навык «Дом», если его нет в списке (Магазин навыков),
+                   затем просканируй Wi-Fi.
+                4. Для Yandex и Xiaomi открой Дом → шестерёнка «Настройки сети» →
+                   «Авторизация производителей».
+
+                Что умеет агент:
+                • отвечать на вопросы и искать в интернете;
+                • читать и создавать файлы, запускать Python;
+                • запоминать факты и вести дневную память;
+                • ставить напоминания и регулярные задачи;
+                • звонить, писать SMS, работать с контактами и календарём;
+                • управлять умным домом: Wi-Fi-устройства, Yandex Smart Home, Home Assistant;
+                • запускать приложения и помогать с проектами;
+                • работать голосом через Vosk и TTS.
+
+                Если не знаешь, где находится настройка, спроси: «как настроить Yandex Smart Home»,
+                «где взять токен Xiaomi», «как работает память». Агент ответит из этой справки.
+            """.trimIndent(),
+            bodyEn = """
+                PAI is an agent that runs on your phone. Talk to it naturally; it chooses the
+                tools itself: web, files, memory, calendar, calls, messages and smart home.
+
+                First steps:
+                1. Settings → AI providers: choose a cloud provider and paste an API key,
+                   or download a local LiteRT model.
+                2. Settings → Permissions: grant the required access. Notifications need a
+                   separate Android special permission.
+                3. Settings → Home: enable the Home skill if it is not listed (Skill Store),
+                   then scan your Wi-Fi.
+                4. For Yandex and Xiaomi open Home → gear "Network settings" →
+                   "Manufacturer authorization".
+
+                What the agent can do:
+                • answer questions and search the web;
+                • read and create files, run Python;
+                • remember facts and keep daily memory;
+                • create reminders and recurring tasks;
+                • call, send SMS, work with contacts and calendar;
+                • control smart home devices: local Wi-Fi, Yandex Smart Home, Home Assistant;
+                • launch apps and help with projects;
+                • work by voice with Vosk and TTS.
+
+                If you cannot find a setting, ask: "how do I set up Yandex Smart Home",
+                "where do I get a Xiaomi token", "how does memory work". The agent answers
+                from this same guide.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "capabilities",
+            category = HelpCategory.START,
+            route = null,
+            keywords = listOf(
+                "умеешь", "можешь", "возможности", "функции", "features", "capabilities",
+                "what can you do", "что ты умеешь", "список", "list"
+            ),
+            titleRu = "Что умеет агент",
+            titleEn = "What the agent can do",
+            summaryRu = "Полный список основных навыков и инструментов.",
+            summaryEn = "The full list of core skills and tools.",
+            bodyRu = """
+                Основные навыки PAI:
+                • Web: поиск и чтение страниц.
+                • Файлы: создание, чтение, поиск, редактирование, перемещение.
+                • Python: вычисления и небольшие скрипты на устройстве.
+                • Память: факты, дневные записи, связи между людьми и событиями.
+                • Планировщик: напоминания, повторяющиеся задачи, cron.
+                • Связь: звонки, SMS, email, контакты.
+                • Календарь: просмотр, поиск и создание событий.
+                • Геолокация: текущее место, гео-напоминания, маршруты.
+                • Приложения: поиск, запуск, информация, настройки, страница в магазине.
+                • Умный дом: сканирование Wi-Fi, комнаты, группы ламп, Yandex, Home Assistant.
+                • Голос: офлайн-распознавание Vosk, озвучка TTS, wake word.
+                • Проекты: генерация и проверка многофайловых проектов.
+                • Навыки: установка внешних Python-навыков из Магазина.
+
+                Локальная модель LiteRT работает без интернета, но знает меньше
+                инструментов. Для сложных задач лучше облачный провайдер.
+            """.trimIndent(),
+            bodyEn = """
+                Core PAI skills:
+                • Web: search and page reading.
+                • Files: create, read, search, edit, move.
+                • Python: on-device calculations and small scripts.
+                • Memory: facts, daily notes, people/event links.
+                • Scheduler: reminders, recurring tasks, cron.
+                • Communication: calls, SMS, email, contacts.
+                • Calendar: view, search and create events.
+                • Location: current place, geofence reminders, routes.
+                • Apps: search, launch, info, settings, store page.
+                • Smart home: Wi-Fi scan, rooms, lamp groups, Yandex, Home Assistant.
+                • Voice: offline Vosk recognition, TTS, wake word.
+                • Projects: generate and verify multi-file projects.
+                • Skills: install external Python skills from the Store.
+
+                The local LiteRT model works offline but knows fewer tools. Use a cloud
+                provider for complex tasks.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "yandex",
+            category = HelpCategory.SMART_HOME,
+            route = "manufacturer_settings",
+            keywords = listOf(
+                "yandex", "яндекс", "яндекса", "алиса", "станция", "станции", "iot", "oauth",
+                "токен", "token", "smart home", "умный дом", "сценарий", "сценарии",
+                "устройство", "устройства", "настро", "настройк", "подключ"
+            ),
+            titleRu = "Yandex Smart Home",
+            titleEn = "Yandex Smart Home",
+            summaryRu = "Как получить токен, подключить Yandex и синхронизировать устройства.",
+            summaryEn = "How to get a token, connect Yandex and sync devices.",
+            bodyRu = """
+                Что нужно: OAuth access token с правами iot:view и iot:control.
+                Client ID и client secret приложению не нужны — не вставляй secret в PAI.
+
+                Где взять токен:
+                • Его выдаёт OAuth-приложение или сервис авторизации Яндекса с доступом
+                  к умному дому. Для личной проверки можно использовать debug-токен.
+                • Убедись, что в токене включены оба scope: iot:view (чтение) и
+                  iot:control (управление). Без них API вернёт 403.
+                • Токен — секрет. Не отправляй его в чат, скриншоты или GitHub.
+
+                Подключение:
+                1. Настройки → Дом (если пункта нет — включи навык «Дом» в Магазине навыков).
+                2. Шестерёнка «Настройки сети» в правом верхнем углу.
+                3. Прокрути вниз до «Авторизация производителей» → Yandex Smart Home.
+                4. Вставь OAuth-токен и нажми «Сохранить и синхронизировать».
+                5. После синхронизации открой Дом. В фильтре источников появятся
+                   «Все источники / Wi-Fi / Yandex».
+
+                Что синхронизируется:
+                • устройства: лампы, розетки, станции, телевизоры, климат, датчики;
+                • сценарии — отдельной секцией «Сценарии»;
+                • группы — best-effort, если они есть в аккаунте.
+
+                Важно:
+                • Yandex-устройства облачные: без интернета они недоступны.
+                • Токен хранится зашифрованным через Android Keystore.
+                • Если API вернул 401 — это не access token или он истёк.
+                • Если 403 — не хватает scope iot:view/iot:control; перевыпусти токен.
+                • Для сценариев и комнат нажми «Синхронизировать» после изменений в Яндексе.
+            """.trimIndent(),
+            bodyEn = """
+                You need an OAuth access token with iot:view and iot:control scopes.
+                PAI does not need a client ID or client secret — never paste the secret here.
+
+                Where to get the token:
+                • A Yandex OAuth app or authorization service with smart-home access issues it.
+                  A debug token is fine for personal testing.
+                • Make sure both scopes are enabled: iot:view (read) and iot:control (control).
+                  Without them the API returns 403.
+                • The token is a secret. Do not send it to chat, screenshots or GitHub.
+
+                Connect:
+                1. Settings → Home (if missing, enable the Home skill in the Skill Store).
+                2. Gear "Network settings" in the top-right corner.
+                3. Scroll down to "Manufacturer authorization" → Yandex Smart Home.
+                4. Paste the OAuth token and tap "Save and sync".
+                5. Open Home. The source filter will show "All sources / Wi-Fi / Yandex".
+
+                What syncs:
+                • devices: lights, sockets, speakers, TVs, climate, sensors;
+                • scenarios in a separate "Scenarios" section;
+                • groups as best-effort if your account has them.
+
+                Important:
+                • Yandex devices are cloud-only; they do not work without internet.
+                • The token is encrypted with Android Keystore.
+                • 401 means the value is not an access token or it expired.
+                • 403 means iot:view/iot:control is missing; reissue the token.
+                • Tap "Sync" after changing rooms or scenarios in Yandex.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "xiaomi",
+            category = HelpCategory.SMART_HOME,
+            route = "manufacturer_settings",
+            keywords = listOf(
+                "xiaomi", "сяоми", "ксиоми", "miio", "mi home", "токен", "token",
+                "увлажн", "увлажнитель", "пылес", "пылесос", "робот", "roborock",
+                "humidifier", "vacuum", "настро", "подключ"
+            ),
+            titleRu = "Xiaomi и MiIO-токены",
+            titleEn = "Xiaomi and MiIO tokens",
+            summaryRu = "Где взять 32-символьный токен и как подключить увлажнитель или пылесос.",
+            summaryEn = "Where to get the 32-character token and connect a humidifier or vacuum.",
+            bodyRu = """
+                Xiaomi-устройствам нужен локальный MiIO-токен — 32 шестнадцатеричных символа.
+                PAI не просит пароль от аккаунта Xiaomi и не отправляет токен в облако.
+
+                Где взять токен:
+                • Через открытый инструмент Xiaomi Cloud Tokens Extractor по своему аккаунту
+                  Xiaomi (он показывает токены устройств).
+                • Либо из Mi Home на устройстве с root, если ты понимаешь риски.
+                • Токен — секрет. Не отправляй его в чат и не коммить в Git.
+
+                Подключение:
+                1. Подключи телефон к той же Wi-Fi-сети, что и устройство.
+                2. Настройки → Дом → просканируй сеть, чтобы PAI увидел устройство.
+                3. Дом → шестерёнка «Настройки сети» → вниз до
+                   «Авторизация производителей» → карточка Xiaomi.
+                4. Для каждого устройства вставь свой токен и нажми «Сохранить».
+                5. Вернись в Дом и проверь статус устройства.
+
+                Если устройств несколько:
+                • токен хранится отдельно для каждого устройства;
+                • можно ввести токены для увлажнителя и пылесоса независимо.
+
+                Если устройство недоступно:
+                • проверь IP и токен (чужой токен даёт timeout);
+                • устройство должно быть в той же подсети, без изоляции клиентов;
+                • увлажнители Xiaomi бывают MIoT-only — PAI поддерживает ca7/ca6/ca4
+                  и legacy-модели, для неизвестной модели доступны только чтение и питание;
+                • перезапусти сканирование, если IP изменился.
+
+                Важно: токен Xiaomi хранится локально в конфигурации устройства.
+                Относись к нему как к паролю и не делай бэкапы в недоверенные места.
+            """.trimIndent(),
+            bodyEn = """
+                Xiaomi devices need a local MiIO token — 32 hexadecimal characters.
+                PAI never asks for your Xiaomi account password and does not send the token
+                to the cloud.
+
+                Where to get the token:
+                • Use the open-source Xiaomi Cloud Tokens Extractor with your own Xiaomi account
+                  (it lists device tokens).
+                • Or read it from Mi Home on a rooted device if you understand the risks.
+                • The token is a secret. Do not send it to chat or commit it to Git.
+
+                Connect:
+                1. Put the phone on the same Wi-Fi network as the device.
+                2. Settings → Home → scan the network so PAI discovers the device.
+                3. Home → gear "Network settings" → scroll to
+                   "Manufacturer authorization" → Xiaomi card.
+                4. Paste each device's token and tap "Save".
+                5. Return to Home and check the device status.
+
+                Multiple devices:
+                • the token is stored per device;
+                • humidifier and vacuum tokens are independent.
+
+                If the device is unavailable:
+                • check the IP and token (a wrong token times out);
+                • keep the device on the same subnet without client isolation;
+                • some Xiaomi humidifiers are MIoT-only — PAI supports ca7/ca6/ca4 and
+                  legacy models; unknown models are read-only with power control;
+                • rescan if the device IP changed.
+
+                Important: the Xiaomi token is stored locally in the device config.
+                Treat it like a password and do not back it up to untrusted places.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "home_screen",
+            category = HelpCategory.SMART_HOME,
+            route = "home_dashboard",
+            keywords = listOf(
+                "дом", "home", "комнат", "room", "сканир", "scan", "радар", "radar",
+                "ламп", "люстр", "свет", "light", "устройств", "device", "источник", "source",
+                "yandex", "wi-fi", "wifi"
+            ),
+            titleRu = "Экран «Дом»",
+            titleEn = "Home screen",
+            summaryRu = "Сканирование, комнаты, группы ламп и источники устройств.",
+            summaryEn = "Scanning, rooms, lamp groups and device sources.",
+            bodyRu = """
+                Экран «Дом» показывает устройства текущей Wi-Fi-сети и облачные источники.
+                Если пункта «Дом» нет в настройках, включи навык «Дом» в Магазине навыков.
+
+                Основное:
+                • «Сканировать» — ищет устройства в локальной сети. Обычный скан быстрый;
+                  глубокий скан включает дополнительные порты.
+                • Радар показывает найденные устройства и их состояние.
+                • Фильтр комнат появляется, когда у устройств есть комнаты.
+                • Нажми на устройство, чтобы включить/выключить, изменить яркость или цвет,
+                  переименовать, назначить комнату или удалить из памяти.
+                • «Группы ламп» объединяют несколько ламп в люстру/светильник и управляют
+                  ими одной командой.
+
+                Источники:
+                • «Все источники» — локальные и облачные устройства вместе.
+                • «Wi-Fi» — только устройства локальной сети.
+                • «Yandex» — устройства и сценарии Yandex Smart Home.
+
+                Полезно знать:
+                • два устройства с одинаковым именем — не обязательно дубликат: это могут быть
+                  разные устройства с разными ID;
+                • удаление убирает устройство из памяти PAI, но не из сети;
+                • после повторного скана удалённое устройство может появиться снова;
+                • локальные устройства работают без интернета, Yandex — только онлайн.
+            """.trimIndent(),
+            bodyEn = """
+                The Home screen shows devices on the current Wi-Fi network and cloud sources.
+                If Settings has no Home item, enable the Home skill in the Skill Store.
+
+                Basics:
+                • "Scan" discovers local devices. A normal scan is fast; a deep scan checks
+                  extra ports.
+                • The radar shows discovered devices and their state.
+                • Room filters appear when devices have rooms.
+                • Tap a device to power it, change brightness or color, rename it, assign a
+                  room, or remove it from memory.
+                • "Lamp groups" combine several lamps into one chandelier/fixture and control
+                  them together.
+
+                Sources:
+                • "All sources" — local and cloud devices together.
+                • "Wi-Fi" — local network devices only.
+                • "Yandex" — Yandex Smart Home devices and scenarios.
+
+                Good to know:
+                • two devices with the same name are not necessarily duplicates; they may be
+                  different devices with different IDs;
+                • deleting removes the device from PAI memory, not from the network;
+                • a deleted device may reappear after a new scan;
+                • local devices work offline; Yandex requires internet.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "router",
+            category = HelpCategory.SMART_HOME,
+            route = "router_settings",
+            keywords = listOf(
+                "роутер", "router", "keenetic", "asus", "openwrt", "mikrotik", "tp-link",
+                "d-link", "fritz", "unifi", "пароль", "password", "сеть", "network",
+                "arp", "vendor", "вендор"
+            ),
+            titleRu = "Роутер и настройки сети",
+            titleEn = "Router and network settings",
+            summaryRu = "Зачем нужен пароль роутера и как выбрать производителя.",
+            summaryEn = "Why a router password is needed and how to pick a vendor.",
+            bodyRu = """
+                Пароль роутера нужен только для чтения ARP-таблицы — так PAI быстрее
+                находит устройства и их MAC-адреса. Без него сканирование тоже работает,
+                но медленнее и менее точно.
+
+                Где настроить:
+                1. Дом → шестерёнка «Настройки сети».
+                2. Выбери производителя: Auto, TP-Link, Keenetic, ASUS, D-Link, OpenWrt,
+                   MikroTik, FRITZ!Box, UniFi.
+                3. Укажи IP, логин и пароль роутера, сохрани и проверь подключение.
+
+                Что важно:
+                • профиль хранится отдельно для каждой Wi-Fi-сети (SSID);
+                • Auto определяет вендора по ответу роутера;
+                • если роутер не поддерживается, остаются UPnP/SNMP и обычное сканирование;
+                • пароль хранится локально; не отправляй его в чат;
+                • SSH, бинарный RouterOS API и SNMP v3 не поддерживаются.
+
+                На этом же экране внизу находится «Авторизация производителей»
+                для Yandex и Xiaomi.
+            """.trimIndent(),
+            bodyEn = """
+                The router password is only used to read the ARP table, so PAI can find
+                devices and MAC addresses faster. Scanning still works without it, but it is
+                slower and less precise.
+
+                Where to configure:
+                1. Home → gear "Network settings".
+                2. Pick a vendor: Auto, TP-Link, Keenetic, ASUS, D-Link, OpenWrt, MikroTik,
+                   FRITZ!Box, UniFi.
+                3. Enter the router IP, username and password, save and test.
+
+                Important:
+                • the profile is stored per Wi-Fi network (SSID);
+                • Auto detects the vendor from the router response;
+                • unsupported routers still have UPnP/SNMP and normal scanning;
+                • the password stays local; do not send it to chat;
+                • SSH, binary RouterOS API and SNMP v3 are not supported.
+
+                The "Manufacturer authorization" section for Yandex and Xiaomi is at the
+                bottom of the same screen.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "home_assistant",
+            category = HelpCategory.SMART_HOME,
+            route = "router_settings",
+            keywords = listOf(
+                "home assistant", "homeassistant", "ha", "url", "токен", "token",
+                "долгоживущий", "long-lived", "сущност", "entity", "шлюз", "gateway"
+            ),
+            titleRu = "Home Assistant",
+            titleEn = "Home Assistant",
+            summaryRu = "Подключение локального или внешнего Home Assistant.",
+            summaryEn = "Connecting a local or remote Home Assistant.",
+            bodyRu = """
+                Home Assistant — необязательный шлюз. Он нужен, если устройство уже
+                подключено к HA и ты хочешь управлять им через PAI.
+
+                Подключение:
+                1. Дом → шестерёнка «Настройки сети».
+                2. Найди карточку Home Assistant.
+                3. Укажи URL (например, http://192.168.1.10:8123) и долгоживущий токен.
+                4. Сохрани и проверь подключение.
+
+                Важно:
+                • локальный HA должен быть доступен по Wi-Fi;
+                • самоподписанный HTTPS может не подключиться — локальный HTTP надёжнее;
+                • токен — секрет, не отправляй его в чат;
+                • сначала используй локальное управление Home, HA — для устройств,
+                  которых нет в локальном списке.
+            """.trimIndent(),
+            bodyEn = """
+                Home Assistant is an optional gateway. Use it when a device is already
+                connected to HA and you want to control it through PAI.
+
+                Connect:
+                1. Home → gear "Network settings".
+                2. Find the Home Assistant card.
+                3. Enter the URL (for example http://192.168.1.10:8123) and a long-lived token.
+                4. Save and test the connection.
+
+                Important:
+                • a local HA must be reachable over Wi-Fi;
+                • self-signed HTTPS may fail — local HTTP is more reliable;
+                • the token is a secret; do not send it to chat;
+                • use local Home control first; HA is for devices that exist only there.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "ai_providers",
+            category = HelpCategory.AI,
+            route = "provider_settings",
+            keywords = listOf(
+                "провайдер", "provider", "api", "ключ", "key", "deepseek", "openai",
+                "openrouter", "ollama", "litert", "модель", "model", "smart router",
+                "роутер", "router", "настро", "подключ"
+            ),
+            titleRu = "AI-провайдеры и модели",
+            titleEn = "AI providers and models",
+            summaryRu = "Ключи API, локальные модели, Smart Router и роли.",
+            summaryEn = "API keys, local models, Smart Router and roles.",
+            bodyRu = """
+                Где настроить: Настройки → AI провайдеры.
+
+                Облачные провайдеры:
+                • DeepSeek, OpenAI, OpenRouter или совместимый endpoint;
+                • нужен API-ключ, модель и иногда base URL;
+                • ключ хранится локально — не отправляй его в чат и не коммить в Git.
+
+                Локальные модели:
+                • Ollama — на компьютере в той же сети;
+                • LiteRT — модель скачивается на телефон и работает без интернета;
+                • локальная модель знает меньше инструментов и хуже справляется
+                  со сложными задачами.
+
+                Smart Router:
+                • Настройки → Smart Router;
+                • решает, отправить запрос в облако или локально;
+                • можно указать порог сложности и fallback при ошибке сети.
+
+                Роли:
+                • Настройки → AI роли;
+                • разные системные роли для чата и задач.
+
+                Если провайдер не отвечает, проверь ключ, баланс, base URL и интернет.
+            """.trimIndent(),
+            bodyEn = """
+                Where: Settings → AI providers.
+
+                Cloud providers:
+                • DeepSeek, OpenAI, OpenRouter or a compatible endpoint;
+                • you need an API key, model and sometimes a base URL;
+                • the key is stored locally — do not send it to chat or commit it to Git.
+
+                Local models:
+                • Ollama — runs on a computer on the same network;
+                • LiteRT — downloaded to the phone and works offline;
+                • a local model knows fewer tools and handles complex tasks worse.
+
+                Smart Router:
+                • Settings → Smart Router;
+                • decides whether to use cloud or local inference;
+                • supports a complexity threshold and network-error fallback.
+
+                Roles:
+                • Settings → AI roles;
+                • separate system roles for chat and tasks.
+
+                If a provider does not respond, check the key, balance, base URL and internet.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "memory",
+            category = HelpCategory.DATA,
+            route = "memory_management",
+            keywords = listOf(
+                "память", "memory", "факт", "fact", "запомн", "remember", "экспорт",
+                "export", "импорт", "import", "граф", "graph", "дневн", "daily",
+                "профиль", "profile"
+            ),
+            titleRu = "Память",
+            titleEn = "Memory",
+            summaryRu = "Факты, дневные записи, граф связей и экспорт/импорт.",
+            summaryEn = "Facts, daily notes, relationship graph and export/import.",
+            bodyRu = """
+                PAI хранит долговременную память и дневные записи.
+
+                Как пользоваться:
+                • скажи «запомни, что…» — агент сохранит факт;
+                • спроси «что ты знаешь обо мне» — агент найдёт профиль и связи;
+                • Настройки → Управление памятью — список фактов, поиск, редактирование,
+                  удаление, дневные записи и граф людей/событий;
+                • там же есть экспорт и импорт в Markdown.
+
+                Категории:
+                • личная информация, контакты, предпочтения, места, события;
+                • у фактов есть область видимости и уверенность.
+
+                Важно:
+                • память хранится на телефоне;
+                • перед экспортом проверь, нет ли в тексте секретов;
+                • удаление факта необратимо;
+                • дневные записи создаются автоматически, их можно просматривать.
+            """.trimIndent(),
+            bodyEn = """
+                PAI keeps long-term memory and daily notes.
+
+                How to use:
+                • say "remember that…" — the agent saves a fact;
+                • ask "what do you know about me" — the agent searches the profile and links;
+                • Settings → Memory management — facts, search, edit, delete, daily notes and
+                  the people/event graph;
+                • export and import are available there in Markdown.
+
+                Categories:
+                • personal info, contacts, preferences, places, events;
+                • facts have scope and confidence.
+
+                Important:
+                • memory is stored on the phone;
+                • check for secrets before exporting;
+                • deleting a fact is irreversible;
+                • daily notes are created automatically and can be browsed.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "scheduler",
+            category = HelpCategory.DATA,
+            route = "scheduler_tasks",
+            keywords = listOf(
+                "планировщик", "scheduler", "напомн", "напоминан", "reminder", "задач",
+                "task", "cron", "таймер", "timer", "кажд", "every", "расписан"
+            ),
+            titleRu = "Напоминания и задачи",
+            titleEn = "Reminders and tasks",
+            summaryRu = "Разовые напоминания, повторы и cron-задачи.",
+            summaryEn = "One-time reminders, repeating tasks and cron jobs.",
+            bodyRu = """
+                Планировщик запускает задачи по времени и умеет повторять их.
+
+                Примеры:
+                • «напомни через 20 минут выключить плиту»;
+                • «каждое утро в 8:00 присылай погоду»;
+                • «каждые 30 минут проверяй почту».
+
+                Где смотреть:
+                • Настройки → Запланированные задачи — список, запуск, удаление;
+                • в чате агент подтвердит создание задачи.
+
+                Важно:
+                • точные будильники зависят от разрешения Android и оптимизации батареи;
+                • при убитом процессе доставка может задержаться;
+                • WorkManager не гарантирует секундную точность;
+                • повторяющиеся задачи могут создать несколько записей — проверяй список.
+            """.trimIndent(),
+            bodyEn = """
+                The scheduler runs tasks by time and can repeat them.
+
+                Examples:
+                • "remind me in 20 minutes to turn off the stove";
+                • "every morning at 8:00 send me the weather";
+                • "check email every 30 minutes".
+
+                Where to look:
+                • Settings → Scheduled tasks — list, run now, delete;
+                • the agent confirms task creation in chat.
+
+                Important:
+                • exact alarms depend on Android permission and battery optimization;
+                • delivery may be delayed if the process is killed;
+                • WorkManager does not guarantee second-level precision;
+                • repeating tasks can create multiple entries — check the list.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "proactive",
+            category = HelpCategory.SYSTEM,
+            route = "proactive_settings",
+            keywords = listOf(
+                "проактив", "proactive", "уведомлен", "notification", "батаре", "battery",
+                "тихие часы", "quiet", "дайджест", "digest", "подсказк", "suggestion"
+            ),
+            titleRu = "Проактивный режим",
+            titleEn = "Proactive mode",
+            summaryRu = "Подсказки о батарее, календаре и уведомлениях.",
+            summaryEn = "Battery, calendar and notification suggestions.",
+            bodyRu = """
+                Проактивный режим сам предлагает полезные действия.
+
+                Где настроить: Настройки → Проактивный режим.
+
+                Что можно включить:
+                • предупреждения о низкой батарее;
+                • напоминания о событиях календаря;
+                • анализ уведомлений и пересылку важных в чат;
+                • тихие часы;
+                • дайджест низкоприоритетных подсказок;
+                • LLM-фильтр релевантности (отправляет текст подсказок провайдеру).
+
+                Для уведомлений нужно специальное разрешение Android:
+                Настройки → Специальные возможности → Слушать уведомления → PAI.
+                Также нужно разрешение на уведомления Android 13+.
+
+                Если подсказки не приходят, проверь доступ к уведомлениям, тихие часы
+                и оптимизацию батареи.
+            """.trimIndent(),
+            bodyEn = """
+                Proactive mode suggests useful actions on its own.
+
+                Where: Settings → Proactive mode.
+
+                What you can enable:
+                • low battery alerts;
+                • calendar event reminders;
+                • notification analysis and forwarding important ones to chat;
+                • quiet hours;
+                • a digest of low-priority suggestions;
+                • LLM relevance filter (sends suggestion text to the provider).
+
+                Notifications need a special Android permission:
+                Settings → Accessibility → Notification access → PAI.
+                Android 13+ also needs the notification runtime permission.
+
+                If suggestions do not arrive, check notification access, quiet hours and
+                battery optimization.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "permissions",
+            category = HelpCategory.SYSTEM,
+            route = "permissions_settings",
+            keywords = listOf(
+                "разрешен", "permission", "доступ", "access", "уведомлен", "notification",
+                "камер", "camera", "микрофон", "microphone", "контакт", "contact",
+                "sms", "звонк", "call", "геолокац", "location", "wi-fi", "wifi", "рядом",
+                "nearby", "батаре"
+            ),
+            titleRu = "Разрешения",
+            titleEn = "Permissions",
+            summaryRu = "Какие доступы нужны и где их выдать.",
+            summaryEn = "Which permissions are needed and where to grant them.",
+            bodyRu = """
+                Где управлять: Настройки → Разрешения. При первом запуске есть мастер
+                разрешений с кнопкой «Выдать все».
+
+                Основные группы:
+                • Уведомления — Android 13+.
+                • Микрофон — голосовой ввод.
+                • Камера — фото и зрение.
+                • Контакты — поиск и звонки по имени.
+                • Телефон — прямые звонки.
+                • SMS — отправка сообщений.
+                • Календарь — события.
+                • Геолокация — погода, гео-напоминания, маршруты.
+                • Wi-Fi и устройства рядом — сканирование локальной сети.
+                • Специальный доступ «Слушать уведомления» — проактивный режим.
+
+                Если функция не работает:
+                1. Проверь разрешение в Настройках → Разрешения.
+                2. Для уведомлений открой системные настройки специального доступа.
+                3. Отключи жёсткую оптимизацию батареи для PAI.
+                4. Перезапусти приложение после выдачи доступа.
+            """.trimIndent(),
+            bodyEn = """
+                Where: Settings → Permissions. The first launch also has a permission wizard
+                with a "Grant all" button.
+
+                Main groups:
+                • Notifications — Android 13+.
+                • Microphone — voice input.
+                • Camera — photos and vision.
+                • Contacts — search and calling by name.
+                • Phone — direct calls.
+                • SMS — sending messages.
+                • Calendar — events.
+                • Location — weather, geofence reminders, routes.
+                • Wi-Fi and nearby devices — local network scanning.
+                • Special "Notification access" — proactive mode.
+
+                If a feature does not work:
+                1. Check the permission in Settings → Permissions.
+                2. For notifications, open the system special-access settings.
+                3. Disable aggressive battery optimization for PAI.
+                4. Restart the app after granting access.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "voice",
+            category = HelpCategory.SYSTEM,
+            route = "voice_settings",
+            keywords = listOf(
+                "голос", "voice", "vosk", "tts", "озвуч", "wake word", "микрофон",
+                "microphone", "распозна", "speech", "язык", "language"
+            ),
+            titleRu = "Голосовое управление",
+            titleEn = "Voice control",
+            summaryRu = "Офлайн-распознавание, озвучка и wake word.",
+            summaryEn = "Offline recognition, speech output and wake word.",
+            bodyRu = """
+                PAI умеет слушать и говорить.
+
+                Где настроить: Настройки → Голосовое управление.
+
+                Что есть:
+                • Vosk — офлайн-распознавание речи;
+                • TTS — озвучка ответов;
+                • wake word — активация по слову;
+                • выбор языка и голоса.
+
+                Что нужно:
+                • разрешение на микрофон;
+                • скачанная модель Vosk для выбранного языка;
+                • для wake word — работающий foreground service.
+
+                Если распознавание не работает, проверь микрофон, модель и язык.
+                Локальное распознавание не отправляет звук в облако.
+            """.trimIndent(),
+            bodyEn = """
+                PAI can listen and speak.
+
+                Where: Settings → Voice control.
+
+                What is available:
+                • Vosk — offline speech recognition;
+                • TTS — spoken answers;
+                • wake word activation;
+                • language and voice selection.
+
+                Requirements:
+                • microphone permission;
+                • the Vosk model for the selected language downloaded;
+                • a running foreground service for wake word.
+
+                If recognition fails, check the microphone, model and language.
+                Local recognition does not send audio to the cloud.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "skills",
+            category = HelpCategory.SYSTEM,
+            route = "skill_store",
+            keywords = listOf(
+                "навык", "skill", "магазин", "store", "внешн", "external", "python",
+                "установ", "install", "включ", "enable", "отключ", "disable"
+            ),
+            titleRu = "Навыки и Магазин",
+            titleEn = "Skills and the Store",
+            summaryRu = "Встроенные и внешние навыки, включение и безопасность.",
+            summaryEn = "Built-in and external skills, enabling and safety.",
+            bodyRu = """
+                Навыки дают агенту новые возможности.
+
+                Где управлять: Настройки → Магазин навыков.
+
+                Что важно:
+                • встроенные навыки можно включать и выключать;
+                • если выключить «Дом», пункт «Дом» исчезнет из настроек;
+                • внешние навыки — это Python-скрипты; устанавливай только из доверенных
+                  источников и проверяй код;
+                • новый навык, созданный агентом, сохраняется выключенным до проверки;
+                • некоторые внешние навыки могут требовать интернет или разрешения.
+
+                Если навык не появляется, обнови список и проверь, что он включён.
+            """.trimIndent(),
+            bodyEn = """
+                Skills add new abilities to the agent.
+
+                Where: Settings → Skill Store.
+
+                Important:
+                • built-in skills can be enabled or disabled;
+                • disabling Home hides the Home item from Settings;
+                • external skills are Python scripts; install only from trusted sources and
+                  review the code;
+                • a skill created by the agent is saved disabled until you review it;
+                • some external skills need internet or permissions.
+
+                If a skill is missing, refresh the list and make sure it is enabled.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "appearance",
+            category = HelpCategory.SYSTEM,
+            route = "appearance_settings",
+            keywords = listOf(
+                "внешний вид", "appearance", "тема", "theme", "цвет", "color",
+                "material you", "тёмн", "dark", "светл", "light", "язык", "language",
+                "шрифт", "font"
+            ),
+            titleRu = "Внешний вид и язык",
+            titleEn = "Appearance and language",
+            summaryRu = "Тема, динамические цвета, контраст и язык интерфейса.",
+            summaryEn = "Theme, dynamic colors, contrast and UI language.",
+            bodyRu = """
+                Где настроить:
+                • Настройки → Внешний вид — тема, цвета, шрифт;
+                • Настройки → Язык — русский или английский (в нижней части экрана настроек).
+
+                Доступно:
+                • светлая, тёмная и системная тема;
+                • Material You / динамические цвета;
+                • выбор акцентного цвета;
+                • переключение языка с перезапуском экрана.
+
+                Если текст плохо читается, переключи тему или контраст в настройках внешнего
+                вида. Тёмная тема использует отдельные цвета для границ и подписей.
+            """.trimIndent(),
+            bodyEn = """
+                Where:
+                • Settings → Appearance — theme, colors, font;
+                • Settings → Language — Russian or English (near the bottom of Settings).
+
+                Available:
+                • light, dark and system theme;
+                • Material You / dynamic colors;
+                • accent color selection;
+                • UI language switch with screen recreation.
+
+                If text is hard to read, switch the theme or contrast in Appearance.
+                The dark theme has separate border and label colors.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "troubleshooting",
+            category = HelpCategory.SECURITY,
+            route = "log_terminal",
+            keywords = listOf(
+                "не работает", "ошибка", "error", "проблем", "problem", "401", "403",
+                "недоступ", "offline", "timeout", "не найд", "не подключа", "сброс",
+                "reset", "лог", "log", "диагност", "diagnostic"
+            ),
+            titleRu = "Если что-то не работает",
+            titleEn = "Troubleshooting",
+            summaryRu = "Быстрая диагностика Yandex, Xiaomi, Home и сети.",
+            summaryEn = "Quick diagnosis for Yandex, Xiaomi, Home and network issues.",
+            bodyRu = """
+                Начни с простого:
+                1. Проверь интернет и Wi-Fi.
+                2. Открой Настройки → Разрешения и убедись, что доступ выдан.
+                3. Перезапусти приложение.
+                4. Посмотри Настройки → Лог-терминал.
+
+                Yandex:
+                • 401 — вставлен не access token или он истёк;
+                • 403 — нет scope iot:view/iot:control;
+                • устройства не появились — нажми «Синхронизировать» и проверь фильтр источника;
+                • комнаты/сценарии с кодами — обнови синхронизацию.
+
+                Xiaomi:
+                • timeout — неверный токен, IP или устройство в другой подсети;
+                • «недоступно» — проверь модель: неизвестные MIoT-модели только read-only;
+                • несколько устройств — у каждого свой токен.
+
+                Home:
+                • пусто — просканируй сеть и проверь разрешение «Wi-Fi и устройства рядом»;
+                • устройства офлайн — проверь питание и сеть;
+                • дубликаты имён — это могут быть разные устройства.
+
+                Не отправляй токены и пароли в чат. Для диагностики достаточно текста ошибки.
+            """.trimIndent(),
+            bodyEn = """
+                Start simple:
+                1. Check internet and Wi-Fi.
+                2. Open Settings → Permissions and make sure access is granted.
+                3. Restart the app.
+                4. Check Settings → Log terminal.
+
+                Yandex:
+                • 401 — the value is not an access token or it expired;
+                • 403 — iot:view/iot:control scope is missing;
+                • devices missing — tap "Sync" and check the source filter;
+                • rooms/scenarios show codes — refresh synchronization.
+
+                Xiaomi:
+                • timeout — wrong token/IP or the device is on another subnet;
+                • "unavailable" — check the model; unknown MIoT models are read-only;
+                • multiple devices — each has its own token.
+
+                Home:
+                • empty — scan the network and check "Wi-Fi and nearby devices" permission;
+                • devices offline — check power and network;
+                • duplicate names — they may be different devices.
+
+                Do not send tokens or passwords to chat. The error text is enough for diagnosis.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "security",
+            category = HelpCategory.SECURITY,
+            route = null,
+            keywords = listOf(
+                "безопасн", "security", "приватн", "privacy", "токен", "token", "пароль",
+                "password", "шифр", "encrypt", "keystore", "секрет", "secret", "данн",
+                "data", "бэкап", "backup"
+            ),
+            titleRu = "Безопасность и приватность",
+            titleEn = "Security and privacy",
+            summaryRu = "Как хранятся токены, ключи и память.",
+            summaryEn = "How tokens, keys and memory are stored.",
+            bodyRu = """
+                Правила:
+                • никогда не отправляй токены, пароли и API-ключи в чат, скриншоты или GitHub;
+                • для Yandex нужен только access token, client secret приложению не нужен;
+                • Yandex-токен хранится зашифрованным через Android Keystore;
+                • Xiaomi-токен хранится локально в конфигурации устройства — относись к нему
+                  как к паролю;
+                • API-ключи провайдеров хранятся локально;
+                • память и история хранятся на телефоне;
+                • облачные запросы уходят только выбранному AI-провайдеру;
+                • локальная модель LiteRT работает без отправки запроса в облако.
+
+                Перед экспортом памяти или логов проверь, нет ли в них секретов.
+                При потере телефона смени пароли и перевыпусти токены.
+            """.trimIndent(),
+            bodyEn = """
+                Rules:
+                • never send tokens, passwords or API keys to chat, screenshots or GitHub;
+                • Yandex needs only an access token; the app does not need a client secret;
+                • the Yandex token is encrypted with Android Keystore;
+                • the Xiaomi token is stored locally in the device config — treat it like a
+                  password;
+                • provider API keys are stored locally;
+                • memory and history are stored on the phone;
+                • cloud requests go only to the selected AI provider;
+                • the local LiteRT model works without sending the request to the cloud.
+
+                Before exporting memory or logs, check for secrets.
+                If the phone is lost, change passwords and reissue tokens.
+            """.trimIndent()
+        )
+    )
+
+    fun byId(id: String): HelpArticle? = articles.firstOrNull { it.id == id }
+
+    /**
+     * Ищет статьи по запросу. Возвращает лучшие совпадения, а не всё подряд.
+     */
+    fun search(query: String, lang: String = "ru", limit: Int = 3): List<HelpArticle> {
+        val tokens = tokenize(query)
+        if (tokens.isEmpty()) return emptyList()
+        return articles
+            .map { article -> article to score(article, tokens) }
+            .filter { it.second > 0 }
+            .sortedWith(
+                compareByDescending<Pair<HelpArticle, Int>> { it.second }
+                    .thenBy { articles.indexOf(it.first) }
+            )
+            .take(limit)
+            .map { it.first }
+    }
+
+    fun format(article: HelpArticle, lang: String): String = buildString {
+        appendLine("📖 ${article.title(lang)}")
+        appendLine()
+        append(article.body(lang).trim())
+    }
+
+    fun listText(lang: String): String = buildString {
+        appendLine(if (lang.isRussian()) "📚 Помощь PAI" else "📚 PAI help")
+        appendLine()
+        var category: HelpCategory? = null
+        for (article in articles) {
+            val current = article.category
+            if (current != category) {
+                category = current
+                appendLine("${current.title(lang)}:")
+            }
+            appendLine("• ${article.title(lang)} — ${article.summary(lang)}")
+        }
+        appendLine()
+        appendLine(
+            if (lang.isRussian()) {
+                "Спроси: «как настроить Yandex Smart Home», «где взять токен Xiaomi» или «как работает память»."
+            } else {
+                "Ask: \"how do I set up Yandex Smart Home\", \"where do I get a Xiaomi token\" or \"how does memory work\"."
+            }
+        )
+    }
+
+    fun notFoundText(query: String, lang: String): String = buildString {
+        appendLine(
+            if (lang.isRussian()) {
+                "Точной статьи по запросу «$query» нет. Вот что есть:"
+            } else {
+                "No exact article for \"$query\". Here is what is available:"
+            }
+        )
+        appendLine()
+        append(listText(lang))
+    }
+
+    /** Компактная карта приложения для системного промпта ai_chat. */
+    fun compactPrompt(lang: String): String = if (lang.isRussian()) {
+        """
+        КАРТА ПРИЛОЖЕНИЯ PAI (используй для вопросов о настройке; точные шаги — app_help):
+        • AI: Настройки → AI провайдеры; локальные модели, Smart Router, роли.
+        • Дом: Настройки → Дом → сканирование, комнаты, группы ламп, источники.
+        • Авторизация производителей: Дом → шестерёнка «Настройки сети» → вниз.
+        • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
+        • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
+        • Память: Настройки → Управление памятью; факты, дневник, экспорт/импорт.
+        • Задачи: Настройки → Запланированные задачи; напоминания и cron.
+        • Разрешения: Настройки → Разрешения; уведомления — отдельный спецдоступ.
+        • Голос: Настройки → Голосовое управление; Vosk, TTS, wake word.
+        • Навыки: Настройки → Магазин навыков; «Дом» скрывается при выключении.
+        Не выдумывай пути меню; если сомневаешься — вызови app_help.
+        """.trimIndent()
+    } else {
+        """
+        PAI APP MAP (use for setup questions; exact steps live in app_help):
+        • AI: Settings → AI providers; local models, Smart Router, roles.
+        • Home: Settings → Home → scan, rooms, lamp groups, sources.
+        • Manufacturer auth: Home → gear "Network settings" → scroll down.
+        • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.
+        • Xiaomi: 32-character MiIO token per device.
+        • Memory: Settings → Memory management; facts, daily notes, export/import.
+        • Tasks: Settings → Scheduled tasks; reminders and cron.
+        • Permissions: Settings → Permissions; notifications need a special access.
+        • Voice: Settings → Voice control; Vosk, TTS, wake word.
+        • Skills: Settings → Skill Store; Home hides when disabled.
+        Do not invent menu paths; when unsure, call app_help.
+        """.trimIndent()
+    }
+
+    /**
+     * Определяет, что вопрос относится к справке по приложению, а не к
+     * управлению устройством или общим знаниям.
+     */
+    fun looksLikeHelpQuery(query: String): Boolean {
+        val q = normalize(query)
+        if (q.isBlank()) return false
+
+        val direct = listOf(
+            "помощь", "помоги", "help", "что ты умеешь", "что умеет", "твои возможности",
+            "твои функции", "what can you do", "your capabilities", "как пользоваться",
+            "how to use", "инструкция", "manual", "guide", "справка"
+        )
+        if (direct.any { q.contains(it) }) return true
+
+        val howTo = listOf(
+            "как настро", "как включ", "как добав", "как получ", "как подключ",
+            "как мне", "где взять", "где найти", "где настро", "где мне",
+            "настро", "подключ",
+            "how to", "how do i", "how can i", "where to get", "where do i",
+            "where can i", "set up", "setup", "configure"
+        )
+        val appTopic = listOf(
+            "pai", "приложен", "yandex", "яндекс", "xiaomi", "сяоми", "ксиоми",
+            "токен", "token", "навык", "skill", "провайдер", "provider", "памят",
+            "memory", "планировщик", "scheduler", "разрешен", "permission",
+            "роутер", "router", "умный дом", "smart home", "home assistant",
+            "увлажн", "пылес", "камер", "голос", "voice", "тема", "theme", "язык",
+            "language", "архитектур", "проект"
+        )
+        return howTo.any { q.contains(it) } && appTopic.any { q.contains(it) }
+    }
+
+    private fun score(article: HelpArticle, tokens: List<String>): Int {
+        val title = normalize("${article.titleRu} ${article.titleEn}")
+        val summary = normalize("${article.summaryRu} ${article.summaryEn}")
+        val body = normalize("${article.bodyRu} ${article.bodyEn}")
+        var score = 0
+        for (token in tokens) {
+            if (article.keywords.any { matches(token, normalize(it)) }) score += 6
+            if (containsStem(title, token)) score += 4
+            if (containsStem(summary, token)) score += 2
+            if (containsStem(body, token)) score += 1
+        }
+        return score
+    }
+
+    private fun tokenize(query: String): List<String> =
+        normalize(query)
+            .split(' ')
+            .map { it.trim() }
+            .filter { it.length >= 3 && it !in STOP_WORDS }
+            .distinct()
+
+    private fun normalize(value: String): String =
+        value.lowercase()
+            .replace('ё', 'е')
+            .replace(Regex("[^a-zа-я0-9]+"), " ")
+            .trim()
+
+    private fun matches(token: String, keyword: String): Boolean {
+        if (token.length < 3 || keyword.length < 3) return false
+        return keyword.contains(token) || token.startsWith(keyword) || keyword.startsWith(token)
+    }
+
+    private fun containsStem(text: String, token: String): Boolean {
+        if (text.contains(token)) return true
+        val stem = token.take(4)
+        return stem.length >= 4 && text.contains(stem)
+    }
+}

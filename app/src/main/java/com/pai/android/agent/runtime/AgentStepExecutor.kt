@@ -5,6 +5,7 @@ import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentResponse
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.SkillRegistry
+import com.pai.android.agent.help.AppHelpCatalog
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ToolRegistry
 import com.pai.android.agent.ToolSkillAdapter
@@ -421,6 +422,12 @@ class AgentStepExecutor @Inject constructor(
             if (expected != OutputKind.ANY) {
                 appendLine()
                 append(AgentStructuredOutput.instruction(expected))
+            }
+            if (AppHelpCatalog.looksLikeHelpQuery(request.query)) {
+                appendLine()
+                append(AppHelpCatalog.compactPrompt(java.util.Locale.getDefault().language))
+                appendLine()
+                append("If exact steps matter, call app_help instead of guessing.")
             }
         }
 

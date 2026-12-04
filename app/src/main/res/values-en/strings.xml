@@ -87,6 +87,14 @@
 
     <!-- SettingsScreen -->
     <string name="settings_title">Settings</string>
+    <string name="settings_help">Help</string>
+    <string name="settings_help_desc">Setup instructions and app capabilities</string>
+    <string name="help_title">Help</string>
+    <string name="help_intro">In-app guide. The agent answers these questions from the same knowledge base — ask: "how do I set up Yandex Smart Home" or "where do I get a Xiaomi token".</string>
+    <string name="help_search_hint">Search: Yandex, Xiaomi, memory, permissions…</string>
+    <string name="help_empty">Nothing found. Try another query or ask the agent in chat.</string>
+    <string name="help_open_settings">Open settings</string>
+    <string name="help_clear_search">Clear search</string>
     <string name="settings_ai_providers">AI Providers</string>
     <string name="settings_ai_providers_desc">API keys and AI model settings</string>
     <string name="settings_ai_roles">AI Roles</string>

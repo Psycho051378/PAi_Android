@@ -68,6 +68,7 @@
 - **Scheduler tasks UI** — Browse, manage, and delete scheduled tasks from settings
 - **Log Terminal** — In-app ring buffer log viewer for debugging
 - **Built-in hint system** — Contextual tooltips explaining settings and features
+- **In-app Help** — searchable setup guide shared with the agent (`app_help`): Yandex/Xiaomi tokens, AI providers, memory, scheduler, permissions, Home, router, voice and troubleshooting
 
 ---
 

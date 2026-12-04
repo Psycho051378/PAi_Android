@@ -23,6 +23,7 @@ Available tools:
 - launch_app(app_name: str) — Open an app. Use app name like 'calculator', 'settings'
 - get_context(key: str) — Get stored context
 - home(command: str, query: str) — Smart home on the local Wi-Fi. Works without internet. command: "home_scan"/"home_status"/"home_control". For home_control, query is the user's original request. Example: home(command="home_control", query="turn off the kitchen light")
+- app_help(command: str, query: str) — In-app help and setup guide: Yandex Smart Home, Xiaomi token, AI providers, memory, scheduler, permissions, Home, router, voice. Use for "how to..." questions about PAI. command: "help_search"/"help_list".
 - ask_user(question: str) — Ask the user for more info
 
 Format:
@@ -47,6 +48,7 @@ CRITICAL:
         "sms", "contacts",
         "launch_app",
         "home",
+        "app_help",
         "get_context", "ask_user"
     )
 }

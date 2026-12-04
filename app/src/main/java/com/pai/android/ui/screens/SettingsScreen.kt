@@ -133,6 +133,14 @@ fun SettingsScreen(
             color = Color(0xFFFF6B9A)
         ),
         SettingsItem(
+            id = "help",
+            title = stringResource(R.string.settings_help),
+            description = stringResource(R.string.settings_help_desc),
+            icon = Icons.Default.Help,
+            route = Screen.Help.route,
+            color = Color(0xFF4DD0E1)
+        ),
+        SettingsItem(
             id = "approval_settings",
             title = stringResource(R.string.settings_approvals),
             description = stringResource(R.string.settings_approvals_desc),
@@ -339,7 +347,8 @@ fun SettingsScreen(
                                 Screen.SkillStore.route,
                                 Screen.LogTerminal.route,
                                 Screen.VoiceSettings.route,
-                                Screen.About.route -> {
+                                Screen.About.route,
+                                Screen.Help.route -> {
                                     navController.navigate(item.route)
                                 }
                             }
