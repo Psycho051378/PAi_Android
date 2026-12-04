@@ -28,4 +28,28 @@ class ScheduledTaskRouterTest {
         assertTrue(ScheduledTaskRouter.shouldUseAgentRuntime("запусти приложение календарь"))
         assertTrue(ScheduledTaskRouter.shouldUseAgentRuntime("проверь календарь на завтра"))
     }
+
+    @Test
+    fun internetSearchAndReportsUseToolsEvenIfTheyLookLikeSummaries() {
+        assertTrue(
+            ScheduledTaskRouter.shouldUseAgentRuntime(
+                "найди в интернете курс доллара и составь отчёт"
+            )
+        )
+        assertTrue(
+            ScheduledTaskRouter.shouldUseAgentRuntime(
+                "составь отчёт по продажам за неделю"
+            )
+        )
+        assertTrue(
+            ScheduledTaskRouter.shouldUseAgentRuntime(
+                "сделай сводку новостей за день"
+            )
+        )
+        assertTrue(
+            ScheduledTaskRouter.shouldUseAgentRuntime(
+                "подготовь обзор цен на рынке"
+            )
+        )
+    }
 }

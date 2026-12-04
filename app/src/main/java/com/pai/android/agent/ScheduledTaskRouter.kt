@@ -28,6 +28,16 @@ object ScheduledTaskRouter {
         "расскажи", "ответь", "скажи", "summary", "remind", "digest"
     )
 
+    /**
+     * Даже если задача похожа на «сводку», ей нужен интернет/инструменты:
+     * новости, курсы, погода, поиск, отчёт файлом.
+     */
+    private val RUNTIME_MARKERS = listOf(
+        "поиск", "найди", "найти", "интернет", "web", "search",
+        "новост", "news", "курс", "погод", "цен", "акци", "свеж",
+        "последн", "сравн", "исследован", "report", "отчёт", "отчет", "обзор"
+    )
+
     fun isHomeAction(query: String): Boolean {
         val q = query.lowercase(Locale("ru"))
         return HOME_VERBS.any { q.contains(it) } && HOME_NOUNS.any { q.contains(it) }
@@ -36,9 +46,9 @@ object ScheduledTaskRouter {
     /** Задача, которой не нужны инструменты: резюме, напоминание, текст. */
     fun isTextOnly(query: String): Boolean {
         val q = query.lowercase(Locale("ru"))
-        // «Напомни выключить плиту» — это напоминание, а не команда плите.
-        // Новости оставляем ReAct-пути: им нужен web_search.
-        if (q.contains("новост") || q.contains("news")) return false
+        // «Напомни выключить плиту» — напоминание, а не команда плите.
+        // Поиск, новости, курсы, погода и отчёты идут через инструменты.
+        if (RUNTIME_MARKERS.any { q.contains(it) }) return false
         return TEXT_MARKERS.any { q.contains(it) }
     }
 
