@@ -65,7 +65,7 @@ class AgentPlanner @Inject constructor(
             "sms" to "send SMS messages",
             "call" to "make phone calls",
             "clipboard" to "read and write the system clipboard",
-            "task_scheduler" to "create, list, delete scheduled tasks (cron jobs)",
+            "task_scheduler" to "create, list, delete scheduled tasks. For one-time delayed actions use delay_minutes (через N минут). For recurring checks use interval (каждые N минут). Commands: list/add/remove/run_now",
             "location" to "get current GPS location",
             "maps" to "maps & navigation: geocode (address to coordinates), reverse_geocode (coords to address), places_search (find POIs near location - fuel, cafe, atm, restaurant, pharmacy, hospital, supermarket, parking, hotel, school), route (driving directions with distance and time), maps_open (open location in Google Maps or Yandex Maps app)",
             "memory" to "save, search, update and delete facts in permanent memory. Use save_fact to store, search_facts to look up, update_fact to correct an existing fact, delete_fact to remove it. Commands: save_fact, search_facts, get_fact, update_fact, delete_fact",
@@ -224,6 +224,7 @@ RULES:
 40. Home Assistant is an optional gateway. Use home_ha_status or home_ha_test to inspect it and home_ha_control with query=<original user request> to control its entities. Use the local home_control first for devices that are directly manageable; use HA when the user mentions Home Assistant or the device exists only there.
 41. For Android apps use app_launch with command=launch|list|search|info|settings|uninstall|store. Choose the app by meaning in any language. Use uninstall only when the user explicitly asks to remove an app; it opens Android's system confirmation. Force stop and clear data cannot be executed silently: use command=settings and tell the user these actions are available there.
 42. For ANY question about how to configure PAI itself, its settings, features, permissions, tokens (Yandex/Xiaomi), providers, memory, scheduler, Home, router, voice, or "what can you do" — use app_help with command=help_search and query=<original user question>. This is the authoritative in-app guide; do NOT answer setup questions from your own memory or invent menu paths. Use app_help alone unless another tool is explicitly needed.
+43. For a ONE-TIME delayed action ("выключи свет через 3 минуты", "turn off in 10 minutes", "через час") use task_scheduler with command=add, delay_minutes=N, task_name and task_prompt=<original action>. Do NOT use interval for this: interval means a recurring action. For recurring "каждые N минут"/"every N minutes" use interval instead. A delayed action should keep the original command in task_prompt so the scheduler can execute it, not just describe it.
 
 EXAMPLES:
 {"requires_planning":false,"steps":[{"skill":"weather","params":{"command":"weather","city":"Moscow","days":3}}],"reasoning":"Simple weather query"}

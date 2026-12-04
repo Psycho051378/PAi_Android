@@ -9,6 +9,7 @@ import com.pai.android.agent.LocalToolDescriptions
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.SmartRouter
+import com.pai.android.agent.ToolNamePolicy
 import com.pai.android.data.model.AiProvider
 import com.pai.android.data.model.AiResponse
 import com.pai.android.data.model.Attachment
@@ -284,7 +285,8 @@ class AiRepository @Inject constructor(
             }
             val effectiveTemperature = if (settings.useCustomParams && settings.temperature != null) settings.temperature else 0.7
             val effectiveTopP = if (settings.useCustomParams) settings.topP else null
-            val logTools = if (tools != null) "tools=${tools.size}defs" else "no tools"
+            val safeTools = ToolNamePolicy.validTools(tools)
+            val logTools = if (safeTools != null) "tools=${safeTools.size}defs" else "no tools"
             val request = com.pai.android.data.network.model.ChatRequest(
                 model = modelOverride ?: settings.getEffectiveModel(),
                 messages = managedMessages,
@@ -292,7 +294,7 @@ class AiRepository @Inject constructor(
                 topP = effectiveTopP,
                 maxTokens = maxTokens,
                 thinking = thinkingParam,
-                tools = tools,
+                tools = safeTools,
                 toolChoice = toolChoice
             )
             
@@ -538,7 +540,8 @@ class AiRepository @Inject constructor(
             }
             val effectiveTemperature = if (settings.useCustomParams && settings.temperature != null) settings.temperature else 0.7
             val effectiveTopP = if (settings.useCustomParams) settings.topP else null
-            val logTools = if (tools != null) "tools=${tools.size}defs" else "no tools"
+            val safeTools = ToolNamePolicy.validTools(tools)
+            val logTools = if (safeTools != null) "tools=${safeTools.size}defs" else "no tools"
             val request = com.pai.android.data.network.model.ChatRequest(
                 model = modelOverride ?: settings.getEffectiveModel(),
                 messages = managedMessages,
@@ -546,7 +549,7 @@ class AiRepository @Inject constructor(
                 topP = effectiveTopP,
                 maxTokens = maxTokens,
                 thinking = thinkingParam,
-                tools = tools,
+                tools = safeTools,
                 toolChoice = toolChoice
             )
             

@@ -200,13 +200,7 @@ class TaskScheduler @Inject constructor(
         val context = buildString {
             appendLine("Запланированная задача: ${task.name}")
             appendLine("Дата: $today Время: $now")
-            try {
-                val ctx = persistentContext.load()
-                if (ctx?.lastQuery != null) {
-                    appendLine("Последний запрос пользователя: ${ctx.lastQuery}")
-                }
-            } catch (_: Exception) {
-            }
+            appendLine("Выполняй только эту задачу. Не путай её с прошлыми запросами пользователя.")
         }
 
         return try {
@@ -248,16 +242,29 @@ class TaskScheduler @Inject constructor(
     }
 
     private fun finishTask(task: ScheduledTask, nowMs: Long, status: String, result: String) {
-        updateTask(task.id) { current ->
-            val oneTime = ScheduleCalculator.isExpiredOneTime(
-                current.copy(lastRunAt = nowMs, enabled = true),
-                nowMs
-            )
-            current.copy(
+        val current = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == task.id }
+        } ?: return
+        val oneTime = ScheduleCalculator.isExpiredOneTime(
+            current.copy(lastRunAt = nowMs, enabled = true),
+            nowMs
+        )
+        val askedToDelete = current.prompt.contains("одноразов", ignoreCase = true) ||
+            current.name.contains("одноразов", ignoreCase = true) ||
+            current.prompt.contains("one-time", ignoreCase = true) ||
+            current.prompt.contains("after execution delete", ignoreCase = true)
+        if (status == "SUCCESS" && (oneTime || askedToDelete)) {
+            // Одноразовые задачи и старые «watch»-задачи с пометкой
+            // «удали после выполнения» не должны висеть в списке вечно.
+            removeTask(current.id)
+            return
+        }
+        updateTask(current.id) {
+            it.copy(
                 lastRunAt = nowMs,
                 lastStatus = status,
                 lastResult = result.take(8000),
-                enabled = if (oneTime) false else current.enabled
+                enabled = if (oneTime) false else it.enabled
             )
         }
     }

@@ -3,13 +3,18 @@ package com.pai.android.agent.skills.home.device
 import com.pai.android.agent.skills.home.identity.DeviceState
 import com.pai.android.agent.skills.home.net.LanNetwork
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -42,6 +47,16 @@ class YeelightController @Inject constructor(
 
     /** Счётчик ID для JSON-RCP запросов (потокобезопасный). */
     private var requestId = 0
+
+    /**
+     * Yeelight разрешает всего несколько одновременных TCP-подключений.
+     * Сериализуем команды к одной лампе, чтобы не получать
+     * «client quota exceeded» при параллельном status+control.
+     */
+    private val deviceLocks = ConcurrentHashMap<String, Mutex>()
+
+    private fun lockFor(ip: String): Mutex =
+        deviceLocks.getOrPut(ip) { Mutex() }
 
     override suspend fun turnOn(ip: String, port: Int): ControlResult {
         return sendCommand(ip, port, "set_power", listOf("on", EFFECT_SMOOTH, DURATION_MS))
@@ -86,9 +101,34 @@ class YeelightController @Inject constructor(
     }
 
     /**
-     * Отправить JSON-RPC команду по TCP и получить ответ.
+     * Отправить JSON-RPC команду по TCP и получить подтверждение.
+     *
+     * Раньше первая строка ответа (часто unsolicited `props`-уведомление)
+     * принималась за успех. Теперь ждём строку с нашим `id` и результатом.
      */
-    private fun sendCommand(ip: String, port: Int, method: String, params: List<Any>): ControlResult {
+    private suspend fun sendCommand(
+        ip: String,
+        port: Int,
+        method: String,
+        params: List<Any>
+    ): ControlResult = withContext(Dispatchers.IO) {
+        lockFor(ip).withLock {
+            var result = sendCommandOnce(ip, port, method, params)
+            if (!result.success && result.error?.contains("quota", ignoreCase = true) == true) {
+                // Yeelight иногда отдаёт квоту при параллельных подключениях.
+                delay(400)
+                result = sendCommandOnce(ip, port, method, params)
+            }
+            result
+        }
+    }
+
+    private fun sendCommandOnce(
+        ip: String,
+        port: Int,
+        method: String,
+        params: List<Any>
+    ): ControlResult {
         val effectivePort = if (port > 0) port else DEFAULT_PORT
         val id = synchronized(this) { ++requestId }
 
@@ -110,24 +150,47 @@ class YeelightController @Inject constructor(
             socket.connect(InetSocketAddress(ip, effectivePort), TIMEOUT_MS)
             socket.soTimeout = TIMEOUT_MS
 
-            // Отправляем
             val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
             writer.write(request)
             writer.flush()
 
-            // Читаем ответ — Yeelight присылает одну строку \r\n
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
-            val response = reader.readLine() ?: ""
+            val deadline = System.currentTimeMillis() + TIMEOUT_MS
+            var response: JSONObject? = null
+            while (System.currentTimeMillis() < deadline) {
+                val line = reader.readLine() ?: break
+                if (line.isBlank()) continue
+                val obj = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                // `props`-уведомление приходит без id и не является ответом.
+                if (!obj.has("id") && obj.has("method")) continue
+                val responseId = if (obj.has("id")) obj.optInt("id", id) else id
+                if (responseId != id) continue
+                response = obj
+                break
+            }
 
-            socket.close()
-
-            if (response.contains("\"result\"")) {
-                ControlResult(success = true, message = "✅ OK")
-            } else if (response.contains("\"error\"")) {
-                val msg = extractErrorMessage(response)
-                ControlResult(success = false, error = "Устройство вернуло ошибку: $msg")
-            } else {
-                ControlResult(success = true, message = "✅ Ответ: ${response.take(100)}")
+            when {
+                response == null -> ControlResult(
+                    success = false,
+                    error = "Нет подтверждения команды (таймаут ${TIMEOUT_MS}мс)"
+                )
+                response.has("result") -> ControlResult(success = true, message = "✅ OK")
+                response.has("error") -> {
+                    val msg = response.optJSONObject("error")
+                        ?.optString("message")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: extractErrorMessage(response.toString())
+                    val friendly = if (msg.contains("quota", ignoreCase = true)) {
+                        "Yeelight: исчерпан лимит подключений. Повтори позже или включи LAN Control в приложении лампы."
+                    } else {
+                        "Устройство вернуло ошибку: $msg"
+                    }
+                    ControlResult(success = false, error = friendly)
+                }
+                else -> ControlResult(
+                    success = false,
+                    error = "Неожиданный ответ Yeelight: ${response.toString().take(100)}"
+                )
             }
         } catch (e: java.net.SocketTimeoutException) {
             ControlResult(success = false, error = "Таймаут — устройство не ответило за ${TIMEOUT_MS}мс")
@@ -171,28 +234,43 @@ class YeelightController @Inject constructor(
         )
     }
 
-    private fun readProps(ip: String, port: Int): JSONArray? {
-        val effectivePort = if (port > 0) port else DEFAULT_PORT
-        val id = synchronized(this) { ++requestId }
-        val payload = """{"id":$id,"method":"get_prop","params":["power","bright","ct","rgb","name","model"]}"""
-        var socket: Socket? = null
-        return try {
-            socket = Socket()
-            lanNetwork.bind(socket)
-            socket.connect(InetSocketAddress(ip, effectivePort), TIMEOUT_MS)
-            socket.soTimeout = TIMEOUT_MS
+    private suspend fun readProps(ip: String, port: Int): JSONArray? =
+        withContext(Dispatchers.IO) {
+            lockFor(ip).withLock {
+                val effectivePort = if (port > 0) port else DEFAULT_PORT
+                val id = synchronized(this@YeelightController) { ++requestId }
+                val payload =
+                    """{"id":$id,"method":"get_prop","params":["power","bright","ct","rgb","name","model"]}"""
+                var socket: Socket? = null
+                try {
+                    socket = Socket()
+                    lanNetwork.bind(socket)
+                    socket.connect(InetSocketAddress(ip, effectivePort), TIMEOUT_MS)
+                    socket.soTimeout = TIMEOUT_MS
 
-            val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
-            writer.write("$payload\r\n")
-            writer.flush()
+                    val writer = OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8)
+                    writer.write("$payload\r\n")
+                    writer.flush()
 
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
-            val line = reader.readLine() ?: return null
-            org.json.JSONObject(line).optJSONArray("result")
-        } catch (e: Exception) {
-            null
-        } finally {
-            try { socket?.close() } catch (_: Exception) { }
+                    val reader = BufferedReader(
+                        InputStreamReader(socket.getInputStream(), Charsets.UTF_8)
+                    )
+                    val deadline = System.currentTimeMillis() + TIMEOUT_MS
+                    while (System.currentTimeMillis() < deadline) {
+                        val line = reader.readLine() ?: break
+                        if (line.isBlank()) continue
+                        val obj = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                        if (!obj.has("id") && obj.has("method")) continue
+                        val responseId = if (obj.has("id")) obj.optInt("id", id) else id
+                        if (responseId != id) continue
+                        return@withLock obj.optJSONArray("result")
+                    }
+                    null
+                } catch (e: Exception) {
+                    null
+                } finally {
+                    try { socket?.close() } catch (_: Exception) { }
+                }
+            }
         }
-    }
 }

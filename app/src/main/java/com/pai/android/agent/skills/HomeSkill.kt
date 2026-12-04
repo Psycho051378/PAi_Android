@@ -1418,6 +1418,22 @@ class HomeSkill @Inject constructor(
         }
     }
 
+    /**
+     * Диспетчер возвращает текст со строками ✅/❌/⚠️. Для планировщика важно
+     * не считать успехом запуск, где все устройства ответили ошибкой.
+     */
+    private fun controlResult(result: String): SkillResult {
+        val hasSuccess = result.lineSequence().any {
+            val line = it.trimStart()
+            line.startsWith("✅") || line.startsWith("ℹ️")
+        }
+        return if (hasSuccess) {
+            SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+        } else {
+            SkillResult.Error(message = result.ifBlank { "Не удалось выполнить команду устройства" })
+        }
+    }
+
     private suspend fun doControl(query: String, localOnly: Boolean = false): SkillResult {
         val ssid = currentNetworkKey()
         val network = ssid?.let { smartHomeRepository.getNetworkBySsid(it) }
@@ -1438,14 +1454,14 @@ class HomeSkill @Inject constructor(
                     if (commands != null && commands.isNotEmpty()) {
                         val result = smartHomeDispatcher.dispatchCommands(commands)
                         println("HomeSkill: LLM dispatch result: ${result.take(100)}")
-                        return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+                        return controlResult(result)
                     }
                 }
 
                 // 2. Fallback к ControlIntentParser — по объединённому списку
                 println("HomeSkill: fallback to ControlIntentParser")
                 val result = smartHomeDispatcher.dispatch(query, devices)
-                return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+                return controlResult(result)
             } catch (e: Exception) {
                 println("HomeSkill: addressed dispatch error: ${e.message}")
             }
@@ -1469,17 +1485,11 @@ class HomeSkill @Inject constructor(
             if (merged.isNotEmpty()) {
                 println("HomeSkill: quick identity found ${merged.size} manageable devices")
                 if (localOnly) {
-                    return SkillResult.Success(
-                        message = smartHomeDispatcher.dispatch(query, merged),
-                        responseType = ResponseType.TEXT
-                    )
+                    return controlResult(smartHomeDispatcher.dispatch(query, merged))
                 } else {
                     val commands = generateLLMCommands(query, merged)
                     if (commands != null && commands.isNotEmpty()) {
-                        return SkillResult.Success(
-                            message = smartHomeDispatcher.dispatchCommands(commands),
-                            responseType = ResponseType.TEXT
-                        )
+                        return controlResult(smartHomeDispatcher.dispatchCommands(commands))
                     }
                 }
             }

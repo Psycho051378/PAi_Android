@@ -113,6 +113,10 @@ class DecisionEngine @Inject constructor(
             }
         }
 
+        // «Выключи свет через 3 минуты» — одноразовая отложенная задача,
+        // а не повтор каждые 3 минуты.
+        createDelayedTaskIfRequested(query)?.let { return it }
+
         // Паттерны для детерминированных запросов (мультиязычные)
         val patterns = mapOf(
             // Показать структуру папок / Show folder structure
@@ -375,6 +379,50 @@ listOf(
         }
 
         return null
+    }
+
+    /**
+     * Одноразовая задача «через N минут/часов». Возвращает ответ, если
+     * запрос действительно похож на отложенное действие, иначе null.
+     */
+    private fun createDelayedTaskIfRequested(query: String): AgentResponse? {
+        val q = query.lowercase(Locale.getDefault())
+        if (q.contains("кажд")) return null
+        val match = DELAY_PATTERN.find(q) ?: return null
+        val hasAction = listOf(
+            "включ", "выключ", "погаси", "зажги", "запусти", "останови",
+            "поставь", "измени", "открой", "закрой", "отправь", "напомн",
+            "проверь", "сделай", "позвони", "напиши"
+        ).any { q.contains(it) }
+        if (!hasAction) return null
+
+        val amount = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
+        if (amount <= 0) return null
+        val unit = match.groupValues.getOrNull(2).orEmpty()
+        val minutes = if (unit.startsWith("час") || unit.startsWith("hour")) {
+            amount * 60
+        } else {
+            amount
+        }.coerceAtLeast(1)
+
+        val runAt = System.currentTimeMillis() + minutes * 60_000L
+        val cron = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(runAt))
+        val name = query.take(60).replace("\n", " ").trim()
+        val task = ScheduledTask(
+            id = "once_${System.currentTimeMillis()}",
+            name = name,
+            prompt = query,
+            cronExpression = cron,
+            intervalMinutes = 0
+        )
+        taskScheduler.addTask(task)
+        val label = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(runAt))
+        return AgentResponse.Success(
+            answer = "✅ Задача «$name» создана на $label (через $minutes мин). " +
+                "После выполнения она удалится.",
+            thoughts = listOf("one-time delayed task created"),
+            actions = emptyList()
+        )
     }
 
     /**
@@ -784,9 +832,10 @@ listOf(
                     RegexOption.IGNORE_CASE
                 )
                 val intervalMatch = intervalPattern.find(query)
-                val hasIntervalIntent = intervalMatch != null || 
-                    Regex("\\d+\\s*min", RegexOption.IGNORE_CASE).containsMatchIn(query) ||
-                    query.contains("полчас") || query.contains("half")
+                // Только явная повторяемость: «каждые N», «раз в N», «every N».
+                // «Через N минут» — одноразовая задача, её обрабатывает
+                // createDelayedTaskIfRequested выше.
+                val hasIntervalIntent = intervalMatch != null
                 
                 // Если запрос про повторение — создаём interval-задачу
                 if (hasIntervalIntent) {
@@ -1796,8 +1845,13 @@ listOf(
             foundNames.add(extSkill.name)
         }
 
-        println("🔧 buildNativeToolDefs: ${defs.size} definitions (${allowedTools.size} allowed + ${extSkills.size} external)")
-        return defs
+        val filtered = defs.filter { ToolNamePolicy.isValid(it.function.name) }
+        if (filtered.size != defs.size) {
+            val skipped = defs.map { it.function.name }.filterNot(ToolNamePolicy::isValid)
+            println("⚠️ buildNativeToolDefs: skipped invalid tool names: $skipped")
+        }
+        println("🔧 buildNativeToolDefs: ${filtered.size} definitions (${allowedTools.size} allowed + ${extSkills.size} external)")
+        return filtered
     }
 
     /** Description for a tool name. */
@@ -1864,6 +1918,33 @@ listOf(
         // Мониторинговые задачи (watch:prefix) — без LLM, быстрый путь
         if (query.startsWith("watch:") || query.startsWith("email_watch:")) {
             return processWatchTask(query)
+        }
+
+        // Запланированное действие с устройством выполняем напрямую, а не
+        // просим LLM «описать», как его выключить.
+        if (isHomeActionTask(query)) {
+            val result = homeSkill.execute(
+                mapOf(
+                    "command" to "home_control",
+                    "query" to query,
+                    "local_only" to true
+                )
+            )
+            return when (result) {
+                is SkillResult.Success -> AgentResponse.Success(
+                    answer = result.message,
+                    thoughts = listOf("scheduled home action"),
+                    actions = emptyList()
+                )
+                is SkillResult.Error -> AgentResponse.Error(
+                    error = result.message,
+                    details = result.details
+                )
+                is SkillResult.ConfirmationRequired -> AgentResponse.Error(
+                    error = result.question,
+                    details = "Для запланированного действия нужно подтверждение"
+                )
+            }
         }
 
         val scheduledContext = buildScheduledContext(context)
@@ -1940,6 +2021,24 @@ listOf(
             context = enhancedContext,
             fileAttachmentNames = emptyList()
         )
+    }
+
+    /**
+     * Запланированная команда устройству, а не просьба рассказать о ней.
+     */
+    private fun isHomeActionTask(query: String): Boolean {
+        val q = query.lowercase(Locale("ru"))
+        val verbs = listOf(
+            "включ", "выключ", "погаси", "зажги", "запусти", "останови",
+            "поставь", "измени", "открой", "закрой", "отправь", "верни",
+            "turn on", "turn off", "switch on", "switch off"
+        )
+        val nouns = listOf(
+            "свет", "ламп", "люстр", "розетк", "пылесос", "увлажн",
+            "кондиционер", "телевизор", "громкость", "сценар", "штор",
+            "вентилятор", "устройств", "light", "lamp", "socket", "vacuum"
+        )
+        return verbs.any { q.contains(it) } && nouns.any { q.contains(it) }
     }
 
     /**
@@ -2831,6 +2930,12 @@ listOf(
     }
 
     companion object {
+        private val DELAY_PATTERN = Regex(
+            "(?:через|after|in)\\s*(\\d+)\\s*" +
+                "(минут(?:у|ы)?|мин|час(?:а|ов)?|ч|minute(?:s)?|min(?:s)?|hour(?:s)?)",
+            RegexOption.IGNORE_CASE
+        )
+
         /** Флаг: разрешены ли проактивные уведомления (управляется из ProactiveTrigger) */
         @Volatile
         var proactiveAllowed: Boolean = true
