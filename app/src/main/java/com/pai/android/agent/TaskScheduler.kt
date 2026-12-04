@@ -1,6 +1,8 @@
 package com.pai.android.agent
 
 import com.pai.android.PaiApplication
+import com.pai.android.agent.runtime.AgentRunRequest
+import com.pai.android.agent.runtime.AgentTaskRunner
 import com.pai.android.data.repository.MemoryRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +38,7 @@ import javax.inject.Singleton
 @Singleton
 class TaskScheduler @Inject constructor(
     private val decisionEngineProvider: Provider<DecisionEngine>,
+    private val agentTaskRunner: dagger.Lazy<AgentTaskRunner>,
     private val persistentContext: PersistentContext,
     private val memoryRepository: MemoryRepository,
     private val contextEngine: ContextEngine? = null,
@@ -204,6 +207,36 @@ class TaskScheduler @Inject constructor(
         }
 
         return try {
+            // Почта, файлы, календарь, приложения и другие действия идут
+            // через тот же supervised-рантайм, что и обычный чат. Резюме,
+            // напоминания и Home-команды остаются на быстром пути.
+            if (ScheduledTaskRouter.shouldUseAgentRuntime(task.prompt)) {
+                val runner = runCatching { agentTaskRunner.get() }.getOrNull()
+                if (runner != null) {
+                    val result = runner.run(
+                        AgentRunRequest(
+                            query = task.prompt,
+                            context = context,
+                            chatId = "scheduler_${task.id}",
+                            interactiveApproval = false
+                        )
+                    )
+                    if (result.success) {
+                        val answer = AssistantOutputSanitizer.sanitize(result.answer).trim()
+                        if (answer.isNotBlank()) {
+                            finishTask(task, nowMs, "SUCCESS", answer)
+                            if (deliver) deliverResult(task, answer)
+                            return answer
+                        }
+                    }
+                    val error = result.error
+                        ?: "Агент не вернул текстовый результат"
+                    finishTask(task, nowMs, "FAILED", error)
+                    if (deliver) deliverResult(task, "❌ $error")
+                    return null
+                }
+            }
+
             val response = decisionEngineProvider.get().processScheduledTask(
                 query = task.prompt,
                 context = context

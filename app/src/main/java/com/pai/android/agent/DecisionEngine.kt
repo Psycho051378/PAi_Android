@@ -1922,7 +1922,7 @@ listOf(
 
         // Запланированное действие с устройством выполняем напрямую, а не
         // просим LLM «описать», как его выключить.
-        if (isHomeActionTask(query)) {
+        if (ScheduledTaskRouter.isHomeAction(query)) {
             val result = homeSkill.execute(
                 mapOf(
                     "command" to "home_control",
@@ -2021,24 +2021,6 @@ listOf(
             context = enhancedContext,
             fileAttachmentNames = emptyList()
         )
-    }
-
-    /**
-     * Запланированная команда устройству, а не просьба рассказать о ней.
-     */
-    private fun isHomeActionTask(query: String): Boolean {
-        val q = query.lowercase(Locale("ru"))
-        val verbs = listOf(
-            "включ", "выключ", "погаси", "зажги", "запусти", "останови",
-            "поставь", "измени", "открой", "закрой", "отправь", "верни",
-            "turn on", "turn off", "switch on", "switch off"
-        )
-        val nouns = listOf(
-            "свет", "ламп", "люстр", "розетк", "пылесос", "увлажн",
-            "кондиционер", "телевизор", "громкость", "сценар", "штор",
-            "вентилятор", "устройств", "light", "lamp", "socket", "vacuum"
-        )
-        return verbs.any { q.contains(it) } && nouns.any { q.contains(it) }
     }
 
     /**
