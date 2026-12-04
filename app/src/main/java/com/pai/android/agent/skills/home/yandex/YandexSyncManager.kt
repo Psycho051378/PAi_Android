@@ -1,7 +1,6 @@
 package com.pai.android.agent.skills.home.yandex
 
 import com.pai.android.data.local.SmartHomeDao
-import com.pai.android.data.model.SmartHomeDevice
 import com.pai.android.data.model.SmartHomeNetwork
 import com.pai.android.data.repository.SmartHomeRepository
 import kotlinx.coroutines.Dispatchers

@@ -91,9 +91,11 @@ class YandexController @Inject constructor(
 
     override suspend fun setColorTemp(ip: String, port: Int, temp: Int): ControlResult {
         val target = target(ip)
-        val color = findCapability(target, "devices.capabilities.color_setting", "temperature_k")
-            ?: findCapability(target, "devices.capabilities.color_setting", null)
-            ?: return ControlResult(false, error = "Устройство не поддерживает цветовую температуру")
+        if (findCapability(target, "devices.capabilities.color_setting", "temperature_k") == null &&
+            findCapability(target, "devices.capabilities.color_setting", null) == null
+        ) {
+            return ControlResult(false, error = "Устройство не поддерживает цветовую температуру")
+        }
         return execute(
             target,
             action("devices.capabilities.color_setting", "temperature_k", temp),
