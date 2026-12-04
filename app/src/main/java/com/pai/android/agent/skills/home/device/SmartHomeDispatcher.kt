@@ -297,7 +297,11 @@ class SmartHomeDispatcher @Inject constructor(
     suspend fun dispatch(query: String, networkId: String): String {
         val intent = ControlIntentParser.parse(query) ?: return controlParseError()
         val devices = repository.resolveIntent(networkId, intent.targetType, intent.targetName)
-        return dispatchIntent(intent, devices)
+        val targets = filterByRoom(intent, devices)
+        if (!intent.targetRoom.isNullOrBlank() && targets.isEmpty()) {
+            return roomNotFound(intent)
+        }
+        return dispatchIntent(intent, targets)
     }
 
     /**
@@ -309,7 +313,7 @@ class SmartHomeDispatcher @Inject constructor(
         val candidates = intent.targetType?.let { type ->
             devices.filter { it.deviceType == type }
         } ?: devices
-        val targets = if (intent.targetName.isNullOrBlank()) {
+        val named = if (intent.targetName.isNullOrBlank()) {
             candidates
         } else {
             candidates.filter {
@@ -317,7 +321,47 @@ class SmartHomeDispatcher @Inject constructor(
                     it.hostname.contains(intent.targetName, ignoreCase = true)
             }
         }
+        val targets = filterByRoom(intent, named)
+        if (!intent.targetRoom.isNullOrBlank() && targets.isEmpty()) {
+            return roomNotFound(intent)
+        }
         return dispatchIntent(intent, targets)
+    }
+
+    /**
+     * «Включи свет в коридоре» не должно включать весь дом. Если комната
+     * указана, оставляем только устройства с совпадающей комнатой.
+     */
+    private fun filterByRoom(
+        intent: ControlIntent,
+        devices: List<SmartHomeDevice>
+    ): List<SmartHomeDevice> {
+        val requested = RoomNameNormalizer.normalize(intent.targetRoom)
+        if (requested.isBlank()) return devices
+        return devices.filter { device ->
+            val group = RoomNameNormalizer.normalize(repository.deviceGroup(device))
+            if (group.isNotBlank()) {
+                group == requested
+            } else {
+                // Если комната не назначена, допускаем имя вроде
+                // «Лампа в коридоре» или «Лампа коридор».
+                val name = RoomNameNormalizer.normalize(
+                    "${device.displayName} ${device.hostname}"
+                )
+                name.contains(requested)
+            }
+        }
+    }
+
+    private fun roomNotFound(intent: ControlIntent): String {
+        val room = intent.targetRoom.orEmpty()
+        val typeMsg = when (intent.targetType) {
+            "LIGHT" -> "света"
+            "VACUUM" -> "пылесоса"
+            "HUMIDIFIER" -> "увлажнителя"
+            else -> "устройств"
+        }
+        return "❌ В комнате «$room» не найдено $typeMsg."
     }
 
     private fun controlParseError(): String =

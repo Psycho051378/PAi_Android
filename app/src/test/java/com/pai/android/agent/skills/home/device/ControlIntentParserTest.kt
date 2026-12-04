@@ -16,6 +16,21 @@ class ControlIntentParserTest {
     }
 
     @Test
+    fun `room is parsed from a light command`() {
+        val intent = ControlIntentParser.parse("включи свет в коридоре через 1 минуту")
+        assertEquals("turn_on", intent?.action)
+        assertEquals("LIGHT", intent?.targetType)
+        assertEquals("коридоре", intent?.targetRoom)
+    }
+
+    @Test
+    fun `room is not invented when absent`() {
+        val intent = ControlIntentParser.parse("включи свет")
+        assertEquals("turn_on", intent?.action)
+        assertEquals(null, intent?.targetRoom)
+    }
+
+    @Test
     fun `humidity question is status`() {
         val intent = ControlIntentParser.parse("какая влажность в спальне")
         assertEquals("get_status", intent?.action)
