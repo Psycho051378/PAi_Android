@@ -2,43 +2,72 @@ package com.pai.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Modern color palette - Elegant blue/gray scheme
+// PAi "quiet future" palette.
+// Surface is deliberately blue-black / porcelain, never pure black or pure white.
 
-// Light theme colors
-val PrimaryLight = Color(0xFF2D5AA0)      // Deep blue
-val SecondaryLight = Color(0xFF5A6B8A)    // Muted blue-gray
-val TertiaryLight = Color(0xFF7C4DFF)     // Vibrant violet accent
-val SurfaceLight = Color(0xFFFFFFFF)      // White
-val BackgroundLight = Color(0xFFF5F7FA)   // Light gray background
-val OnPrimaryLight = Color(0xFFFFFFFF)    // White on primary
-val OnSurfaceLight = Color(0xFF1A1C1E)    // Dark gray on surface
-val ErrorLight = Color(0xFFD32F2F)        // Red for errors
-val SuccessLight = Color(0xFF2E7D32)      // Green for success
+val PrimaryLight = Color(0xFF0B7F96)
+val OnPrimaryLight = Color(0xFFFFFFFF)
+val PrimaryContainerLight = Color(0xFFDDF5FA)
+val OnPrimaryContainerLight = Color(0xFF042A33)
+val SecondaryLight = Color(0xFF5B4BC4)
+val OnSecondaryLight = Color(0xFFFFFFFF)
+val SecondaryContainerLight = Color(0xFFE9E4FF)
+val OnSecondaryContainerLight = Color(0xFF17112F)
+val TertiaryLight = Color(0xFF147A57)
+val OnTertiaryLight = Color(0xFFFFFFFF)
+val TertiaryContainerLight = Color(0xFFD8F7E8)
+val OnTertiaryContainerLight = Color(0xFF05291C)
+val SurfaceLight = Color(0xFFFFFFFF)
+val SurfaceVariantLight = Color(0xFFEDF2F7)
+val BackgroundLight = Color(0xFFF3F6FA)
+val OnSurfaceLight = Color(0xFF0E141C)
+val OnSurfaceVariantLight = Color(0xFF536173)
+val OutlineLight = Color(0xFFA6B3C4)
+val OutlineVariantLight = Color(0xFFD5DEE8)
+val ErrorLight = Color(0xFFB3263B)
+val OnErrorLight = Color(0xFFFFFFFF)
+val ErrorContainerLight = Color(0xFFFFE0E4)
+val OnErrorContainerLight = Color(0xFF450A13)
+val SuccessLight = Color(0xFF147A57)
 
-// Dark theme colors  
-val PrimaryDark = Color(0xFF8AB4F8)       // Soft blue
-val SecondaryDark = Color(0xFFA3B8D3)     // Light blue-gray
-val TertiaryDark = Color(0xFFB388FF)      // Light violet accent
-val SurfaceDark = Color(0xFF1E2329)       // Dark surface
-val BackgroundDark = Color(0xFF12171D)    // Dark background
-val OnPrimaryDark = Color(0xFF12171D)     // Dark on primary
-val OnSurfaceDark = Color(0xFFE1E3E6)     // Light gray on surface
-val ErrorDark = Color(0xFFF44336)         // Bright red for errors
-val SuccessDark = Color(0xFF81C784)       // Light green for success
+val PrimaryDark = Color(0xFF7BE9FF)
+val OnPrimaryDark = Color(0xFF04151C)
+val PrimaryContainerDark = Color(0xFF0F2B35)
+val OnPrimaryContainerDark = Color(0xFFE2FBFF)
+val SecondaryDark = Color(0xFFC0B0FF)
+val OnSecondaryDark = Color(0xFF1B1430)
+val SecondaryContainerDark = Color(0xFF292245)
+val OnSecondaryContainerDark = Color(0xFFF0EBFF)
+val TertiaryDark = Color(0xFF7BE8B8)
+val OnTertiaryDark = Color(0xFF042018)
+val TertiaryContainerDark = Color(0xFF0F2E22)
+val OnTertiaryContainerDark = Color(0xFFD2FFE8)
+val SurfaceDark = Color(0xFF10161F)
+val SurfaceVariantDark = Color(0xFF1A2330)
+val BackgroundDark = Color(0xFF070A0F)
+val OnSurfaceDark = Color(0xFFF2F6FC)
+val OnSurfaceVariantDark = Color(0xFFA8B5C7)
+val OutlineDark = Color(0xFF5C6D84)
+val OutlineVariantDark = Color(0xFF2B3646)
+val ErrorDark = Color(0xFFFF9AA8)
+val OnErrorDark = Color(0xFF3A0710)
+val ErrorContainerDark = Color(0xFF4A1822)
+val OnErrorContainerDark = Color(0xFFFFDDE2)
+val SuccessDark = Color(0xFF7BE8B8)
 
-// Neutral colors (shared)
-val Neutral50 = Color(0xFFFAFAFA)
-val Neutral100 = Color(0xFFF5F5F5)
-val Neutral200 = Color(0xFFEEEEEE)
-val Neutral300 = Color(0xFFE0E0E0)
-val Neutral400 = Color(0xFFBDBDBD)
-val Neutral500 = Color(0xFF9E9E9E)
-val Neutral600 = Color(0xFF757575)
-val Neutral700 = Color(0xFF616161)
-val Neutral800 = Color(0xFF424242)
-val Neutral900 = Color(0xFF212121)
+// Neutral tokens keep existing callers compiling.
+val Neutral50 = Color(0xFFFAFBFC)
+val Neutral100 = Color(0xFFF2F5F8)
+val Neutral200 = Color(0xFFE5EAF0)
+val Neutral300 = Color(0xFFD2D9E2)
+val Neutral400 = Color(0xFFAEB9C7)
+val Neutral500 = Color(0xFF8996A7)
+val Neutral600 = Color(0xFF6A7788)
+val Neutral700 = Color(0xFF4D5968)
+val Neutral800 = Color(0xFF303A46)
+val Neutral900 = Color(0xFF161D26)
 
-// Legacy colors for compatibility (keeping original names)
+// Legacy palette kept for screens that still reference it.
 val Purple80 = Color(0xFFD0BCFF)
 val PurpleGrey80 = Color(0xFFCCC2DC)
 val Pink80 = Color(0xFFEFB8C8)

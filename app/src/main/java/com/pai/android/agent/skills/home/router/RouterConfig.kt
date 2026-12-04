@@ -18,5 +18,6 @@ data class RouterConfig(
     val password: String = "",
     val community: String = "public",
     val protocol: ProtocolType = ProtocolType.HTTP,
-    val ssid: String = ""
+    val ssid: String = "",
+    val vendor: RouterVendor = RouterVendor.AUTO
 )

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,6 +60,10 @@ import com.pai.android.presentation.project.ProjectGroup
 import com.pai.android.presentation.project.ProjectSort
 import com.pai.android.presentation.project.ProjectStatusFilter
 import com.pai.android.presentation.project.ProjectSummary
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
+import com.pai.android.ui.theme.PaiChipRow
+import com.pai.android.ui.theme.PaiFilterChip
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +77,9 @@ fun ProjectListScreen(
     var showGroupMenu by remember { mutableStateOf(false) }
     var showFilterMenu by remember { mutableStateOf(false) }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text(stringResource(R.string.projects_title), fontWeight = FontWeight.Bold) },
@@ -165,12 +172,18 @@ fun ProjectListScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                 )
             )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .navigationBarsPadding()
+        ) {
             OutlinedTextField(
                 value = state.query,
                 onValueChange = viewModel::setQuery,
@@ -179,22 +192,22 @@ fun ProjectListScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 placeholder = { Text(stringResource(R.string.projects_search)) }
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(state.statusFilter == ProjectStatusFilter.ALL, stringResource(R.string.projects_filter_all)) {
-                    viewModel.setStatusFilter(ProjectStatusFilter.ALL)
-                }
-                FilterChip(state.statusFilter == ProjectStatusFilter.ACCEPTED, stringResource(R.string.projects_filter_accepted)) {
-                    viewModel.setStatusFilter(ProjectStatusFilter.ACCEPTED)
-                }
-                FilterChip(state.statusFilter == ProjectStatusFilter.REVIEW, stringResource(R.string.projects_filter_review)) {
-                    viewModel.setStatusFilter(ProjectStatusFilter.REVIEW)
-                }
+            PaiChipRow(contentPadding = PaddingValues(horizontal = 16.dp)) {
+                PaiFilterChip(
+                    selected = state.statusFilter == ProjectStatusFilter.ALL,
+                    label = stringResource(R.string.projects_filter_all),
+                    onClick = { viewModel.setStatusFilter(ProjectStatusFilter.ALL) }
+                )
+                PaiFilterChip(
+                    selected = state.statusFilter == ProjectStatusFilter.ACCEPTED,
+                    label = stringResource(R.string.projects_filter_accepted),
+                    onClick = { viewModel.setStatusFilter(ProjectStatusFilter.ACCEPTED) }
+                )
+                PaiFilterChip(
+                    selected = state.statusFilter == ProjectStatusFilter.REVIEW,
+                    label = stringResource(R.string.projects_filter_review),
+                    onClick = { viewModel.setStatusFilter(ProjectStatusFilter.REVIEW) }
+                )
             }
 
             when {
@@ -241,6 +254,7 @@ fun ProjectListScreen(
             }
         }
     }
+    }
 
     deleteTarget?.let { target ->
         AlertDialog(
@@ -272,7 +286,7 @@ private fun EmptyProjects(text: String) {
         Text(
             text = text,
             modifier = Modifier.align(Alignment.Center),
-            color = Color.Gray,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 18.sp
         )
     }
@@ -285,19 +299,22 @@ private fun ProjectCard(
     onMakeActive: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
+    PaiCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (active) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            }
-        )
+        containerColor = if (active) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (active) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -311,7 +328,7 @@ private fun ProjectCard(
                         onClick = {},
                         label = { Text(stringResource(R.string.projects_active), fontSize = 11.sp) },
                         colors = AssistChipDefaults.assistChipColors(
-                            labelColor = MaterialTheme.colorScheme.primary
+                            labelColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     )
                 }
@@ -336,7 +353,11 @@ private fun ProjectCard(
                     append(verificationSuffix)
                 },
                 fontSize = 12.sp,
-                color = if (project.accepted) Color(0xFF43A047) else Color(0xFFFB8C00)
+                color = if (project.accepted) {
+                    MaterialTheme.colorScheme.tertiary
+                } else {
+                    MaterialTheme.colorScheme.secondary
+                }
             )
             Text(
                 text = stringResource(R.string.projects_path) + " " + project.directory,

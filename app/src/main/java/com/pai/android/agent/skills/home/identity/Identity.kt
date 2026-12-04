@@ -50,6 +50,16 @@ data class DeviceState(
                 val current = colorTempKelvin
                 if (temp == null || current == null) null else abs(current - temp) <= 250
             }
+            "set_mode" -> {
+                val mode = params["mode"] as? String ?: return null
+                val current = extra["mode"] ?: return null
+                current.equals(mode, ignoreCase = true)
+            }
+            "set_humidity", "set_target_humidity" -> {
+                val level = intParam(params, "level")
+                val current = extra["target_humidity"]?.toIntOrNull()
+                if (level == null || current == null) null else abs(current - level) <= 1
+            }
             else -> null
         }
     }
@@ -65,8 +75,56 @@ data class DeviceState(
         colorTempKelvin?.let { parts.add("${it}K") }
         rgb?.let { parts.add("rgb(${it.first},${it.second},${it.third})") }
         battery?.let { parts.add("батарея ${it}%") }
+
+        extra["status"]?.takeIf { it.isNotBlank() && it != "off" }?.let {
+            parts.add(statusLabel(it))
+        }
+        extra["miio_state"]?.takeIf { it.isNotBlank() && it != "unknown" }?.let {
+            parts.add(vacuumStateLabel(it))
+        }
+        extra["mode"]?.takeIf { it.isNotBlank() }?.let {
+            parts.add("режим ${modeLabel(it)}")
+        }
+        extra["humidity"]?.let { parts.add("влажность $it%") }
+        extra["temperature"]?.let { parts.add("$it°C") }
+        extra["target_humidity"]?.let { parts.add("цель $it%") }
+        extra["water_level"]?.let {
+            parts.add("вода $it/${extra["water_level_max"] ?: "2"}")
+        }
+        extra["water_tank_detached"]?.takeIf { it == "true" }?.let { parts.add("бак снят") }
+        extra["limited"]?.takeIf { it == "true" }?.let { parts.add("частичный статус") }
+        extra["fault"]?.let { parts.add("ошибка $it") }
+
         return if (parts.isEmpty()) "нет данных" else parts.joinToString(", ")
     }
+}
+
+private fun statusLabel(status: String): String = when (status) {
+    "humidifying" -> "увлажняет"
+    "air_drying" -> "сушка"
+    "self_cleaning" -> "самоочистка"
+    "off" -> "выкл"
+    else -> status
+}
+
+private fun modeLabel(mode: String): String = when (mode) {
+    "sleep" -> "ночь"
+    "auto" -> "авто"
+    "favorite" -> "избранное"
+    else -> mode
+}
+
+private fun vacuumStateLabel(state: String): String = when (state) {
+    "cleaning" -> "убирает"
+    "returning" -> "возвращается"
+    "docked" -> "на базе"
+    "charging" -> "заряжается"
+    "paused" -> "пауза"
+    "idle" -> "ожидает"
+    "spot" -> "точечная уборка"
+    "zoned_clean" -> "уборка по зонам"
+    "segment_clean" -> "уборка по комнатам"
+    else -> state
 }
 
 /**

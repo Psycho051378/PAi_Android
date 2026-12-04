@@ -2,10 +2,12 @@ package com.pai.android.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pai.android.agent.ApprovalSettings
 import com.pai.android.agent.skills.HomeSkill
 import com.pai.android.agent.skills.RouterConfigData
 import com.pai.android.agent.skills.home.router.ProtocolType
 import com.pai.android.agent.skills.home.router.RouterConfig
+import com.pai.android.agent.skills.home.router.RouterVendor
 import com.pai.android.agent.skills.home.router.RouterScanner
 import com.pai.android.agent.skills.home.router.TestResult
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +26,7 @@ data class RouterSettingsUiState(
     val ip: String = "192.168.0.1",
     val port: String = "80",
     val protocol: ProtocolType = ProtocolType.HTTP,
+    val vendor: RouterVendor = RouterVendor.AUTO,
     val username: String = "",
     val password: String = "",
     val community: String = "public",
@@ -33,6 +36,8 @@ data class RouterSettingsUiState(
     val currentSsid: String? = null,
     val error: String? = null,
     val requireConfirmation: Boolean = true,
+    /** Глобальный режим уже отключил подтверждения для всех внешних действий. */
+    val globalAutoApproveExternal: Boolean = false,
     val haUrl: String = "",
     val haToken: String = "",
     val haTesting: Boolean = false,
@@ -47,7 +52,8 @@ data class RouterSettingsUiState(
 @HiltViewModel
 class RouterSettingsViewModel @Inject constructor(
     private val homeSkill: HomeSkill,
-    private val routerScanner: RouterScanner
+    private val routerScanner: RouterScanner,
+    private val approvalSettings: ApprovalSettings
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RouterSettingsUiState())
@@ -65,7 +71,7 @@ class RouterSettingsViewModel @Inject constructor(
             try {
                 val ssid = routerScanner.getCurrentSsid()
                 val gatewayIp = routerScanner.getGatewayIp()
-                val savedConfig = homeSkill.getRouterConfig()
+                val savedConfig = homeSkill.getRouterConfig(ssid)
 
                 val haConfig = homeSkill.getHomeAssistantConfig()
                 _uiState.update { state ->
@@ -76,11 +82,13 @@ class RouterSettingsViewModel @Inject constructor(
                         protocol = savedConfig?.let {
                             try { ProtocolType.valueOf(it.protocol) } catch (_: Exception) { ProtocolType.HTTP }
                         } ?: ProtocolType.HTTP,
+                        vendor = RouterVendor.fromString(savedConfig?.vendor),
                         username = savedConfig?.username ?: "",
                         password = savedConfig?.password ?: "",
                         community = savedConfig?.community ?: "public",
                         enabled = savedConfig?.enabled ?: false,
                         requireConfirmation = homeSkill.isCommandConfirmationRequired(),
+                        globalAutoApproveExternal = approvalSettings.autoApproveExternal,
                         haUrl = haConfig?.url ?: "",
                         haToken = haConfig?.token ?: ""
                     )
@@ -131,6 +139,11 @@ class RouterSettingsViewModel @Inject constructor(
         }
     }
 
+    /** Явный драйвер роутера или AUTO-определение. */
+    fun updateVendor(vendor: RouterVendor) {
+        _uiState.update { it.copy(vendor = vendor, saved = false) }
+    }
+
     /** Обновляет имя пользователя. */
     fun updateUsername(username: String) {
         _uiState.update { it.copy(username = username, saved = false) }
@@ -162,7 +175,8 @@ class RouterSettingsViewModel @Inject constructor(
                     password = state.password,
                     community = state.community,
                     protocol = state.protocol,
-                    ssid = state.currentSsid ?: ""
+                    ssid = state.currentSsid ?: "",
+                    vendor = state.vendor
                 )
 
                 val result = routerScanner.testConnection(config)
@@ -199,10 +213,11 @@ class RouterSettingsViewModel @Inject constructor(
                 username = state.username,
                 password = state.password,
                 community = state.community,
-                protocol = state.protocol.name
+                protocol = state.protocol.name,
+                vendor = state.vendor.name
             )
 
-            homeSkill.saveRouterConfig(config)
+            homeSkill.saveRouterConfig(config, state.currentSsid)
             _uiState.update { it.copy(saved = true, error = null) }
             println("RouterSettingsVM: config saved (enabled=${state.enabled})")
         } catch (e: Exception) {
@@ -210,7 +225,18 @@ class RouterSettingsViewModel @Inject constructor(
         }
     }
 
+    /** Перечитать глобальную настройку при возврате на экран. */
+    fun refreshGlobalApproval() {
+        val global = approvalSettings.autoApproveExternal
+        if (global != _uiState.value.globalAutoApproveExternal) {
+            _uiState.update { it.copy(globalAutoApproveExternal = global) }
+        }
+    }
+
     fun toggleCommandConfirmation() {
+        // Глобальный режим — мастер-выключатель; локальный переключатель
+        // в этом состоянии заблокирован.
+        if (_uiState.value.globalAutoApproveExternal) return
         val enabled = !_uiState.value.requireConfirmation
         homeSkill.setCommandConfirmation(enabled)
         _uiState.update { it.copy(requireConfirmation = enabled) }

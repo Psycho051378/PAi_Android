@@ -703,6 +703,29 @@ class AiRepository @Inject constructor(
                             } catch (e: Exception) {
                                 "Error: ${e.message}"
                             }
+                        } else if (name.equals("home", ignoreCase = true)) {
+                            // Локальная модель не должна заново звать LLM внутри
+                            // HomeSkill: local_only включает детерминированный путь.
+                            val homeSkill = skillRegistry.getSkill("home")
+                            if (homeSkill == null) {
+                                "Error: home skill is not available (enable it in the skill store)"
+                            } else {
+                                try {
+                                    val anyArgs = args.mapValues { it.value as Any }.toMutableMap()
+                                    anyArgs["local_only"] = true
+                                    if ((anyArgs["command"] as? String).isNullOrBlank()) {
+                                        anyArgs["command"] = "home_control"
+                                    }
+                                    when (val result = homeSkill.execute(anyArgs)) {
+                                        is SkillResult.Success -> result.message
+                                        is SkillResult.Error -> "Error: ${result.message}"
+                                        is SkillResult.ConfirmationRequired ->
+                                            "Confirmation needed: ${result.question}"
+                                    }
+                                } catch (e: Exception) {
+                                    "Error: ${e.message}"
+                                }
+                            }
                         } else {
                             "Error: unknown tool '$name'. Available: ${LocalToolDescriptions.ALLOWED_TOOL_NAMES.joinToString(", ")}"
                         }

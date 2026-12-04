@@ -1,11 +1,13 @@
 ﻿package com.pai.android.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Memory
@@ -47,13 +50,23 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.pai.android.R
+import com.pai.android.agent.skills.HomeSkill
 import com.pai.android.presentation.settings.LanguageSettingsViewModel
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.pai.android.ui.navigation.Screen
+import com.pai.android.ui.theme.PaiAmbientBackground
 import kotlinx.coroutines.launch
 
 /**
@@ -84,15 +98,47 @@ data class SettingsItem(
 fun SettingsScreen(
     navController: NavController
 ) {
+    var homeEnabled by remember { mutableStateOf(HomeSkill.enabled) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                homeEnabled = HomeSkill.enabled
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // Список всех разделов настроек
-    val settingsItems = listOf(
+    val homeItem = if (homeEnabled) {
+        SettingsItem(
+            id = "home_dashboard",
+            title = stringResource(R.string.home_dashboard_title),
+            description = stringResource(R.string.home_dashboard_settings_desc),
+            icon = Icons.Default.Home,
+            route = Screen.HomeDashboard.route,
+            color = Color(0xFF4DD0E1)
+        )
+    } else null
+
+    val settingsItems = listOfNotNull(
+        homeItem,
         SettingsItem(
             id = "permissions",
             title = stringResource(R.string.settings_permissions),
             description = stringResource(R.string.settings_permissions_desc),
             icon = Icons.Default.Security,
             route = Screen.PermissionsSettings.route,
-            color = Color(0xFFE91E63)
+            color = Color(0xFFFF6B9A)
+        ),
+        SettingsItem(
+            id = "approval_settings",
+            title = stringResource(R.string.settings_approvals),
+            description = stringResource(R.string.settings_approvals_desc),
+            icon = Icons.Default.Security,
+            route = Screen.ApprovalSettings.route,
+            color = Color(0xFFFF7A7A)
         ),
         SettingsItem(
             id = "ai_providers",
@@ -100,7 +146,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_ai_providers_desc),
             icon = Icons.Default.SettingsApplications,
             route = Screen.ProviderSettings.route,
-            color = Color(0xFF6200EE) // Material Purple 700
+            color = Color(0xFF9B7BFF) // Material Purple 700
         ),
         SettingsItem(
             id = "ai_roles",
@@ -108,7 +154,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_ai_roles_desc),
             icon = Icons.Default.Person,
             route = Screen.RoleList.route,
-            color = Color(0xFF03DAC6) // Material Teal 200
+            color = Color(0xFF2EE6D6) // Material Teal 200
         ),
         SettingsItem(
             id = "web_search",
@@ -116,7 +162,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_web_search_desc),
             icon = Icons.Default.Search,
             route = Screen.WebSearchSettings.route,
-            color = Color(0xFF4CAF50)
+            color = Color(0xFF6FCF97)
         ),
         SettingsItem(
             id = "appearance",
@@ -124,7 +170,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_appearance_desc),
             icon = Icons.Default.Palette,
             route = Screen.AppearanceSettings.route,
-            color = Color(0xFF9C27B0)
+            color = Color(0xFFC77DFF)
         ),
         SettingsItem(
             id = "proactive",
@@ -132,7 +178,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_proactive_desc),
             icon = Icons.Default.Notifications,
             route = Screen.ProactiveSettings.route,
-            color = Color(0xFFFF9800)
+            color = Color(0xFFFFB74D)
         ),
         // TODO: В будущем добавить эти разделы
         /*
@@ -166,7 +212,7 @@ fun SettingsScreen(
             description = "Отладка, логи, экспериментальные функции",
             icon = Icons.Default.DeveloperMode,
             route = "developer_settings",
-            color = Color(0xFF607D8B)
+            color = Color(0xFF90A4AE)
         ),
         */
         SettingsItem(
@@ -175,7 +221,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_memory_management_desc),
             icon = Icons.Default.Memory,
             route = Screen.MemoryManagement.route,
-            color = Color(0xFF8BC34A)
+            color = Color(0xFFAED581)
         ),
         SettingsItem(
             id = "projects",
@@ -183,7 +229,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_projects_desc),
             icon = Icons.Default.Code,
             route = Screen.Projects.route,
-            color = Color(0xFF009688)
+            color = Color(0xFF26C6B8)
         ),
         SettingsItem(
             id = "scheduler_tasks",
@@ -191,7 +237,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_scheduler_tasks_desc),
             icon = Icons.Default.DateRange,
             route = Screen.SchedulerTasks.route,
-            color = Color(0xFFFF9800)
+            color = Color(0xFFFFB74D)
         ),
         SettingsItem(
             id = "agent_tasks",
@@ -199,7 +245,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_agent_tasks_desc),
             icon = Icons.Default.List,
             route = Screen.AgentTasks.route,
-            color = Color(0xFF3F51B5)
+            color = Color(0xFF7C8CFF)
         ),
         SettingsItem(
             id = "skill_store",
@@ -207,7 +253,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_skill_store_desc),
             icon = Icons.Default.Extension,
             route = Screen.SkillStore.route,
-            color = Color(0xFF9C27B0)
+            color = Color(0xFFC77DFF)
         ),
         SettingsItem(
             id = "voice_settings",
@@ -215,7 +261,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_voice_desc),
             icon = Icons.Default.Mic,
             route = Screen.VoiceSettings.route,
-            color = Color(0xFF00BCD4)
+            color = Color(0xFF4DD0E1)
         ),
         SettingsItem(
             id = "log_terminal",
@@ -223,7 +269,7 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_log_terminal_desc),
             icon = Icons.Default.Storage,
             route = Screen.LogTerminal.route,
-            color = Color(0xFF607D8B)
+            color = Color(0xFF90A4AE)
         ),
         SettingsItem(
             id = "about",
@@ -231,18 +277,19 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_about_desc),
             icon = Icons.Default.Info,
             route = Screen.About.route,
-            color = Color(0xFF00BCD4)
+            color = Color(0xFF4DD0E1)
         )
     )
     
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             CenterAlignedTopAppBar(
                 title = { 
                     Text(
                         stringResource(R.string.settings_title), 
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
+                        style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
@@ -251,7 +298,8 @@ fun SettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
                 )
             )
         }
@@ -265,7 +313,9 @@ fun SettingsScreen(
                 .padding(paddingValues)
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
             ) {
 
                 // Основные настройки
@@ -274,11 +324,13 @@ fun SettingsScreen(
                         item = item,
                         onClick = {
                             when (item.route) {
+                                Screen.HomeDashboard.route,
                                 Screen.ProviderSettings.route,
                                 Screen.RoleList.route,
                                 Screen.WebSearchSettings.route,
                                 Screen.AppearanceSettings.route,
                                 Screen.PermissionsSettings.route,
+                                Screen.ApprovalSettings.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
                                 Screen.Projects.route,
@@ -310,6 +362,7 @@ fun SettingsScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -321,7 +374,14 @@ fun LanguageToggleCard(
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium
+        shape = MaterialTheme.shapes.large,
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+        )
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
@@ -377,45 +437,59 @@ fun SettingsItemCard(
 ) {
     Card(
         modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 5.dp)
             .fillMaxWidth(),
         onClick = onClick,
-        shape = MaterialTheme.shapes.medium
+        shape = MaterialTheme.shapes.large,
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.70f)
+        ),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+        ),
+        elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            androidx.compose.foundation.layout.Row(
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(item.color.copy(alpha = 0.13f)),
+                contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
                 Icon(
                     imageVector = item.icon,
                     contentDescription = item.title,
                     tint = item.color,
-                    modifier = Modifier.size(32.dp)
-                )
-                androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = item.title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                    Text(
-                        text = item.description,
-                        fontSize = 12.sp,
-                        color = Color.Gray,
-                        modifier = Modifier.padding(top = 2.dp)
-                    )
-                }
-                Icon(
-                    Icons.Default.ChevronRight,
-                    contentDescription = stringResource(R.string.settings_navigate),
-                    tint = Color.Gray
+                    modifier = Modifier.size(21.dp)
                 )
             }
+            androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(13.dp))
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = item.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = stringResource(R.string.settings_navigate),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

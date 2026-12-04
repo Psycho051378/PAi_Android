@@ -17,9 +17,18 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.compose.ui.res.stringResource
 import com.pai.android.R
+import com.pai.android.agent.ScheduleCalculator
 import com.pai.android.agent.ScheduledTask
 import com.pai.android.agent.TaskScheduler
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
+import com.pai.android.ui.theme.PaiChipRow
+import com.pai.android.ui.theme.PaiFilterChip
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +52,9 @@ fun SchedulerTasksScreen(navController: NavHostController) {
     var editingTask by remember { mutableStateOf<ScheduledTask?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var deletingTask by remember { mutableStateOf<ScheduledTask?>(null) }
+    var runningTaskId by remember { mutableStateOf<String?>(null) }
+    var runResult by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(taskScheduler) {
         taskScheduler?.let { scheduler ->
@@ -51,22 +63,33 @@ fun SchedulerTasksScreen(navController: NavHostController) {
         }
     }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.scheduler_title)) },
+                title = { Text(stringResource(R.string.scheduler_title), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                )
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = {
-                editingTask = null
-                showEditDialog = true
-            }) {
+            FloatingActionButton(
+                onClick = {
+                    editingTask = null
+                    showEditDialog = true
+                },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
+            ) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.scheduler_add_task))
             }
         }
@@ -80,7 +103,11 @@ fun SchedulerTasksScreen(navController: NavHostController) {
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp)
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 16.dp)
             ) {
@@ -91,14 +118,26 @@ fun SchedulerTasksScreen(navController: NavHostController) {
                         canDelete = !isSystemTask,
                         onEdit = { editingTask = task; showEditDialog = true },
                         onToggle = { enabled ->
-                            taskScheduler?.addTask(task.copy(enabled = enabled))
+                            taskScheduler?.setEnabled(task.id, enabled)
                             tasks = taskScheduler?.tasks?.value ?: emptyList()
                         },
+                        onRun = {
+                            if (runningTaskId == null) {
+                                runningTaskId = task.id
+                                scope.launch {
+                                    runResult = taskScheduler?.runNow(task.id)
+                                        ?: "Не удалось выполнить задачу"
+                                    runningTaskId = null
+                                }
+                            }
+                        },
+                        running = runningTaskId == task.id,
                         onDelete = { deletingTask = task; showDeleteConfirm = true }
                     )
                 }
             }
         }
+    }
     }
 
     if (showDeleteConfirm && deletingTask != null) {
@@ -120,17 +159,37 @@ fun SchedulerTasksScreen(navController: NavHostController) {
         )
     }
 
+    if (runResult != null) {
+        AlertDialog(
+            onDismissRequest = { runResult = null },
+            title = { Text(stringResource(R.string.scheduler_run_result)) },
+            text = { Text(runResult!!) },
+            confirmButton = {
+                TextButton(onClick = { runResult = null }) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
+
     if (showEditDialog) {
         TaskEditDialog(
             task = editingTask,
             onSave = { name, prompt, cron, interval ->
                 val scheduler = taskScheduler ?: return@TaskEditDialog
-                val id = editingTask?.id ?: "task_${System.currentTimeMillis()}_${name.filter { it.isLetterOrDigit() }.take(20)}"
-                val newTask = if (interval > 0) {
-                    ScheduledTask(id = id, name = name, prompt = prompt, cronExpression = "", enabled = true, intervalMinutes = interval)
-                } else {
-                    ScheduledTask(id = id, name = name, prompt = prompt, cronExpression = cron, enabled = true)
-                }
+                val existing = editingTask
+                val id = existing?.id
+                    ?: "task_${System.currentTimeMillis()}_${name.filter { it.isLetterOrDigit() }.take(20)}"
+                val newTask = (existing ?: ScheduledTask(
+                    id = id,
+                    name = name,
+                    prompt = prompt
+                )).copy(
+                    id = id,
+                    name = name,
+                    prompt = prompt,
+                    cronExpression = if (interval > 0) "" else cron,
+                    intervalMinutes = interval,
+                    enabled = existing?.enabled ?: true
+                )
                 scheduler.addTask(newTask)
                 showEditDialog = false
                 editingTask = null
@@ -141,7 +200,15 @@ fun SchedulerTasksScreen(navController: NavHostController) {
 }
 
 @Composable
-private fun TaskCard(task: ScheduledTask, canDelete: Boolean = true, onEdit: () -> Unit, onToggle: (Boolean) -> Unit, onDelete: () -> Unit) {
+private fun TaskCard(
+    task: ScheduledTask,
+    canDelete: Boolean = true,
+    onEdit: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+    onRun: () -> Unit,
+    running: Boolean,
+    onDelete: () -> Unit
+) {
     val cron = task.cronExpression
     val parts = cron.split(",").map { it.trim() }
     val first = parts.firstOrNull()?.split(" ")?.filter { it.isNotBlank() } ?: listOf(cron)
@@ -157,32 +224,62 @@ private fun TaskCard(task: ScheduledTask, canDelete: Boolean = true, onEdit: () 
     }
     // TODO: заменить на stringResource
     val times = if (parts.size > 1) " (${parts.size} times)" else ""
+    val now = System.currentTimeMillis()
+    val nextRun = ScheduleCalculator.nextRunAt(task, now)
+    val fmt = remember { SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()) }
+    val nextLabel = when {
+        !task.enabled -> "выключена"
+        nextRun == null -> "нет следующего запуска"
+        nextRun <= now -> "просрочено: ${fmt.format(Date(nextRun))}"
+        else -> "следующий: ${fmt.format(Date(nextRun))}"
+    }
+    val lastLabel = if (task.lastRunAt > 0) {
+        "последний: ${fmt.format(Date(task.lastRunAt))} · ${task.lastStatus}"
+    } else {
+        "ещё не запускалась"
+    }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
+    PaiCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                val alpha = if (task.enabled) 1f else 0.4f
                 // TODO: заменить на stringResource
                 Text(text = task.name.ifBlank { "Unnamed" }, style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha))
+                    color = if (task.enabled) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = task.prompt.take(80), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(text = label + times, style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.tertiary.copy(alpha = alpha))
+                    color = MaterialTheme.colorScheme.tertiary)
+                Text(
+                    text = "$nextLabel · $lastLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (task.lastResult.isNotBlank() && task.lastStatus == "FAILED") {
+                    Text(
+                        text = task.lastResult.take(120),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
             Switch(
                 checked = task.enabled,
                 onCheckedChange = onToggle,
                 modifier = Modifier.padding(end = 4.dp)
             )
+            IconButton(onClick = onRun, enabled = !running) {
+                Icon(
+                    if (running) Icons.Default.HourglassEmpty else Icons.Default.PlayArrow,
+                    contentDescription = stringResource(R.string.scheduler_run_now),
+                    tint = MaterialTheme.colorScheme.tertiary
+                )
+            }
             // TODO: заменить на stringResource
             IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary) }
             if (canDelete) {
@@ -202,9 +299,11 @@ private fun TaskEditDialog(
 ) {
     var name by remember(task) { mutableStateOf(task?.name ?: "") }
     var prompt by remember(task) { mutableStateOf(task?.prompt ?: "") }
-    var intervalMinutes by remember(task) { mutableStateOf(task?.intervalMinutes ?: 0) }
+    var intervalMinutes by remember(task) { mutableStateOf(task?.intervalMinutes?.takeIf { it > 0 } ?: 5) }
     var useInterval by remember(task) { mutableStateOf(task?.isInterval ?: false) }
+    var scheduleDirty by remember(task) { mutableStateOf(false) }
 
+    val originalCron = task?.cronExpression.orEmpty()
     val cron = task?.cronExpression ?: "09:00"
     val cronParts = cron.split(",").map { it.trim() }
     val firstCron = cronParts.firstOrNull() ?: "09:00"
@@ -250,6 +349,18 @@ private fun TaskEditDialog(
         }
     }
 
+    // Не схлопываем multi-time cron, если пользователь менял только имя/промпт.
+    fun effectiveCron(): String =
+        if (!scheduleDirty && !useInterval && originalCron.isNotBlank()) originalCron
+        else buildCron()
+
+    val effective = effectiveCron()
+    val scheduleValid = if (useInterval) {
+        intervalMinutes in 1..10_080
+    } else {
+        ScheduleCalculator.parse(effective).isNotEmpty()
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (task == null) stringResource(R.string.scheduler_new_task) else stringResource(R.string.scheduler_edit_task)) },
@@ -262,7 +373,10 @@ private fun TaskEditDialog(
 
                 // Интервальный режим (каждые N минут)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Switch(checked = useInterval, onCheckedChange = { useInterval = it })
+                    Switch(checked = useInterval, onCheckedChange = {
+                        useInterval = it
+                        scheduleDirty = true
+                    })
                     Text(stringResource(R.string.scheduler_interval_label), style = MaterialTheme.typography.labelLarge)
                 }
 
@@ -277,10 +391,21 @@ private fun TaskEditDialog(
                     Text(stringResource(R.string.scheduler_every_n_min, intervalMinutes), style = MaterialTheme.typography.bodySmall)
                 } else {
                     Text(stringResource(R.string.scheduler_recurrence_label), style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(stringResource(R.string.scheduler_daily) to 0, stringResource(R.string.scheduler_weekly) to 1, stringResource(R.string.scheduler_monthly) to 2, stringResource(R.string.scheduler_once) to 3).forEach { (label, idx) ->
-                            FilterChip(selected = recurrence == idx, onClick = { recurrence = idx },
-                                label = { Text(label, style = MaterialTheme.typography.labelSmall) })
+                    PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                        listOf(
+                            stringResource(R.string.scheduler_daily) to 0,
+                            stringResource(R.string.scheduler_weekly) to 1,
+                            stringResource(R.string.scheduler_monthly) to 2,
+                            stringResource(R.string.scheduler_once) to 3
+                        ).forEach { (label, idx) ->
+                            PaiFilterChip(
+                                selected = recurrence == idx,
+                                label = label,
+                                onClick = {
+                                    recurrence = idx
+                                    scheduleDirty = true
+                                }
+                            )
                         }
                     }
                 }
@@ -296,30 +421,57 @@ private fun TaskEditDialog(
 
                 if (recurrence == 1) {
                     Text(stringResource(R.string.scheduler_on_label), style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PaiChipRow(contentPadding = PaddingValues(0.dp)) {
                         weekDays.forEach { day ->
-                            FilterChip(selected = selectedWeekDay == day, onClick = { selectedWeekDay = day },
-                                label = { Text(day, style = MaterialTheme.typography.labelSmall) })
+                            PaiFilterChip(
+                                selected = selectedWeekDay == day,
+                                label = day,
+                                onClick = {
+                                    selectedWeekDay = day
+                                    scheduleDirty = true
+                                }
+                            )
                         }
                     }
                 }
 
                 if (recurrence == 2) {
-                    OutlinedTextField(value = monthDay, onValueChange = { monthDay = it },
-                        label = { Text(stringResource(R.string.scheduler_day_of_month)) }, singleLine = true)
+                    OutlinedTextField(value = monthDay, onValueChange = {
+                        monthDay = it
+                        scheduleDirty = true
+                    }, label = { Text(stringResource(R.string.scheduler_day_of_month)) }, singleLine = true)
                 }
 
                 if (recurrence == 3) {
-                    OutlinedTextField(value = oneTimeDate, onValueChange = { oneTimeDate = it },
-                        label = { Text(stringResource(R.string.scheduler_date_format)) }, singleLine = true)
+                    OutlinedTextField(value = oneTimeDate, onValueChange = {
+                        oneTimeDate = it
+                        scheduleDirty = true
+                    }, label = { Text(stringResource(R.string.scheduler_date_format)) }, singleLine = true)
+                }
+
+                if (!scheduleValid) {
+                    Text(
+                        text = stringResource(R.string.scheduler_invalid_schedule),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (name.isNotBlank()) onSave(name, prompt, buildCron(), intervalMinutes)
-            }) { Text(stringResource(R.string.save)) }
+            TextButton(
+                enabled = name.isNotBlank() && scheduleValid,
+                onClick = {
+                    if (name.isNotBlank() && scheduleValid) {
+                        onSave(
+                            name,
+                            prompt,
+                            effective,
+                            if (useInterval) intervalMinutes else 0
+                        )
+                    }
+                }
+            ) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
@@ -327,7 +479,12 @@ private fun TaskEditDialog(
     if (showTimePicker) {
         TimePickerDialog(
             initialHour = selectedHour, initialMinute = selectedMin,
-            onConfirm = { h, m -> selectedHour = h; selectedMin = m; showTimePicker = false },
+            onConfirm = { h, m ->
+                selectedHour = h
+                selectedMin = m
+                scheduleDirty = true
+                showTimePicker = false
+            },
             onDismiss = { showTimePicker = false }
         )
     }

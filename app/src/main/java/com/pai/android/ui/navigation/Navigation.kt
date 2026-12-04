@@ -11,9 +11,11 @@ import com.pai.android.ui.screens.AboutScreen
 import com.pai.android.ui.screens.LogTerminalScreen
 import com.pai.android.ui.screens.AgentTaskHistoryScreen
 import com.pai.android.ui.screens.AppearanceSettingsScreen
+import com.pai.android.ui.screens.ApprovalSettingsScreen
 import com.pai.android.ui.screens.CameraScreen
 import com.pai.android.ui.screens.ChatDetailScreen
 import com.pai.android.ui.screens.ChatListScreen
+import com.pai.android.ui.screens.HomeDashboardScreen
 import com.pai.android.ui.screens.MemoryManagementScreen
 import com.pai.android.ui.screens.PermissionsScreen
 import com.pai.android.ui.screens.ProjectListScreen
@@ -94,10 +96,12 @@ sealed class Screen(val route: String) {
     object SkillStore : Screen("skill_store")
     object VoiceSettings : Screen("voice_settings")
     object RouterSettings : Screen("router_settings")
+    object HomeDashboard : Screen("home_dashboard")
     object SmartRouterSettings : Screen("smart_router_settings")
     object ManufacturerSettings : Screen("manufacturer_settings")
     object Permissions : Screen("permissions")
     object PermissionsSettings : Screen("permissions_settings")
+    object ApprovalSettings : Screen("approval_settings")
 
 }
 
@@ -149,7 +153,17 @@ fun PaiNavigation(
         ) {
             SettingsScreen(navController = navController)
         }
-        
+
+        composable(
+            route = Screen.ApprovalSettings.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            ApprovalSettingsScreen(navController = navController)
+        }
+
         // Настройки провайдеров - слайд горизонтально
         composable(
             route = Screen.ProviderSettings.route,
@@ -287,6 +301,16 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.fadeOutAnim }
         ) {
             RouterSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.HomeDashboard.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            HomeDashboardScreen(navController = navController)
         }
 
         composable(

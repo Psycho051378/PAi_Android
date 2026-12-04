@@ -58,10 +58,15 @@ class AgentActionPolicy @Inject constructor() {
                     "запуск сгенерированного кода проекта"
                 )
 
-            // Legacy-движок сам выполняет навыки и свои проверки. Не блокируем
-            // обычный чат подтверждением на каждый запрос.
+            // Legacy-движок непрозрачен: внутри он может вызвать навык,
+            // который делает внешнее действие. Поэтому не считаем его READ.
             "agent_query" ->
-                decision(StepEffect.READ, RiskLevel.MEDIUM, false, "legacy-движок с внутренними проверками")
+                decision(
+                    StepEffect.EXTERNAL,
+                    RiskLevel.MEDIUM,
+                    true,
+                    "legacy-движок: возможны внешние действия"
+                )
 
             "memory" -> when {
                 command in setOf("delete_fact", "delete", "forget", "remove") ->
@@ -101,10 +106,18 @@ class AgentActionPolicy @Inject constructor() {
                 else -> decision(StepEffect.READ, RiskLevel.LOW, false, "чтение календаря")
             }
 
-            "contacts" -> if (command.startsWith("add") || command == "create") {
-                decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "добавление контакта")
-            } else {
-                decision(StepEffect.READ, RiskLevel.LOW, false, "поиск контактов")
+            "contacts" -> when {
+                command.contains("delete") || command.contains("remove") ->
+                    decision(
+                        StepEffect.IRREVERSIBLE,
+                        RiskLevel.HIGH,
+                        true,
+                        "удаление контакта"
+                    )
+                command.contains("add") || command.contains("create") ||
+                    command.contains("update") || command.contains("edit") ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "изменение контакта")
+                else -> decision(StepEffect.READ, RiskLevel.LOW, false, "поиск контактов")
             }
 
             "clipboard" -> if (command.startsWith("write") || command == "copy" || command == "set") {
@@ -122,7 +135,11 @@ class AgentActionPolicy @Inject constructor() {
             }
 
             "sms" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "отправка SMS")
-            "call" -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "телефонный звонок")
+            "call" -> if (command == "call_dial") {
+                decision(StepEffect.READ, RiskLevel.LOW, false, "открытие набора номера")
+            } else {
+                decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "телефонный звонок")
+            }
             "home" -> when {
                 command in setOf("home_scan", "home_status", "home_ha_status", "home_ha_test") ->
                     decision(StepEffect.READ, RiskLevel.LOW, false, "обнаружение/список устройств")

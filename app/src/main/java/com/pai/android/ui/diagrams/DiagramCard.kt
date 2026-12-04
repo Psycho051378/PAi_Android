@@ -253,7 +253,7 @@ fun DiagramCard(
                                         Icon(
                                             imageVector = Icons.Default.Download,
                                             contentDescription = "Сохранить файл",
-                                            tint = if (imagePath != null) MaterialTheme.colorScheme.primary else Color.Gray,
+                                            tint = if (imagePath != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }

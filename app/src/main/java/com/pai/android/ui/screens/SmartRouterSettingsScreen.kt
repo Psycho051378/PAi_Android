@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.pai.android.R
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import com.pai.android.ui.viewmodel.SmartRouterSettingsViewModel
 import kotlin.math.roundToInt
 
@@ -36,11 +38,13 @@ fun SmartRouterSettingsScreen(
     val state by viewModel.uiState.collectAsState()
     val scrollState = rememberScrollState()
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Text(stringResource(R.string.smart_router_title), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(stringResource(R.string.smart_router_title), style = MaterialTheme.typography.titleLarge)
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -48,17 +52,24 @@ fun SmartRouterSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                 )
             )
         }
     ) { paddingValues ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(paddingValues).verticalScroll(scrollState).padding(16.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .verticalScroll(scrollState)
+                .padding(16.dp)
+                .navigationBarsPadding()
         ) {
             // Description
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            PaiCard(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
@@ -71,7 +82,7 @@ fun SmartRouterSettingsScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             // Enable switch
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.smart_router_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -88,8 +99,16 @@ fun SmartRouterSettingsScreen(
                 Text(stringResource(R.string.smart_router_network_model), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
 
                 if (state.availableProviders.isEmpty()) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.smart_router_no_providers), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    PaiCard(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            stringResource(R.string.smart_router_no_providers),
+                            modifier = Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 } else {
                     // Одна карточка на провайдера, внутри выбор модели через дропдаун
@@ -97,22 +116,36 @@ fun SmartRouterSettingsScreen(
                         val isSelected = providerSettingsList.any { it.id == state.networkProviderSettingsId }
                         var modelDropdownExpanded by remember { mutableStateOf(false) }
 
-                        Card(
+                        PaiCard(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            colors = CardDefaults.cardColors(containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                            containerColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            contentColor = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                                 // Заголовок провайдера
                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Cloud, contentDescription = null, tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(
+                                        Icons.Default.Cloud,
+                                        contentDescription = null,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(provider.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
                                         if (isSelected) {
-                                            Text(state.networkModelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(state.networkModelName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                         }
                                     }
-                                    if (isSelected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    if (isSelected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                                     if (!isSelected) {
                                         TextButton(onClick = { viewModel.selectProvider(provider) }) {
                                             Text("Выбрать", style = MaterialTheme.typography.labelSmall)
@@ -157,13 +190,17 @@ fun SmartRouterSettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Local model info
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PaiCard(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(stringResource(R.string.smart_router_local_model), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text(stringResource(R.string.smart_router_local_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f))
+                            Text(stringResource(R.string.smart_router_local_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                         }
                     }
                 }
@@ -171,7 +208,7 @@ fun SmartRouterSettingsScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Complexity threshold
-                Card(modifier = Modifier.fillMaxWidth()) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(stringResource(R.string.smart_router_threshold), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(4.dp))
@@ -189,7 +226,7 @@ fun SmartRouterSettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Max fallback tokens
-                Card(modifier = Modifier.fillMaxWidth()) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(stringResource(R.string.smart_router_max_tokens), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(4.dp))
@@ -206,7 +243,7 @@ fun SmartRouterSettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Extra checkboxes
-                Card(modifier = Modifier.fillMaxWidth()) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(stringResource(R.string.smart_router_extra), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(8.dp))
@@ -232,9 +269,13 @@ fun SmartRouterSettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             if (state.saved) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer), modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                PaiCard(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.smart_router_saved), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -250,5 +291,6 @@ fun SmartRouterSettingsScreen(
 
             Spacer(modifier = Modifier.height(32.dp))
         }
+    }
     }
 }

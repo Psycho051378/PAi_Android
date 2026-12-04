@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import com.pai.android.ui.utils.gradientBackground
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
@@ -49,6 +51,8 @@ import com.pai.android.data.model.Role
 import com.pai.android.presentation.settings.RoleViewModel
 import com.pai.android.ui.components.ConfirmDialog
 import com.pai.android.ui.components.RoleEditDialog
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import com.pai.android.ui.utils.pressAnimation
 import com.pai.android.ui.utils.softShadow
 
@@ -94,7 +98,9 @@ fun RoleListScreen(
         roleToEdit = null
     }
     
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.roles_title)) },
@@ -102,7 +108,11 @@ fun RoleListScreen(
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                )
             )
         },
         floatingActionButton = {
@@ -112,7 +122,9 @@ fun RoleListScreen(
                     showEditDialog = true
                 },
                 modifier = Modifier.pressAnimation(),
-                containerColor = MaterialTheme.colorScheme.primary
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
             ) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add))
             }
@@ -147,14 +159,16 @@ fun RoleListScreen(
                         Text(
                             text = stringResource(R.string.roles_empty_hint),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.outline
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 
                 else -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = paddingValues
                     ) {
@@ -210,6 +224,7 @@ fun RoleListScreen(
             )
         }
     }
+    }
 }
 
 /**
@@ -224,12 +239,11 @@ fun RoleCard(
     onSetDefaultClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    PaiCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
-        onClick = onEditClick,
-        shape = MaterialTheme.shapes.medium
+        onClick = onEditClick
     ) {
         Column(
             modifier = Modifier.padding(16.dp)
@@ -254,7 +268,7 @@ fun RoleCard(
                     Icon(
                         imageVector = if (role.isDefault) Icons.Filled.Star else Icons.Outlined.Star,
                         contentDescription = if (role.isDefault) stringResource(R.string.role_default) else stringResource(R.string.role_make_default),
-                        tint = if (role.isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                        tint = if (role.isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -276,7 +290,7 @@ fun RoleCard(
             Text(
                 text = role.systemPrompt.take(100) + if (role.systemPrompt.length > 100) "..." else "",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )

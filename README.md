@@ -19,13 +19,14 @@
 - **Local AI providers** — Ollama (on-device/network), Gemma and Qwen on-device models via LocalAiInteraction for fast, free inference on short tasks
 - **Deterministic router** — Fast command routing without LLM for common intents
 - **Task queue** — Sequential async execution with auto-approval for long tasks
+- **Approval modes** — Ask by default; optional no-confirm mode for external and irreversible actions in voice use
 - **Code generation** — Generate and execute Python code from plain text queries
 
 ### 📡 Communication & Skills
 - **Email** — Read, search, send, forward via IMAP/SMTP
-- **SMS** — Send and read messages with auto-permission handling
-- **Phone calls** — Initiate calls with runtime permission prompts
-- **Contacts** — Search and manage contacts with auto-permission handling
+- **SMS** — Send messages with multipart, SIM subscription and sent/delivery status
+- **Phone calls** — Call or open the dialer by number or contact name, with runtime permission prompts
+- **Contacts** — Local structured search, create/edit/delete with WRITE_CONTACTS, contact-name resolution for calls/SMS
 - **App launch** — Launch any installed app by name via AI
 - **Python skills** — Create, edit, and run Python scripts via LLM generation
 - **News Digest** — RSS aggregation from major feeds
@@ -40,8 +41,8 @@
 - **Weather** — Get weather by current location or city name
 
 ### 📅 Scheduler & Proactivity
-- **Task scheduler** — Cron-like scheduled tasks with coroutine execution
-- **Background service** — ForegroundService for Android 14+ (no background limits)
+- **Task scheduler** — Durable scheduled tasks (service + WorkManager + exact alarm), results, run-now and multi-time cron
+- **Background service** — Foreground scheduler service for Android 14+ with WorkManager fallback
 - **Proactive mode** — Battery monitoring, calendar reminders, smart notification analysis
 - **Notification listener** — Real-time notification processing with importance scoring
 - **Context engine** — Circular buffer of recent events fed to AI for contextual awareness
@@ -52,6 +53,11 @@
 - **Daily memory** — Automatic daily notes and summaries
 - **Memory management UI** — Browse, edit, search, export, and import memory
 - **Fact extraction** — Automatic extraction of personal info, preferences, events from chat
+
+### 🏠 Smart Home
+- **Local network** — Wi-Fi scanning, device identification and direct control (WiZ, Yeelight, Shelly, Tasmota, MiIO, TP-Link Kasa)
+- **Yandex Smart Home** — official IoT API: Stations, lights, sockets, appliances, groups and scenarios; OAuth token is stored encrypted and devices appear as a separate cloud source in the Home screen
+- **Offline fallback** — local devices and the deterministic command parser keep working without internet; Yandex cloud devices require a connection
 
 ### 🛠 Extras
 - **Voice control** — Vosk offline speech recognition + TTS
@@ -119,8 +125,8 @@ cd pai-android
 ```
 
 ### First Run
-1. **Permissions Onboarding** — On first launch, you'll see a permissions wizard listing all 12 required permissions with icons and descriptions:
-   - Notifications, Location, Microphone, Camera, Phone, Call Log
+1. **Permissions Onboarding** — On first launch, you'll see a permissions wizard listing all required permissions with icons and descriptions:
+   - Notifications, Location, Microphone, Camera, Phone
    - SMS, Contacts, Calendar, Images (Android 13+), Notification Listener
    - Tap **"Grant All"** to request all runtime permissions at once, or grant individually
    - For **Notification Listener**, you'll be redirected to system settings
@@ -150,6 +156,13 @@ Smart Router can be configured in **Settings → Smart Router**:
 - Set complexity threshold for cloud vs local routing
 - Configure fallback to local model on network errors
 - Hybrid mode (cloud plans + local executes sub-steps) — in development
+
+### Yandex Smart Home
+1. Obtain a Yandex OAuth token with `iot:view` and `iot:control` scopes (OAuth app or a debug token for personal use).
+2. Open **Settings → Manufacturer authorization → Yandex Smart Home**, paste the token and tap **Save and sync**.
+3. Devices, groups and scenarios are synchronized into the dedicated **Yandex Smart Home** source in the Home screen.
+   The token is stored encrypted with Android Keystore and is never logged.
+   Yandex devices are cloud-only and require internet; local Wi-Fi devices continue to work offline.
 
 ### Skills
 External skills can be installed from the built-in Skill Store. Skills are fetched from a remote manifest and executed on-device.

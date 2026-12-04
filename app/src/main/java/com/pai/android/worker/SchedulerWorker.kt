@@ -1,103 +1,44 @@
 package com.pai.android.worker
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
-import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.hilt.work.HiltWorker
-import androidx.work.*
-import com.pai.android.agent.ScheduledTask
-import com.pai.android.data.repository.MemoryRepository
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.pai.android.agent.TaskScheduler
+import com.pai.android.service.SchedulerService
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.*
 import java.util.concurrent.TimeUnit
 
+/**
+ * Резервный запуск задач, когда foreground-сервис не работает.
+ *
+ * WorkManager не умеет точные минуты: он просыпается примерно раз в 15 минут.
+ * Поэтому worker не сравнивает HH:MM, а просит TaskScheduler выполнить всё,
+ * что уже созрело по lastRunAt. Если сервис жив, worker не вмешивается.
+ */
 @HiltWorker
 class SchedulerWorker @AssistedInject constructor(
-    @Assisted private val appContext: Context,
-    @Assisted private val workerParams: WorkerParameters,
-    private val memoryRepository: MemoryRepository
+    @Assisted appContext: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val taskScheduler: TaskScheduler
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        if (SchedulerService.isRunning) return Result.success()
         return try {
-            val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-            val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            val dayOfWeek = SimpleDateFormat("E", Locale.US).format(Date())
-            val dayOfMonth = SimpleDateFormat("d", Locale.getDefault()).format(Date()).toIntOrNull() ?: 1
-
-            // Load tasks from permanent memory
-            val fact = memoryRepository.getFactByCategoryAndKey("scheduler", "tasks") ?: return Result.success()
-            val json = JSONObject(fact.value)
-            val tasksArray = json.getJSONArray("tasks")
-            
-            for (i in 0 until tasksArray.length()) {
-                val obj = tasksArray.getJSONObject(i)
-                val enabled = obj.optBoolean("enabled", true)
-                if (!enabled) continue
-                
-                val cron = obj.getString("cron")
-                val name = obj.getString("name")
-                val prompt = obj.getString("prompt")
-                val id = obj.getString("id")
-                
-                // Check if task should run
-                val shouldRun = cron.split(",").any { cronPart ->
-                    val parts = cronPart.trim().split(" ").filter { it.isNotBlank() }
-                    when (parts.size) {
-                        1 -> parts[0] == now
-                        2 -> {
-                            val time = parts[1]
-                            if (time != now) false
-                            else {
-                                val first = parts[0]
-                                when {
-                                    first.contains("-") -> first == today
-                                    first.length == 3 && first[0].isUpperCase() -> first == dayOfWeek
-                                    else -> first.toIntOrNull() == dayOfMonth
-                                }
-                            }
-                        }
-                        else -> false
-                    }
-                }
-                
-                if (shouldRun) {
-                    showNotification(name, prompt)
-                }
-            }
-            
+            taskScheduler.runDueTasks(maxTasks = 1)
             Result.success()
         } catch (e: Exception) {
+            println("SchedulerWorker error: ${e.message}")
             Result.retry()
         }
-    }
-
-    private fun showNotification(title: String, text: String) {
-        val channelId = "scheduler_tasks"
-        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId, "Scheduled Tasks",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply { description = "Notifications from scheduled tasks" }
-            manager.createNotificationChannel(channel)
-        }
-
-        val notification = NotificationCompat.Builder(appContext, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(text.take(200))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setAutoCancel(true)
-            .build()
-
-        manager.notify(title.hashCode(), notification)
     }
 
     companion object {
@@ -115,7 +56,7 @@ class SchedulerWorker @AssistedInject constructor(
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request
             )
         }

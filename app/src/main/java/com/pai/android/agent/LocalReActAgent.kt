@@ -130,6 +130,17 @@ class LocalReActAgent @Inject constructor(
                 ?: match.groupValues[4].trimEnd(',')
             args[key] = value
         }
+
+        // query часто содержит пробелы без кавычек: home(command=..., query=turn off the light).
+        // Забираем всё до конца строки, чтобы не потерять хвост запроса.
+        val queryMatch = Regex(
+            """(?:query|q)\s*[:=]\s*(.+?)(?=,\s*\w+\s*[:=]|$)""",
+            RegexOption.IGNORE_CASE
+        ).find(argsString)
+        if (queryMatch != null) {
+            val value = queryMatch.groupValues[1].trim().trim('"', '\'')
+            if (value.isNotBlank()) args["query"] = value
+        }
         return args
     }
 }

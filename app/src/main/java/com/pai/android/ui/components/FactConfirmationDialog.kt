@@ -209,7 +209,7 @@ fun FactConfirmationDialog(
                         Text(
                             text = tagsString,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

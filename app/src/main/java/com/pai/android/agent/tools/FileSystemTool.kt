@@ -89,6 +89,11 @@ class FileSystemTool constructor(
                 else -> false
             }
         }
+
+    override fun requiresConfirmationFor(params: Map<String, Any>): Boolean {
+        val command = params["command"].toString().lowercase()
+        return command in setOf("delete", "move", "rename", "format_file")
+    }
     
     private var lastCommand: String? = null
     

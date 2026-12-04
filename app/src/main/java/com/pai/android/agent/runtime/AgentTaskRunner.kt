@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.pai.android.agent.AgentPlan
 import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentPlanner
+import com.pai.android.agent.ApprovalSettings
 import com.pai.android.agent.PlannerStep
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
@@ -47,6 +48,7 @@ class AgentTaskRunner @Inject constructor(
     private val verifier: AgentVerifier,
     private val outputClassifier: AgentOutputClassifier,
     private val policy: AgentActionPolicy,
+    private val approvalSettings: ApprovalSettings,
     private val approvalBroker: AgentApprovalBroker,
     private val skillRegistry: SkillRegistry,
     private val toolRegistry: ToolRegistry,
@@ -225,7 +227,21 @@ class AgentTaskRunner @Inject constructor(
             }
 
             var decision = policy.classify(spec.skill, spec.params)
-            if (decision.requiresApproval) {
+            if (decision.requiresApproval && !approvalSettings.canAutoApprove(decision)) {
+                if (!request.interactiveApproval) {
+                    stepEntity = stepEntity.copy(
+                        status = AgentStepStatus.FAILED.name,
+                        error = "Требуется подтверждение, но приложение работает в фоне",
+                        finishedAt = System.currentTimeMillis()
+                    )
+                    steps[index] = stepEntity
+                    repository.updateStep(stepEntity)
+                    return fail(
+                        currentTask,
+                        "Шаг ${spec.index + 1} требует подтверждения; включите автоподтверждение для голосового режима",
+                        steps
+                    )
+                }
                 currentTask = currentTask.copy(
                     status = AgentTaskStatus.AWAITING_APPROVAL.name,
                     updatedAt = System.currentTimeMillis()
@@ -263,6 +279,11 @@ class AgentTaskRunner @Inject constructor(
                     updatedAt = System.currentTimeMillis()
                 )
                 repository.saveTask(currentTask)
+            } else if (decision.requiresApproval) {
+                println(
+                    "[agent:${currentTask.id}] auto-approved ${decision.effect} step " +
+                        "'${spec.skill}' (voice/approval setting)"
+                )
             }
 
             var attempt = 0

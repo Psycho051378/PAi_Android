@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -60,6 +61,8 @@ import androidx.compose.ui.res.stringResource
 import com.pai.android.R
 import com.pai.android.ui.navigation.Screen
 import com.pai.android.ui.components.HintText
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import com.pai.android.ui.utils.pressAnimation
 import com.pai.android.ui.utils.softShadow
 import com.pai.android.ui.utils.toggleSlideAnimation
@@ -94,7 +97,9 @@ fun WebSearchSettingsScreen(
         }
     }
     
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             CenterAlignedTopAppBar(
@@ -109,7 +114,10 @@ fun WebSearchSettingsScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors()
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                )
             )
         }
     ) { paddingValues ->
@@ -128,18 +136,14 @@ fun WebSearchSettingsScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .padding(16.dp)
+                    .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Включение внешних API
-                Card(
-    modifier = Modifier
-        .fillMaxWidth(),
-    colors = androidx.compose.material3.CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
-    ),
-    shape = MaterialTheme.shapes.medium
-) {
+                PaiCard(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -168,8 +172,6 @@ fun WebSearchSettingsScreen(
                         }
                     }
                 }
-                
-                Divider()
                 
                 // Выбор провайдера
                 Text(
@@ -225,14 +227,9 @@ fun WebSearchSettingsScreen(
                 
                 // Настройки Google Custom Search
                 if (uiState.provider == WebSearchProvider.GOOGLE) {
-                    Card(
-    modifier = Modifier
-        .fillMaxWidth(),
-    colors = androidx.compose.material3.CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
-    ),
-    shape = MaterialTheme.shapes.medium
-) {
+                    PaiCard(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -272,14 +269,9 @@ fun WebSearchSettingsScreen(
                 
                 // Настройки Tavily Search
                 if (uiState.provider == WebSearchProvider.TAVILY) {
-                    Card(
-    modifier = Modifier
-        .fillMaxWidth(),
-    colors = androidx.compose.material3.CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant
-    ),
-    shape = MaterialTheme.shapes.medium
-) {
+                    PaiCard(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -368,14 +360,11 @@ fun WebSearchSettingsScreen(
                 
                 // Статус
                 if (!viewModel.canPerformSearch()) {
-                    Card(
-    modifier = Modifier
-        .fillMaxWidth(),
-    colors = androidx.compose.material3.CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-    ),
-    shape = MaterialTheme.shapes.medium
-) {
+                    PaiCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -384,17 +373,17 @@ fun WebSearchSettingsScreen(
                             Icon(
                                 Icons.Default.Warning,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
+                                tint = MaterialTheme.colorScheme.onErrorContainer
                             )
                             Text(
-                                text = stringResource(R.string.web_search_unsaved_changes),
-                                color = MaterialTheme.colorScheme.onErrorContainer
+                                text = stringResource(R.string.web_search_unsaved_changes)
                             )
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 

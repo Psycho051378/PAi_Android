@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.room.Room
 import com.pai.android.ui.components.HintText
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
+import com.pai.android.ui.theme.PaiChipRow
+import com.pai.android.ui.theme.PaiFilterChip
 import com.pai.android.agent.ProactiveSettings
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.data.local.AppDatabase
@@ -80,15 +86,24 @@ fun ProactiveSettingsScreen(
         }
     }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { HintText(text = stringResource(R.string.proactive_title), hintResId = R.string.hint_settings_proactive) },
                 navigationIcon = {
-                    TextButton(onClick = { save(); onBack() }) {
-                        Text("← " + stringResource(R.string.back))
+                    IconButton(onClick = { save(); onBack() }) {
+                        Icon(
+                            Icons.Default.ArrowBack,
+                            contentDescription = stringResource(R.string.back)
+                        )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                )
             )
         }
     ) { padding ->
@@ -98,9 +113,10 @@ fun ProactiveSettingsScreen(
                 .padding(padding)
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
         ) {
             // Вкл/выкл
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -123,7 +139,7 @@ fun ProactiveSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Категории
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.proactive_categories_section), fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
 
@@ -157,7 +173,7 @@ fun ProactiveSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // LLM-relevance: необязательный фильтр, отправляет кандидатов в модель.
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     CategoryRow(
                         title = "ИИ-фильтр релевантности",
@@ -170,7 +186,7 @@ fun ProactiveSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Дайджест низкоприоритетных подсказок.
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     CategoryRow(
                         title = "Дайджест подсказок",
@@ -199,7 +215,7 @@ fun ProactiveSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Фильтр приложений-источников уведомлений.
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Фильтр уведомлений", fontWeight = FontWeight.Bold)
                     Text(
@@ -208,24 +224,21 @@ fun ProactiveSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
+                    PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                        PaiFilterChip(
                             selected = notificationFilterMode == "all",
-                            onClick = { notificationFilterMode = "all"; save() },
-                            label = { Text("Все") }
+                            label = "Все",
+                            onClick = { notificationFilterMode = "all"; save() }
                         )
-                        FilterChip(
+                        PaiFilterChip(
                             selected = notificationFilterMode == "allowlist",
-                            onClick = { notificationFilterMode = "allowlist"; save() },
-                            label = { Text("Только выбранные") }
+                            label = "Только выбранные",
+                            onClick = { notificationFilterMode = "allowlist"; save() }
                         )
-                        FilterChip(
+                        PaiFilterChip(
                             selected = notificationFilterMode == "blocklist",
-                            onClick = { notificationFilterMode = "blocklist"; save() },
-                            label = { Text("Кроме выбранных") }
+                            label = "Кроме выбранных",
+                            onClick = { notificationFilterMode = "blocklist"; save() }
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -242,7 +255,7 @@ fun ProactiveSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Тихий режим
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(stringResource(R.string.proactive_quiet_hours_section), fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
                     Text(
@@ -282,7 +295,7 @@ fun ProactiveSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Порог важности
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -312,7 +325,7 @@ fun ProactiveSettingsScreen(
 
             // Обратная связь: «Полезно / Не сейчас / Больше не предлагать»
             // хранится в prefs; даём сбросить обучение и mute.
-            Card(modifier = Modifier.fillMaxWidth()) {
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text("Обратная связь", fontWeight = FontWeight.Bold)
                     Text(
@@ -335,7 +348,7 @@ fun ProactiveSettingsScreen(
             Spacer(Modifier.height(16.dp))
 
             // Инфо
-            Card(modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
+            PaiCard(modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
                 Text(
                     text = stringResource(R.string.proactive_bottom_hint),
                     modifier = Modifier.padding(16.dp),
@@ -344,6 +357,7 @@ fun ProactiveSettingsScreen(
                 )
             }
         }
+    }
     }
 }
 

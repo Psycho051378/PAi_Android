@@ -139,6 +139,11 @@ class SmartHomeRepository @Inject constructor(
         return dao.getDeviceByMac(mac)
     }
 
+    /** Записи-дубликаты того же физического устройства (по MAC или IP в сети). */
+    suspend fun getDevicesSharingIdentity(device: SmartHomeDevice): List<SmartHomeDevice> {
+        return dao.getDevicesSharingIdentity(device.mac, device.ip, device.networkId)
+    }
+
     fun observeDevices(networkId: String): Flow<List<SmartHomeDevice>> {
         return dao.observeDevices(networkId)
     }
@@ -192,6 +197,30 @@ class SmartHomeRepository @Inject constructor(
 
     fun deviceGroup(device: SmartHomeDevice): String? = runCatching {
         JSONObject(device.deviceConfig.ifBlank { "{}" }).optString("group")
+            .takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    /**
+     * Логическая группа ламп (например, «Люстра»). Не путать с комнатой:
+     * одна комната может содержать несколько светильников, а люстра —
+     * несколько отдельных ламп, которыми управляют вместе.
+     */
+    suspend fun setDeviceFixture(deviceId: String, fixture: String) {
+        val device = dao.getDeviceById(deviceId) ?: return
+        val config = runCatching {
+            JSONObject(device.deviceConfig.ifBlank { "{}" })
+        }.getOrDefault(JSONObject())
+        val normalized = fixture.trim()
+        if (normalized.isBlank()) {
+            config.remove("fixture")
+        } else {
+            config.put("fixture", normalized)
+        }
+        dao.updateDevice(device.copy(deviceConfig = config.toString()))
+    }
+
+    fun deviceFixture(device: SmartHomeDevice): String? = runCatching {
+        JSONObject(device.deviceConfig.ifBlank { "{}" }).optString("fixture")
             .takeIf { it.isNotBlank() }
     }.getOrNull()
 

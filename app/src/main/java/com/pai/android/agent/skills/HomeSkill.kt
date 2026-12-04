@@ -37,6 +37,8 @@ import com.pai.android.agent.skills.home.net.LanNetwork
 import com.pai.android.agent.skills.home.net.LocalNetworkTransport
 import com.pai.android.agent.skills.home.router.RouterScanner
 import com.pai.android.agent.skills.home.router.RouterScannerPython
+import com.pai.android.agent.skills.home.yandex.YandexSyncManager
+import com.pai.android.agent.skills.home.yandex.YandexDeviceMapper
 import com.pai.android.agent.skills.home.security.SecretCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
@@ -75,6 +77,7 @@ class HomeSkill @Inject constructor(
 
     init {
         HomeApprovalSettings.load(context)
+        loadEnabled(context)
     }
 
     fun updateRouterScanner(scanner: RouterScanner) {
@@ -131,6 +134,21 @@ class HomeSkill @Inject constructor(
 
     companion object {
         @Volatile var enabled: Boolean = true
+        private const val PREF_SKILL_ENABLED = "skill_enabled"
+
+        fun loadEnabled(context: Context) {
+            enabled = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PREF_SKILL_ENABLED, true)
+        }
+
+        fun setEnabled(context: Context, value: Boolean) {
+            enabled = value
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PREF_SKILL_ENABLED, value)
+                .apply()
+        }
+
         private val HOME_COMMANDS = setOf(
             "home_scan", "home_status", "home_control",
             "home_rename_device", "home_forget_device",
@@ -139,6 +157,7 @@ class HomeSkill @Inject constructor(
         )
         private const val PREFS_NAME = "home_skill"
         private const val PREF_ROUTER_CONFIG = "router_config"
+        private const val PREF_ROUTER_CONFIG_PREFIX = "router_config_"
         private const val PREF_HA_CONFIG = "home_assistant_config"
 
         /** Сколько ждать ответов на broadcast-опрос WiZ/Yeelight. */
@@ -167,10 +186,33 @@ class HomeSkill @Inject constructor(
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    fun getRouterConfig(): RouterConfigData? {
-        val json = prefs.getString(PREF_ROUTER_CONFIG, null) ?: return null
+    /** Ключ профиля роутера для текущей/указанной сети. */
+    private fun routerConfigKey(ssid: String?): String {
+        val key = ssid?.takeIf { it.isNotBlank() } ?: currentNetworkKey()
+        if (key == null) return PREF_ROUTER_CONFIG
+        val safe = key.take(24).replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return "$PREF_ROUTER_CONFIG_PREFIX${key.hashCode().toUInt().toString(16)}_$safe"
+    }
+
+    /**
+     * Конфигурация роутера для сети. При первом чтении после обновления
+     * допускает старый глобальный ключ как миграцию.
+     */
+    fun getRouterConfig(ssid: String? = null): RouterConfigData? {
+        val key = routerConfigKey(ssid)
+        var raw = prefs.getString(key, null)
+        if (raw == null && key != PREF_ROUTER_CONFIG) {
+            // Одноразовая миграция старого глобального профиля в профиль
+            // текущей сети. После первого сохранения legacy-ключ удаляется.
+            val legacy = prefs.getString(PREF_ROUTER_CONFIG, null)
+            if (legacy != null) {
+                prefs.edit().putString(key, legacy).remove(PREF_ROUTER_CONFIG).apply()
+                raw = legacy
+            }
+        }
+        if (raw == null) return null
         return try {
-            val obj = org.json.JSONObject(json)
+            val obj = org.json.JSONObject(raw)
             RouterConfigData(
                 enabled = obj.optBoolean("enabled", false),
                 ip = obj.optString("ip", "192.168.0.1"),
@@ -178,7 +220,8 @@ class HomeSkill @Inject constructor(
                 username = obj.optString("username", ""),
                 password = secretCipher.decrypt(obj.optString("password", "")),
                 community = obj.optString("community", "public"),
-                protocol = obj.optString("protocol", "HTTP")
+                protocol = obj.optString("protocol", "HTTP"),
+                vendor = obj.optString("vendor", "AUTO")
             )
         } catch (e: Exception) {
             println("HomeSkill: getRouterConfig error: ${e.message}")
@@ -186,7 +229,7 @@ class HomeSkill @Inject constructor(
         }
     }
 
-    fun saveRouterConfig(config: RouterConfigData) {
+    fun saveRouterConfig(config: RouterConfigData, ssid: String? = null) {
         try {
             val json = org.json.JSONObject().apply {
                 put("enabled", config.enabled)
@@ -196,20 +239,24 @@ class HomeSkill @Inject constructor(
                 put("password", secretCipher.encrypt(config.password).orEmpty())
                 put("community", config.community)
                 put("protocol", config.protocol)
+                put("vendor", config.vendor)
             }.toString()
-            prefs.edit().putString(PREF_ROUTER_CONFIG, json).apply()
-            println("HomeSkill: router config saved")
+            val key = routerConfigKey(ssid)
+            val editor = prefs.edit().putString(key, json)
+            if (key != PREF_ROUTER_CONFIG) editor.remove(PREF_ROUTER_CONFIG)
+            editor.apply()
+            println("HomeSkill: router config saved for ssid=${ssid ?: currentNetworkKey()}")
         } catch (e: Exception) {
             println("HomeSkill: saveRouterConfig error: ${e.message}")
         }
     }
 
-    fun clearRouterConfig() {
-        prefs.edit().remove(PREF_ROUTER_CONFIG).apply()
+    fun clearRouterConfig(ssid: String? = null) {
+        prefs.edit().remove(routerConfigKey(ssid)).apply()
     }
 
-    fun isRouterEnabled(): Boolean {
-        return getRouterConfig()?.enabled ?: false
+    fun isRouterEnabled(ssid: String? = null): Boolean {
+        return getRouterConfig(ssid)?.enabled ?: false
     }
 
     fun getHomeAssistantConfig(): HomeAssistantClient.Config? {
@@ -254,6 +301,9 @@ class HomeSkill @Inject constructor(
     }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
+        if (!enabled) {
+            return@withContext SkillResult.Error("Навык «Дом» выключен. Включите его в магазине навыков.")
+        }
         try {
             val command = params["command"] as? String ?: ""
             val query = params["query"] as? String ?: params["q"] as? String ?: ""
@@ -264,10 +314,15 @@ class HomeSkill @Inject constructor(
             }
             val deviceName = params["device_name"] as? String ?: params["name"] as? String ?: ""
             val deviceIp = params["device_ip"] as? String ?: params["ip"] as? String ?: ""
+            val localOnly = when (val value = params["local_only"]) {
+                is Boolean -> value
+                is String -> value.equals("true", ignoreCase = true)
+                else -> false
+            }
 
             // Планировщик передаёт типизированную команду. Текст запроса
             // нужен только как содержимое для семантического control-парсера.
-            println("HomeSkill: execute command='$command' query='$query' deep=$deep")
+            println("HomeSkill: execute command='$command' query='$query' deep=$deep localOnly=$localOnly")
             return@withContext when (command) {
                 "home_scan" -> doScan(deep)
                 "home_status" -> getStatus()
@@ -276,7 +331,7 @@ class HomeSkill @Inject constructor(
                     if (controlQuery.isBlank()) {
                         SkillResult.Error("home_control: не указано устройство или запрос.")
                     } else {
-                        doControl(controlQuery)
+                        doControl(controlQuery, localOnly)
                     }
                 }
                 "home_rename_device" -> renameDeviceCommand(params)
@@ -305,7 +360,8 @@ class HomeSkill @Inject constructor(
                         "charge" -> "отправь на базу ${deviceName.ifBlank { deviceIp }}"
                         "set_brightness" -> "яркость ${params["level"] ?: 50} ${deviceName.ifBlank { deviceIp }}"
                         else -> "цвет ${params["color"] ?: params["r"] ?: ""} ${deviceName.ifBlank { deviceIp }}"
-                    }
+                    },
+                    localOnly
                 )
                 else -> {
                     if (query.isBlank()) {
@@ -316,7 +372,7 @@ class HomeSkill @Inject constructor(
                         when (homeRequestResolver.resolve(query)) {
                             HomeRequestResolver.Command.SCAN -> doScan(deep)
                             HomeRequestResolver.Command.STATUS -> getStatus()
-                            HomeRequestResolver.Command.CONTROL -> doControl(query)
+                            HomeRequestResolver.Command.CONTROL -> doControl(query, localOnly)
                             null -> SkillResult.Error(
                                 "Не удалось определить действие Home Network. Уточните: " +
                                     "сканировать сеть, показать сохранённые устройства или управлять устройством."
@@ -696,7 +752,7 @@ class HomeSkill @Inject constructor(
         var routerArp = emptyMap<String, String>()
         var deviceNames = emptyMap<String, String>()
         try {
-            val routerConfig = getRouterConfig()
+            val routerConfig = getRouterConfig(ssid)
             val routerScan = routerScanner
             if (routerScan != null && routerConfig != null && routerConfig.enabled) {
                 println("HomeSkill: router scan via ${routerConfig.protocol}")
@@ -1150,20 +1206,30 @@ class HomeSkill @Inject constructor(
         put("httpFingerprint", http?.fingerprint ?: "")
         put("udpFingerprint", udp?.fingerprint ?: "")
         put("udpProtocol", udp?.protocol ?: "")
+        put("udpModel", udp?.model ?: "")
         put("mdnsServiceType", mdns?.serviceType ?: "")
         put("mdnsFriendlyName", mdns?.friendlyName ?: "")
         put("mdnsHostname", mdns?.hostname ?: "")
         put("realMac", realMac ?: "")
+        // MiIO-устройства не проходят слой identity, но модель приходит
+        // в broadcast-ответе и нужна для выбора MIoT-профиля.
+        put("model", hit?.model?.takeIf { it.isNotBlank() } ?: udp?.model ?: "")
         if (hit != null) {
             put("identity", hit.identityKey ?: "")
             put("probeProtocol", hit.protocol)
             put("probeSource", hit.source)
-            put("model", hit.model ?: "")
             put("firmware", hit.firmware ?: "")
             put("deviceName", hit.name ?: "")
             hit.state?.let { put("state", it.describe()) }
         }
     }.toString()
+
+    /** Устройства, синхронизированные из Yandex Smart Home. */
+    private suspend fun yandexDevices(): List<SmartHomeDevice> {
+        val network = smartHomeRepository.getNetworkBySsid(YandexSyncManager.NETWORK_SSID)
+            ?: return emptyList()
+        return smartHomeRepository.getManageableDevices(network.id)
+    }
 
     private suspend fun getStatus(): SkillResult {
         val ssid = getSsid()
@@ -1171,7 +1237,12 @@ class HomeSkill @Inject constructor(
         val gatewayMac = if (gatewayIp != null) getGatewayMac(gatewayIp) else null
         val myIp = getMyIp()
 
-        if (gatewayIp == null && ssid == null) {
+        val yandexNetwork = smartHomeRepository.getNetworkBySsid(YandexSyncManager.NETWORK_SSID)
+        val yandexDevices = yandexNetwork?.let {
+            smartHomeRepository.getManageableDevices(it.id)
+        }.orEmpty()
+
+        if (gatewayIp == null && ssid == null && yandexDevices.isEmpty()) {
             return SkillResult.Success(
                 message = "❌ Не удалось определить текущую сеть.",
                 responseType = ResponseType.TEXT
@@ -1232,11 +1303,46 @@ class HomeSkill @Inject constructor(
             }
             sb.appendLine()
             sb.appendLine("ℹ️ Для свежих данных скажи «сканируй сеть».")
-        } else {
+        } else if (yandexDevices.isEmpty()) {
             // Нет сохранённого результата — «что есть в сети?» должно дать
             // свежий скан, а не отговорку «сначала скажи сканируй».
             println("HomeSkill: no saved devices for '$ssid', running fresh scan")
             return doScan(deep = false)
+        }
+
+        if (yandexDevices.isNotEmpty()) {
+            val scenarios = yandexDevices.count {
+                YandexDeviceMapper.kindOf(it) == YandexDeviceMapper.KIND_SCENARIO
+            }
+            sb.appendLine("☁️ **Yandex Smart Home**")
+            sb.appendLine("┌────────────────────────────────────")
+            sb.appendLine("│ Устройств: ${yandexDevices.size - scenarios}")
+            sb.appendLine("│ Сценариев: $scenarios")
+            sb.appendLine("└────────────────────────────────────")
+            sb.appendLine()
+            var idx = 1
+            for (device in yandexDevices) {
+                val emoji = when (DeviceType.fromString(device.deviceType)) {
+                    DeviceType.LIGHT -> "💡"
+                    DeviceType.VACUUM -> "🧹"
+                    DeviceType.HUMIDIFIER -> "💨"
+                    DeviceType.SPEAKER -> "🔊"
+                    DeviceType.TV -> "📺"
+                    else -> if (YandexDeviceMapper.kindOf(device) == YandexDeviceMapper.KIND_SCENARIO) "🎬" else "☁️"
+                }
+                val name = device.displayName.ifBlank { device.hostname.ifBlank { "Yandex" } }
+                val typeLabel = when (YandexDeviceMapper.kindOf(device)) {
+                    YandexDeviceMapper.KIND_SCENARIO -> "Сценарий"
+                    YandexDeviceMapper.KIND_GROUP -> "Группа"
+                    else -> DeviceType.fromString(device.deviceType).displayName
+                }
+                sb.appendLine("$idx. $emoji **$name** ($typeLabel)")
+                smartHomeRepository.deviceGroup(device)?.takeIf { it.isNotBlank() }?.let {
+                    sb.appendLine("   Комната: $it")
+                }
+                idx++
+            }
+            sb.appendLine()
         }
 
         return SkillResult.Success(message = sb.toString(), responseType = ResponseType.TEXT)
@@ -1272,7 +1378,7 @@ class HomeSkill @Inject constructor(
             password = password,
             protocol = "HTTP"
         )
-        saveRouterConfig(config)
+        saveRouterConfig(config, currentNetworkKey())
 
         return try {
             val scanner = routerScanner
@@ -1312,22 +1418,21 @@ class HomeSkill @Inject constructor(
         }
     }
 
-    private suspend fun doControl(query: String): SkillResult {
+    private suspend fun doControl(query: String, localOnly: Boolean = false): SkillResult {
         val ssid = currentNetworkKey()
-        if (ssid == null) {
-            return SkillResult.Success(
-                message = "❌ Не удалось определить текущую сеть. Проверьте Wi-Fi.",
-                responseType = ResponseType.TEXT
-            )
-        }
-        val network = smartHomeRepository.getNetworkBySsid(ssid)
+        val network = ssid?.let { smartHomeRepository.getNetworkBySsid(it) }
+        val localDevices = network?.let { smartHomeRepository.getManageableDevices(it.id) }.orEmpty()
+        val yandexDevices = yandexDevices()
+        val devices = (localDevices + yandexDevices).distinctBy { it.mac }
 
         // ==================== ADDRESSED MODE ====================
-        // Если есть сохранённая сеть с управляемыми устройствами — используем её
-        if (network != null) {
+        if (devices.isNotEmpty()) {
             try {
-                val devices = smartHomeRepository.getManageableDevices(network.id)
-                if (devices.isNotEmpty()) {
+                if (localOnly) {
+                    // Локальная модель уже выбрала home_control. Второй
+                    // LLM-вызов здесь не нужен и опасен рекурсией.
+                    println("HomeSkill: local-only control — LLM skipped")
+                } else {
                     // 1. LLM-driven dispatch
                     val commands = generateLLMCommands(query, devices)
                     if (commands != null && commands.isNotEmpty()) {
@@ -1335,17 +1440,23 @@ class HomeSkill @Inject constructor(
                         println("HomeSkill: LLM dispatch result: ${result.take(100)}")
                         return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
                     }
-
-                    // 2. Fallback к ControlIntentParser
-                    println("HomeSkill: LLM dispatch failed, fallback to ControlIntentParser")
-                    val result = smartHomeDispatcher.dispatch(query, network.id)
-                    return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
                 }
-                // Устройства есть в БД, но ни одно не управляемое — проваливаемся в Blind
-                println("HomeSkill: network exists but no manageable devices, trying blind mode")
+
+                // 2. Fallback к ControlIntentParser — по объединённому списку
+                println("HomeSkill: fallback to ControlIntentParser")
+                val result = smartHomeDispatcher.dispatch(query, devices)
+                return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
             } catch (e: Exception) {
                 println("HomeSkill: addressed dispatch error: ${e.message}")
             }
+        }
+
+        if (ssid == null) {
+            return SkillResult.Success(
+                message = "❌ Не удалось определить текущую сеть, а Yandex-устройства не найдены. " +
+                    "Проверь Wi-Fi или синхронизируй Yandex Smart Home.",
+                responseType = ResponseType.TEXT
+            )
         }
 
         // ==================== QUICK IDENTITY ====================
@@ -1354,14 +1465,22 @@ class HomeSkill @Inject constructor(
         // Это 1–2 секунды вместо залпа по 254 адресам.
         try {
             val discovered = quickDiscoverManageable(ssid)
-            if (discovered.isNotEmpty()) {
-                println("HomeSkill: quick identity found ${discovered.size} manageable devices")
-                val commands = generateLLMCommands(query, discovered)
-                if (commands != null && commands.isNotEmpty()) {
+            val merged = (discovered + yandexDevices()).distinctBy { it.mac }
+            if (merged.isNotEmpty()) {
+                println("HomeSkill: quick identity found ${merged.size} manageable devices")
+                if (localOnly) {
                     return SkillResult.Success(
-                        message = smartHomeDispatcher.dispatchCommands(commands),
+                        message = smartHomeDispatcher.dispatch(query, merged),
                         responseType = ResponseType.TEXT
                     )
+                } else {
+                    val commands = generateLLMCommands(query, merged)
+                    if (commands != null && commands.isNotEmpty()) {
+                        return SkillResult.Success(
+                            message = smartHomeDispatcher.dispatchCommands(commands),
+                            responseType = ResponseType.TEXT
+                        )
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -1500,6 +1619,18 @@ class HomeSkill @Inject constructor(
         query: String,
         devices: List<SmartHomeDevice>
     ): List<DeviceCommand>? {
+        // Если активна локальная модель, не гоняем её по кругу: HomeSkill уже
+        // вызван как инструмент, а для команд есть детерминированный парсер.
+        val activeProvider = aiRepository.getCurrentProviderSettings()?.provider
+        if (activeProvider == com.pai.android.data.model.AiProvider.LITE_RT) {
+            println("HomeSkill: local provider — LLM command generation skipped")
+            return null
+        }
+        if (!hasValidatedInternet()) {
+            println("HomeSkill: no internet — deterministic parser, LLM skipped")
+            return null
+        }
+
         val devicesPrompt = CapabilityRegistry.buildDevicesPrompt(devices)
 
         val systemPrompt = """
@@ -1515,16 +1646,26 @@ class HomeSkill @Inject constructor(
 7. Если пользователь просит переименовать — используй "set_name".
         8. «отправь на базу», «заряжайся», «возвращайся на базу», «заряди», «на зарядку», «зарядить» → "charge".
 9. «статус», «что с [устройством]», «сколько заряда», «проверь [устройство]» → "get_status".
+10. Для увлажнителя: «поставь влажность 50%» → "set_humidity"; «режим авто/ночь/избранное» → "set_mode".
+11. Для Yandex-сценария: «запусти сценарий X» → "run_scenario".
+12. Для громкости: «громче», «тише», «громкость 50» → "set_volume"; для температуры «поставь 22 градуса» → "set_temperature"; для mute/pause/подсветки → "toggle".
+13. Для Yandex-устройств режим и его instance бери из возможностей устройства в списке.
 
 ФОРМАТ ОТВЕТА:
 [
   {
     "deviceId": "MAC-адрес-устройства",
-    "action": "turn_on|turn_off|set_brightness|set_color_temp|set_rgb|set_mode|set_fan_speed|charge|get_status|set_name",
+    "action": "turn_on|turn_off|set_brightness|set_color_temp|set_rgb|set_mode|set_fan_speed|set_humidity|set_temperature|set_volume|toggle|run_scenario|charge|get_status|set_name",
     "params": {
       // для set_rgb: "color": "зелёный" или "r": 0, "g": 255, "b": 0
       // для set_brightness: "level": 70
       // для set_color_temp: "temp": 3500
+      // для set_mode: "mode": "auto" | "sleep" | "favorite", опционально "instance"
+      // для set_humidity: "level": 50 (30-60)
+      // для set_temperature: "level": 22
+      // для set_volume: "level": 50
+      // для toggle: "instance": "mute" | "pause" | "backlight", "value": true
+      // для run_scenario: {} (без параметров)
       // для charge: {} (без параметров)
       // для get_status: {} (без параметров)
       // для set_name: "name": "Новое имя"
@@ -1561,6 +1702,19 @@ class HomeSkill @Inject constructor(
         } catch (e: Exception) {
             println("HomeSkill: LLM command generation error: ${e.message}")
             null
+        }
+    }
+
+    /** Есть ли валидированный интернет для облачной LLM (Wi-Fi без интернета — false). */
+    private fun hasValidatedInternet(): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (e: Exception) {
+            true
         }
     }
 
@@ -1877,7 +2031,8 @@ data class RouterConfigData(
     val username: String = "",
     val password: String = "",
     val community: String = "public",
-    val protocol: String = "HTTP"
+    val protocol: String = "HTTP",
+    val vendor: String = "AUTO"
 ) {
     fun toRouterConfig(): com.pai.android.agent.skills.home.router.RouterConfig {
         val protocolType = try {
@@ -1891,7 +2046,8 @@ data class RouterConfigData(
             username = username,
             password = password,
             community = community,
-            protocol = protocolType
+            protocol = protocolType,
+            vendor = com.pai.android.agent.skills.home.router.RouterVendor.fromString(vendor)
         )
     }
 }

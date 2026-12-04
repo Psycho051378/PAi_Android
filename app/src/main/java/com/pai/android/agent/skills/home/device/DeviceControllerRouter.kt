@@ -15,7 +15,8 @@ class DeviceControllerRouter @Inject constructor(
     private val shellyController: ShellyController,
     private val tasmotaController: TasmotaController,
     private val genericHttpController: GenericHttpController,
-    private val tpLinkKasaController: TpLinkKasaController
+    private val tpLinkKasaController: TpLinkKasaController,
+    private val yandexController: com.pai.android.agent.skills.home.yandex.YandexController
 ) {
     private val controllers: Map<String, DeviceController> = mapOf(
         "WIZ" to wizController,
@@ -26,7 +27,8 @@ class DeviceControllerRouter @Inject constructor(
         "TASMOTA" to tasmotaController,
         "GENERIC_HTTP" to genericHttpController,
         "WLED" to genericHttpController,
-        "TPLINK_KASA" to tpLinkKasaController
+        "TPLINK_KASA" to tpLinkKasaController,
+        "YANDEX" to yandexController
     )
 
     /**

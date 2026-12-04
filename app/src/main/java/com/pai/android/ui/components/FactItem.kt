@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.pai.android.R
 import com.pai.android.data.model.PermanentMemory
+import com.pai.android.ui.theme.PaiCard
 
 /**
  * Компонент для отображения факта в списке.
@@ -33,15 +34,15 @@ fun FactItem(
     onSelectToggle: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null
 ) {
-    Card(
+    PaiCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .then(
                 when {
-                    isSelectionMode && onSelectToggle != null -> 
+                    isSelectionMode && onSelectToggle != null ->
                         Modifier.clickable { onSelectToggle() }
-                    onLongClick != null -> 
+                    onLongClick != null ->
                         Modifier.combinedClickable(
                             onClick = {},
                             onLongClick = onLongClick
@@ -49,14 +50,12 @@ fun FactItem(
                     else -> Modifier
                 }
             ),
-        colors = CardDefaults.cardColors(
-            containerColor = when (fact.scope) {
-                "user" -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                "ai" -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f)
-                "global" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f)
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
-        )
+        containerColor = when (fact.scope) {
+            "user" -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            "ai" -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+            "global" -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+            else -> MaterialTheme.colorScheme.surface
+        }
     ) {
         Column(
             modifier = Modifier
@@ -104,7 +103,7 @@ fun FactItem(
                     Text(
                         text = fact.category,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -137,7 +136,7 @@ fun FactItem(
                         Text(
                             text = "🏷️ ${fact.tags}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -201,9 +200,9 @@ private fun ConfidenceIndicator(confidence: Float) {
     ) {
         // Цвет в зависимости от уверенности
         val color = when {
-            confidence >= 0.9f -> Color.Green
-            confidence >= 0.7f -> Color(0xFFFB8C00) // Оранжевый
-            else -> Color.Red
+            confidence >= 0.9f -> MaterialTheme.colorScheme.tertiary
+            confidence >= 0.7f -> MaterialTheme.colorScheme.secondary
+            else -> MaterialTheme.colorScheme.error
         }
         
         // Текст

@@ -1,292 +1,202 @@
 package com.pai.android.agent
 
-import kotlinx.coroutines.*
+import com.pai.android.PaiApplication
+import com.pai.android.data.repository.MemoryRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.text.SimpleDateFormat
-import java.util.*
-import com.pai.android.data.repository.MemoryRepository
-import com.pai.android.agent.FileManager
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 
 /**
- * Планировщик задач (Cron).
+ * Планировщик задач.
  *
- * Запускает задачи по расписанию, пока приложение активно.
- * Для фоновых задач (когда приложение закрыто) использует WorkManager.
+ * Долгоживущий цикл запускается из SchedulerService (а не из Activity) и
+ * проверяет задачи раз в 30 секунд. Состояние каждого запуска хранится в
+ * самой задаче: lastRunAt, lastStatus, lastResult. Это переживает смерть
+ * процесса и даёт корректный catch-up после сна.
  *
- * Принцип работы:
- * - Проверяет каждые 60 секунд, не наступило ли время для запуска задачи
- * - При совпадении времени — вызывает DecisionEngine с промптом задачи
- * - Результат сохраняет в permanent memory
+ * WorkManager — только резервный путь, если foreground-сервис не работает.
  */
 @Singleton
 class TaskScheduler @Inject constructor(
     private val decisionEngineProvider: Provider<DecisionEngine>,
     private val persistentContext: PersistentContext,
     private val memoryRepository: MemoryRepository,
-    private val contextEngine: ContextEngine? = null
+    private val contextEngine: ContextEngine? = null,
+    private val resultStore: SchedulerResultStore,
+    private val notifier: SchedulerNotifier,
+    private val alarmScheduler: SchedulerAlarmScheduler
 ) {
     private val _tasks = MutableStateFlow(ScheduledTask.DEFAULT_TASKS)
     val tasks: StateFlow<List<ScheduledTask>> = _tasks.asStateFlow()
 
-    private val _lastRun = MutableStateFlow<Map<String, String>>(emptyMap()) // taskId -> date
-    val lastRun: StateFlow<Map<String, String>> = _lastRun.asStateFlow()
-
+    private val tasksLock = Any()
+    private val runningTaskIds = ConcurrentHashMap.newKeySet<String>()
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val persistChannel = Channel<List<ScheduledTask>>(Channel.CONFLATED)
     private var schedulerJob: Job? = null
-    private var isRunning = false
     private var lastProactiveCheck = 0L
+    @Volatile
+    private var isRunning = false
 
     init {
+        persistenceScope.launch {
+            for (snapshot in persistChannel) {
+                try {
+                    memoryRepository.savePermanentFactFull(
+                        category = "scheduler",
+                        key = "tasks",
+                        value = SchedulerTaskCodec.encode(snapshot),
+                        confidence = 0.5f,
+                        scope = "user",
+                        tags = null
+                    )
+                } catch (e: Exception) {
+                    println("TaskScheduler: save error: ${e.message}")
+                }
+            }
+        }
         loadPersistedTasks()
     }
 
     private fun loadPersistedTasks() {
         try {
-            val fact = kotlinx.coroutines.runBlocking {
+            val fact = runBlocking(Dispatchers.IO) {
                 memoryRepository.getFactByCategoryAndKey("scheduler", "tasks")
-            } ?: return
-            val json = org.json.JSONObject(fact.value)
-            val tasksArray = json.getJSONArray("tasks")
-            val loaded = mutableListOf<ScheduledTask>()
-            for (i in 0 until tasksArray.length()) {
-                val obj = tasksArray.getJSONObject(i)
-                loaded.add(ScheduledTask(
-                    id = obj.getString("id"),
-                    name = obj.getString("name"),
-                    prompt = obj.getString("prompt"),
-                    cronExpression = obj.optString("cron", ""),
-                    enabled = obj.optBoolean("enabled", true),
-                    intervalMinutes = obj.optInt("interval", 0),
-                    lastRunAt = obj.optLong("lastRunAt", 0L)
-                ))
             }
-            if (loaded.isNotEmpty()) {
-                // Merge with defaults — add any missing system tasks (e.g., new heartbeat)
-                val loadedIds = loaded.map { it.id }.toSet()
-                val missingDefaults = ScheduledTask.DEFAULT_TASKS.filter { it.id !in loadedIds }
-                loaded.addAll(missingDefaults)
-                _tasks.value = loaded
-                println("?? TaskScheduler: loaded ${loaded.size} tasks (${missingDefaults.size} new defaults)")
-                if (missingDefaults.isNotEmpty()) persistTasks()
+            if (fact == null) {
+                alarmScheduler.reschedule(_tasks.value)
+                return
             }
+            val loaded = SchedulerTaskCodec.decode(fact.value).toMutableList()
+            // Добавляем новые системные задачи, но не трогаем пользовательские.
+            val loadedIds = loaded.map { it.id }.toSet()
+            val missingDefaults = ScheduledTask.DEFAULT_TASKS.filter { it.id !in loadedIds }
+            loaded.addAll(missingDefaults)
+            _tasks.value = loaded
+            println("TaskScheduler: loaded ${loaded.size} tasks (${missingDefaults.size} new defaults)")
+            alarmScheduler.reschedule(loaded)
+            if (missingDefaults.isNotEmpty()) persistTasks()
         } catch (e: Exception) {
-            println("?? TaskScheduler: load error: ҉{e.message}")
+            println("TaskScheduler: load error: ${e.message}")
         }
     }
 
     private fun persistTasks() {
-        try {
-            val json = org.json.JSONObject()
-            val arr = org.json.JSONArray()
-            for (task in _tasks.value) {
-                val obj = org.json.JSONObject()
-                obj.put("id", task.id)
-                obj.put("name", task.name)
-                obj.put("prompt", task.prompt)
-                obj.put("cron", task.cronExpression)
-                obj.put("enabled", task.enabled)
-                obj.put("interval", task.intervalMinutes)
-                obj.put("lastRunAt", task.lastRunAt)
-                arr.put(obj)
-            }
-            json.put("tasks", arr)
-            kotlinx.coroutines.runBlocking {
-                memoryRepository.savePermanentFactFull(
-                    category = "scheduler",
-                    key = "tasks",
-                    value = json.toString(2),
-                    confidence = 0.5f, // ниже порога 0.7 — не лезет в общий контекст
-                    scope = "user",
-                    tags = null
-                )
-            }
-        } catch (e: Exception) {
-            println("⚠️ TaskScheduler: save error: ${e.message}")
-        }
+        val snapshot = _tasks.value
+        alarmScheduler.reschedule(snapshot)
+        persistChannel.trySend(snapshot)
     }
 
     /**
-     * Запускает планировщик.
-     * @param scope CoroutineScope для работы планировщика
-     * @param onTaskResult Callback для отправки результата пользователю (опционально)
+     * Запускает периодический цикл. Вызывается из SchedulerService.
+     * Повторный вызов безопасен.
      */
-    fun start(scope: CoroutineScope, onTaskResult: ((String) -> Unit)? = null) {
-        if (schedulerJob?.isActive != true) isRunning = false
+    fun start(scope: CoroutineScope) {
         if (isRunning) return
         isRunning = true
-
-        // Auto-recovery: restart scheduler if crashed
-        val crashHandler = CoroutineExceptionHandler { _, e ->
-            println("\u2757 Scheduler CRASHED: " + e.message + ". Restarting in 30s...")
-            isRunning = false
-            scope.launch {
-                delay(30000)
-                start(scope, onTaskResult)
-            }
-        }
-
-        schedulerJob = scope.launch(Dispatchers.IO + crashHandler) {
+        println("TaskScheduler: service loop started")
+        schedulerJob = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 try {
-                    val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-
-                    println("Scheduler check: time=${now} tasks=${_tasks.value.size}")
-                    val dayOfWeek = java.text.SimpleDateFormat("E", Locale.US).format(Date()) // Mon, Tue...
-                    val dayOfMonth = java.text.SimpleDateFormat("d", Locale.getDefault()).format(Date()).toIntOrNull() ?: 1
-                    for (task in _tasks.value.filter { it.enabled }) {
-                        val nowMs = System.currentTimeMillis()
-                        
-                        // Интервальная задача (каждые N минут)
-                        if (task.isInterval) {
-                            val elapsed = nowMs - task.lastRunAt
-                            var shouldRun = elapsed >= task.intervalMinutes * 60_000L
-                            if (!shouldRun) {
-                                println("  task '" + task.name + "' interval=" + task.intervalMinutes + "min next=" + ((task.intervalMinutes * 60_000L - elapsed) / 60000) + "min")
-                                continue
-                            }
-                            val updatedTask = task.copy(lastRunAt = nowMs)
-                            val newTasks = _tasks.value.toMutableList()
-                            val idx = newTasks.indexOfFirst { it.id == task.id }
-                            if (idx >= 0) newTasks[idx] = updatedTask
-                            _tasks.value = newTasks
-                            persistTasks()
-                            println("  task '" + task.name + "' interval=" + task.intervalMinutes + "min — ЗАПУСК")
-                            launch { executeScheduledTask(task, nowMs) }
-                            continue
-                        }
-
-                        val lastExecuted = _lastRun.value[task.id]
-                        val cronParts = task.cronExpression.split(",").map { it.trim() }
-                        val shouldRun = cronParts.any { cron ->
-                            val parts = cron.split(" ").filter { it.isNotBlank() }
-                            when (parts.size) {
-                                1 -> parts[0] == now // "HH:MM" - daily
-                                2 -> { // "DD HH:MM" (monthly), "dow HH:MM" (weekly) or "YYYY-MM-DD HH:MM" (one-time)
-                                    val time = parts[1]
-                                    if (time != now) false
-                                    else {
-                                        val first = parts[0]
-                                        when {
-                                            first.contains("-") -> first == today // one-time date
-                                            first.length == 3 && first[0].isUpperCase() -> first == dayOfWeek // weekly
-                                            else -> first.toIntOrNull() == dayOfMonth // monthly
-                                        }
-                                    }
-                                }
-                                else -> false
-                            }
-                        }
-                        // Пропущенная задача: время уже прошло, но не выполнялась сегодня (только для recurring)
-                        val isMissed = !shouldRun && lastExecuted != null && lastExecuted != today && cronParts.any { cron ->
-                            val parts = cron.split(" ").filter { it.isNotBlank() }
-                            val time = if (parts.size >= 1) parts.last() else ""
-                            time < now // время задачи меньше текущего
-                        }
-                        println("  task '" + task.name + "' cron='" + task.cronExpression + "' shouldRun=" + shouldRun + " missed=" + isMissed + " last='" + (lastExecuted ?: "-") + "' now=" + now + " today=" + today)
-                        if ((shouldRun || isMissed) && lastExecuted != today) {
-                            println("⏰ TaskScheduler: запускаю '${task.name}'")
-                            _lastRun.value = _lastRun.value + (task.id to today)
-                            launch { executeScheduledTask(task) }
-                        }
-                    }
-
-                    // Проактивный контекст (каждые ~5 мин): полный снимок,
-                    // а не пустой ContextSnapshot. Результат уходит в общий
-                    // pendingNotificationFlow → чат/трей.
-                    if (contextEngine != null) {
-                        val nowMs = System.currentTimeMillis()
-                        if (nowMs - lastProactiveCheck > 300_000L) {
-                            lastProactiveCheck = nowMs
-                            try {
-                                contextEngine.refreshContext()
-                            } catch (e: Exception) {
-                                println("⚠️ Proactive context error: ${e.message}")
-                            }
-                        }
-                    }
-
-                    // Пауза 60 секунд между проверками
-                    delay(5_000L)
+                    runDueTasks(System.currentTimeMillis(), maxTasks = 4)
+                    checkProactive()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    println("⚠️ TaskScheduler: ошибка цикла: ${e.message}")
-                    delay(60_000L)
+                    println("TaskScheduler: loop error: ${e.message}")
+                    delay(30_000L)
                 }
+                delay(30_000L)
             }
         }
     }
 
     /**
-     * Останавливает планировщик.
+     * Один проход по созревшим задачам. Используется и циклом сервиса, и
+     * WorkManager-фолбэком, поэтому не зависит от Activity.
      */
-    fun stop() {
-        schedulerJob?.cancel()
-        isRunning = false
-        println("⏰ TaskScheduler: остановлен")
-    }
-
-    /**
-     * Добавляет/обновляет задачу.
-     */
-    fun addTask(task: ScheduledTask) {
-        val current = _tasks.value.toMutableList()
-        val idx = current.indexOfFirst { it.id == task.id }
-        if (idx >= 0) {
-            current[idx] = task
-            // Сбрасываем lastRun при изменении cron (чтобы задача сработала по новому расписанию)
-            _lastRun.value = _lastRun.value - task.id
-        } else {
-            current.add(task)
-        }
-        _tasks.value = current
-        persistTasks()
-    }
-
-    /**
-     * Удаляет задачу.
-     */
-    fun removeTask(taskId: String) {
-        _tasks.value = _tasks.value.filter { it.id != taskId }
-        persistTasks()
-    }
-
-    /**
-     * Запускает задачу немедленно.
-     */
-    suspend fun runNow(taskId: String): String? {
-        val task = _tasks.value.firstOrNull { it.id == taskId } ?: return null
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-
-        val context = buildString {
-            appendLine("Ручной запуск задачи: ${task.name}")
-            appendLine("Дата: $today Время: $now")
-        }
-
-        return when (val response = decisionEngineProvider.get().processScheduledTask(query = task.prompt, context = context)) {
-            is AgentResponse.Success -> {
-                _lastRun.value = _lastRun.value + (task.id to today)
-                response.answer
+    suspend fun runDueTasks(now: Long = System.currentTimeMillis(), maxTasks: Int = 4): Int {
+        // Одноразовая задача, созданная уже после своей даты, не должна
+        // висеть включённой без следующего запуска.
+        val expired = synchronized(tasksLock) {
+            _tasks.value.filter {
+                it.enabled && ScheduleCalculator.isExpiredOneTime(it, now)
             }
-            is AgentResponse.Error -> "❌ Ошибка: ${response.error}"
+        }
+        expired.forEach { task ->
+            updateTask(task.id) {
+                it.copy(
+                    enabled = false,
+                    lastStatus = "FAILED",
+                    lastResult = "Пропущено: дата запуска уже прошла"
+                )
+            }
+        }
+
+        val due = synchronized(tasksLock) {
+            _tasks.value.filter { ScheduleCalculator.isDue(it, now) }
+        }
+        var executed = 0
+        for (task in due) {
+            if (executed >= maxTasks) break
+            if (!runningTaskIds.add(task.id)) continue
+            // Фиксируем запуск до выполнения: падение процесса не должно
+            // привести к повторному запуску той же occurrence.
+            val started = task.copy(
+                lastRunAt = now,
+                lastStatus = "RUNNING",
+                lastResult = ""
+            )
+            updateTask(task.id) { started }
+            try {
+                executeTask(started, now, deliver = true)
+            } finally {
+                runningTaskIds.remove(task.id)
+            }
+            executed++
+        }
+        return executed
+    }
+
+    private suspend fun checkProactive() {
+        val engine = contextEngine ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastProactiveCheck < 300_000L) return
+        lastProactiveCheck = now
+        try {
+            engine.refreshContext()
+        } catch (e: Exception) {
+            println("TaskScheduler: proactive error: ${e.message}")
         }
     }
 
     /**
-     * Проверяет, запущен ли планировщик.
+     * Выполняет одну задачу. Возвращает ответ или null при ошибке.
      */
-    /**
-     * Выполняет задачу: вызывает DecisionEngine и обрабатывает результат.
-     */
-    private suspend fun executeScheduledTask(task: ScheduledTask, nowMs: Long = System.currentTimeMillis()) {
-        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-        val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    private suspend fun executeTask(
+        task: ScheduledTask,
+        nowMs: Long,
+        deliver: Boolean
+    ): String? {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(nowMs))
+        val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
         val context = buildString {
             appendLine("Запланированная задача: ${task.name}")
             appendLine("Дата: $today Время: $now")
@@ -295,51 +205,138 @@ class TaskScheduler @Inject constructor(
                 if (ctx?.lastQuery != null) {
                     appendLine("Последний запрос пользователя: ${ctx.lastQuery}")
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
-        try {
+
+        return try {
             val response = decisionEngineProvider.get().processScheduledTask(
                 query = task.prompt,
                 context = context
             )
             when (response) {
                 is AgentResponse.Success -> {
-                    println("✅ TaskScheduler: '${task.name}' выполнен (${response.answer.take(100)}...)")
                     val answer = response.answer.trim()
-                    val isSilent = answer.equals("ok", ignoreCase = true) || answer.length < 5
-                    if (!isSilent) {
-                        val msg = "✅ ${task.name}: ${answer.take(8000)}"
-                        saveNotification(msg)
-                        // Прямая доставка в чат через pendingNotificationFlow
-                        com.pai.android.agent.DecisionEngine.pendingNotificationResult = msg
-                    }
+                    finishTask(task, nowMs, "SUCCESS", answer)
+                    if (deliver) deliverResult(task, answer)
+                    answer
                 }
                 is AgentResponse.Error -> {
-                    println("⚠️ TaskScheduler: '${task.name}' ошибка: ${response.error}")
+                    val error = response.error.ifBlank { "неизвестная ошибка" }
+                    finishTask(task, nowMs, "FAILED", error)
+                    if (deliver) deliverResult(task, "❌ $error")
+                    null
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            println("⚠️ TaskScheduler: '${task.name}' ошибка: ${e.message}")
+            val error = e.message ?: e.javaClass.simpleName
+            finishTask(task, nowMs, "FAILED", error)
+            if (deliver) deliverResult(task, "❌ $error")
+            null
         }
+    }
+
+    private fun finishTask(task: ScheduledTask, nowMs: Long, status: String, result: String) {
+        updateTask(task.id) { current ->
+            val oneTime = ScheduleCalculator.isExpiredOneTime(
+                current.copy(lastRunAt = nowMs, enabled = true),
+                nowMs
+            )
+            current.copy(
+                lastRunAt = nowMs,
+                lastStatus = status,
+                lastResult = result.take(8000),
+                enabled = if (oneTime) false else current.enabled
+            )
+        }
+    }
+
+    private fun deliverResult(task: ScheduledTask, text: String) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        val silent = clean.equals("ok", ignoreCase = true) || clean.length < 5
+        if (silent) return
+        val prefix = if (clean.startsWith("❌")) "" else "✅ "
+        val message = "$prefix${task.name}: ${clean.take(8000)}"
+        resultStore.enqueue(task.id, task.name, message)
+        // В foreground результат заберёт открытый чат из очереди; в фоне
+        // дополнительно показываем системное уведомление.
+        if (!PaiApplication.isForeground) {
+            notifier.post(task.id, task.name, message)
+        }
+    }
+
+    /**
+     * Немедленный запуск из UI/инструмента. Результат возвращается вызывающему,
+     * в чат повторно не дублируется.
+     */
+    suspend fun runNow(taskId: String): String? {
+        val task = synchronized(tasksLock) { _tasks.value.firstOrNull { it.id == taskId } } ?: return null
+        if (!runningTaskIds.add(task.id)) return "Задача уже выполняется"
+        val now = System.currentTimeMillis()
+        val started = task.copy(lastRunAt = now, lastStatus = "RUNNING", lastResult = "")
+        updateTask(task.id) { started }
+        return try {
+            executeTask(started, now, deliver = false)
+        } finally {
+            runningTaskIds.remove(task.id)
+        }
+    }
+
+    fun addTask(task: ScheduledTask) {
+        val now = System.currentTimeMillis()
+        val normalized = task.copy(
+            createdAt = task.createdAt.takeIf { it > 0 } ?: now,
+            lastRunAt = task.lastRunAt.coerceAtLeast(0),
+            name = task.name.trim().ifBlank { "Задача" },
+            prompt = task.prompt.trim().ifBlank { task.name.ifBlank { "Задача" } }
+        )
+        synchronized(tasksLock) {
+            val current = _tasks.value.toMutableList()
+            val idx = current.indexOfFirst { it.id == task.id }
+            if (idx >= 0) {
+                current[idx] = normalized
+            } else {
+                current.add(normalized)
+            }
+            _tasks.value = current
+        }
+        persistTasks()
+    }
+
+    fun removeTask(taskId: String) {
+        synchronized(tasksLock) {
+            _tasks.value = _tasks.value.filter { it.id != taskId }
+        }
+        persistTasks()
+    }
+
+    fun setEnabled(taskId: String, enabled: Boolean) {
+        updateTask(taskId) {
+            it.copy(enabled = enabled, lastStatus = if (enabled) "IDLE" else it.lastStatus)
+        }
+    }
+
+    /** Отметка для WorkManager, чтобы одно напоминание не повторялось. */
+    fun markNotified(taskId: String, at: Long = System.currentTimeMillis()) {
+        updateTask(taskId) { it.copy(lastNotifiedAt = at) }
+    }
+
+    private fun updateTask(taskId: String, transform: (ScheduledTask) -> ScheduledTask) {
+        synchronized(tasksLock) {
+            _tasks.value = _tasks.value.map { if (it.id == taskId) transform(it) else it }
+        }
+        persistTasks()
+    }
+
+    fun stop() {
+        schedulerJob?.cancel()
+        schedulerJob = null
+        isRunning = false
+        println("TaskScheduler: stopped")
     }
 
     fun isActive(): Boolean = isRunning
-    private fun saveNotification(msg: String) {
-        try {
-            kotlinx.coroutines.runBlocking {
-                val oldCtx = persistentContext.load() ?: PersistentContext.AgentContext()
-                // Перезаписываем последнее уведомление (не накапливаем)
-                val ctx = oldCtx.copy(
-                    pendingTaskNotification = msg.take(8000),
-                    lastChatId = oldCtx.lastChatId ?: com.pai.android.agent.DecisionEngine.lastChatId
-                )
-                persistentContext.save(ctx)
-                println("📬 saveNotification: сохранено (${msg.take(40)}...)")
-            }
-        } catch (e: Exception) {
-            println("❌ saveNotification error: ${e.message}")
-        }
-    }
 }
-
-

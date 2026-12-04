@@ -1,5 +1,8 @@
 package com.pai.android.agent.skills.home.device
 
+import com.pai.android.data.model.DeviceProtocol
+import com.pai.android.data.model.DeviceType
+import com.pai.android.data.model.SmartHomeDevice
 import com.pai.android.data.repository.SmartHomeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,7 +38,8 @@ class SmartHomeDispatcher @Inject constructor(
         private val WRITE_ACTIONS = setOf(
             "turn_on", "turn_off", "start", "stop",
             "set_brightness", "set_color_temp", "set_rgb",
-            "set_mode", "set_fan_speed", "charge"
+            "set_mode", "set_fan_speed", "set_humidity", "set_target_humidity",
+            "set_temperature", "set_volume", "toggle", "run_scenario", "charge"
         )
     }
 
@@ -70,8 +74,12 @@ class SmartHomeDispatcher @Inject constructor(
      * 4. Ответ честно говорит, подтвердилось ли изменение.
      */
     private suspend fun executeOne(command: DeviceCommand): String {
-        val device = repository.getDeviceByMac(command.deviceId)
+        val found = repository.getDeviceByMac(command.deviceId)
             ?: return "❌ Устройство с ID '${command.deviceId}' не найдено в БД."
+
+        // Сканер иногда хранит одно устройство двумя записями (реальный MAC и
+        // случайный). Токен/протокол могли остаться на соседней записи.
+        val device = resolveMiioTarget(found)
 
         val controller = router.getController(device.protocol)
             ?: return "⚠️ ${device.displayName}: протокол ${device.protocol} не поддерживается"
@@ -82,13 +90,18 @@ class SmartHomeDispatcher @Inject constructor(
 
         val controlPort = device.port.let { if (it > 0) it else 0 }
 
-        // Для MiIO-устройств — подкладываем токен из deviceConfig
+        // Для MiIO-устройств — подкладываем токен и профиль (legacy/MIoT)
         if (controller is MiioController) {
-            val token = parseMiioToken(device.deviceConfig)
+            val token = resolveMiioToken(device)
             if (token.isNullOrBlank()) {
                 return "❌ ${device.displayName}: не получен token. Введи токен в настройках."
             }
             controller.setToken(device.ip, token)
+            controller.setDeviceProfile(device.ip, resolveMiioProfile(device))
+            controller.setDeviceModel(device.ip, resolveMiioModel(device))
+        }
+        if (controller is com.pai.android.agent.skills.home.yandex.YandexController) {
+            controller.attach(device)
         }
 
         val stateful = controller as? StatefulController
@@ -161,11 +174,37 @@ class SmartHomeDispatcher @Inject constructor(
             }
             "set_mode" -> {
                 val mode = command.params["mode"] as? String ?: "auto"
-                controller.customCommand(ip, port, "set_mode", mapOf("mode" to mode))
+                val params = mutableMapOf<String, Any>("mode" to mode)
+                (command.params["instance"] as? String)?.let { params["instance"] = it }
+                controller.customCommand(ip, port, "set_mode", params)
             }
             "set_fan_speed" -> {
                 val speed = command.params["speed"] as? String ?: "balanced"
                 controller.customCommand(ip, port, "fan_speed", mapOf("speed" to speed))
+            }
+            "set_humidity", "set_target_humidity" -> {
+                val level = extractIntParam(command.params, "level", 50)
+                controller.customCommand(ip, port, "set_humidity", mapOf("level" to level))
+            }
+            "set_temperature" -> {
+                val temp = extractIntParam(command.params, "level", 22)
+                controller.customCommand(ip, port, "set_temperature", mapOf("level" to temp))
+            }
+            "set_volume" -> {
+                val level = extractIntParam(command.params, "level", 50)
+                controller.customCommand(ip, port, "set_volume", mapOf("level" to level))
+            }
+            "toggle" -> {
+                val params = mutableMapOf<String, Any>()
+                (command.params["instance"] as? String)?.let { params["instance"] = it }
+                (command.params["value"] as? Boolean)?.let { params["value"] = it }
+                    ?: runCatching {
+                        (command.params["value"] as? String)?.toBooleanStrictOrNull()
+                    }.getOrNull()?.let { params["value"] = it }
+                controller.customCommand(ip, port, "toggle", params)
+            }
+            "run_scenario" -> {
+                controller.customCommand(ip, port, "run_scenario", emptyMap())
             }
             "get_status" -> {
                 // У протоколов с чтением состояния спрашиваем их самих,
@@ -256,32 +295,64 @@ class SmartHomeDispatcher @Inject constructor(
      * @return человекочитаемый результат
      */
     suspend fun dispatch(query: String, networkId: String): String {
-        val intent = ControlIntentParser.parse(query)
-        if (intent == null) {
-            return "❌ Не могу понять, что нужно сделать. Попробуй:\n" +
-                    "• «включи свет»\n" +
-                    "• «выключи лампу 2»\n" +
-                    "• «поставь яркость 50%»\n" +
-                    "• «включи пылесос»\n" +
-                    "• «turn on vacuum»\n" +
-                    "• «set brightness to 75%»"
-        }
-
+        val intent = ControlIntentParser.parse(query) ?: return controlParseError()
         val devices = repository.resolveIntent(networkId, intent.targetType, intent.targetName)
+        return dispatchIntent(intent, devices)
+    }
 
+    /**
+     * То же, но по готовому списку устройств: так HomeSkill может объединить
+     * локальную сеть и Yandex Smart Home в один запрос.
+     */
+    suspend fun dispatch(query: String, devices: List<SmartHomeDevice>): String {
+        val intent = ControlIntentParser.parse(query) ?: return controlParseError()
+        val candidates = intent.targetType?.let { type ->
+            devices.filter { it.deviceType == type }
+        } ?: devices
+        val targets = if (intent.targetName.isNullOrBlank()) {
+            candidates
+        } else {
+            candidates.filter {
+                it.displayName.contains(intent.targetName, ignoreCase = true) ||
+                    it.hostname.contains(intent.targetName, ignoreCase = true)
+            }
+        }
+        return dispatchIntent(intent, targets)
+    }
+
+    private fun controlParseError(): String =
+        "❌ Не могу понять, что нужно сделать. Попробуй:\n" +
+            "• «включи свет»\n" +
+            "• «выключи лампу 2»\n" +
+            "• «поставь яркость 50%»\n" +
+            "• «включи пылесос»\n" +
+            "• «turn on vacuum»\n" +
+            "• «set brightness to 75%»"
+
+    private suspend fun dispatchIntent(
+        intent: ControlIntent,
+        devices: List<SmartHomeDevice>
+    ): String {
         if (devices.isEmpty()) {
             val typeMsg = intent.targetType?.let { " типа $it" } ?: ""
             val nameMsg = intent.targetName?.let { " с именем '$it'" } ?: ""
-            return "❌ Не найдено устройств$typeMsg$nameMsg в текущей сети."
+            return "❌ Не найдено устройств$typeMsg$nameMsg."
         }
 
         val manageable = devices.filter { it.protocol != "UNKNOWN" }
         if (manageable.isEmpty()) {
             return "⚠️ Найденные устройства не поддерживают управление (нет протокола)."
         }
+        val actionable = manageable.filter {
+            CapabilityRegistry.supportsAction(it, intent.action)
+        }
+        if (actionable.isEmpty()) {
+            return "⚠️ Ни одно устройство не поддерживает действие ${actionLabel(intent.action)}."
+        }
 
         val results = mutableListOf<String>()
-        for (device in manageable) {
+        for (found in actionable) {
+            val device = resolveMiioTarget(found)
             val controller = router.getController(device.protocol)
             if (controller == null) {
                 results.add("⚠️ ${device.displayName}: протокол ${device.protocol} не поддерживается")
@@ -291,12 +362,17 @@ class SmartHomeDispatcher @Inject constructor(
             val controlPort = device.port.let { if (it > 0) it else 0 }
 
             if (controller is MiioController) {
-                val token = parseMiioToken(device.deviceConfig)
+                val token = resolveMiioToken(device)
                 if (token.isNullOrBlank()) {
                     results.add("❌ ${device.displayName}: не получен token. Введи токен в настройках.")
                     continue
                 }
                 controller.setToken(device.ip, token)
+                controller.setDeviceProfile(device.ip, resolveMiioProfile(device))
+                controller.setDeviceModel(device.ip, resolveMiioModel(device))
+            }
+            if (controller is com.pai.android.agent.skills.home.yandex.YandexController) {
+                controller.attach(device)
             }
 
             val result = when (intent.action) {
@@ -326,15 +402,46 @@ class SmartHomeDispatcher @Inject constructor(
                     val speed = intent.params["speed"] as? String ?: "medium"
                     controller.customCommand(device.ip, controlPort, "fan_speed", mapOf("speed" to speed))
                 }
+                "set_humidity", "set_target_humidity" -> {
+                    val level = (intent.params["level"] as? Int) ?: 50
+                    controller.customCommand(device.ip, controlPort, "set_humidity", mapOf("level" to level))
+                }
+                "set_temperature" -> {
+                    val temp = (intent.params["level"] as? Int) ?: 22
+                    controller.customCommand(device.ip, controlPort, "set_temperature", mapOf("level" to temp))
+                }
+                "set_volume" -> {
+                    val level = (intent.params["level"] as? Int) ?: 50
+                    controller.customCommand(device.ip, controlPort, "set_volume", mapOf("level" to level))
+                }
+                "toggle" -> {
+                    controller.customCommand(
+                        device.ip,
+                        controlPort,
+                        "toggle",
+                        intent.params.filterKeys { it == "instance" || it == "value" }
+                    )
+                }
+                "run_scenario" -> {
+                    controller.customCommand(device.ip, controlPort, "run_scenario", emptyMap())
+                }
                 "charge" -> {
                     controller.customCommand(device.ip, controlPort, "charge", emptyMap())
                 }
                 "get_status" -> {
-                    val online = controller.ping(device.ip, controlPort)
-                    if (online) {
-                        controller.customCommand(device.ip, controlPort, "status", emptyMap())
+                    val stateful = controller as? StatefulController
+                    val state = if (stateful != null) {
+                        runCatching { stateful.readState(device.ip, controlPort) }.getOrNull()
+                    } else null
+                    if (state != null) {
+                        ControlResult(success = true, message = state.describe())
                     } else {
-                        ControlResult(false, error = "Устройство недоступно")
+                        val online = controller.ping(device.ip, controlPort)
+                        if (online) {
+                            controller.customCommand(device.ip, controlPort, "status", emptyMap())
+                        } else {
+                            ControlResult(false, error = "Устройство недоступно")
+                        }
                     }
                 }
                 else -> ControlResult(false, error = "Неизвестное действие: ${intent.action}")
@@ -381,6 +488,101 @@ class SmartHomeDispatcher @Inject constructor(
             is Number -> raw.toInt()
             is String -> raw.toIntOrNull() ?: default
             else -> default
+        }
+    }
+
+    /**
+     * Если запись-дубликат «спрятала» MiIO-протокол или токен, берём их
+     * у соседней записи того же устройства. Это лечит старые БД, где токен
+     * вводили до того, как сохранение научилось обновлять все дубликаты.
+     */
+    private suspend fun resolveMiioTarget(device: SmartHomeDevice): SmartHomeDevice {
+        val protocol = device.protocol.uppercase()
+        if (protocol == DeviceProtocol.MIIO.name || protocol == DeviceProtocol.ROBOROCK.name) {
+            return device
+        }
+
+        val model = try {
+            JSONObject(device.metadata).optString("model", "")
+        } catch (e: Exception) { "" }
+        val looksLikeMiioModel = listOf("humidifier", "vacuum", "roborock", "dreame", "zhimi")
+            .any { model.contains(it, ignoreCase = true) }
+        val isMiioType = device.deviceType == DeviceType.HUMIDIFIER.name ||
+            device.deviceType == DeviceType.VACUUM.name ||
+            looksLikeMiioModel
+
+        // Уже известный чужой протокол не перебиваем.
+        if (!isMiioType && router.getController(device.protocol) != null) {
+            return device
+        }
+
+        val siblings = repository.getDevicesSharingIdentity(device)
+        val miioSibling = siblings.firstOrNull {
+            it.protocol.equals(DeviceProtocol.MIIO.name, ignoreCase = true) ||
+                it.protocol.equals(DeviceProtocol.ROBOROCK.name, ignoreCase = true)
+        }
+
+        if (miioSibling != null) {
+            val token = parseMiioToken(miioSibling.deviceConfig)
+            // Заимствуем протокол, если это MiIO-тип или у соседа есть токен.
+            if (isMiioType || !token.isNullOrBlank()) {
+                val config = try {
+                    JSONObject(device.deviceConfig)
+                } catch (e: Exception) { JSONObject() }
+                if (!token.isNullOrBlank()) config.put("miio_token", token)
+                return device.copy(
+                    protocol = miioSibling.protocol,
+                    deviceConfig = config.toString()
+                )
+            }
+        }
+
+        // Пылесос/увлажнитель без токена всё равно пробуем через MiIO,
+        // чтобы честно сказать «введи токен», а не «протокол не поддерживается».
+        if (isMiioType && protocol == DeviceProtocol.UNKNOWN.name) {
+            return device.copy(protocol = DeviceProtocol.MIIO.name)
+        }
+        return device
+    }
+
+    private suspend fun resolveMiioToken(device: SmartHomeDevice): String? {
+        parseMiioToken(device.deviceConfig)?.takeIf { it.isNotBlank() }?.let { return it }
+        return repository.getDevicesSharingIdentity(device)
+            .asSequence()
+            .mapNotNull { parseMiioToken(it.deviceConfig) }
+            .firstOrNull { it.isNotBlank() }
+    }
+
+    /** Модель из метаданных сканирования; пусто — Python спросит miIO.info. */
+    private fun resolveMiioModel(device: SmartHomeDevice): String {
+        return try {
+            val meta = JSONObject(device.metadata)
+            meta.optString("model", "")
+                .ifBlank { meta.optString("udpModel", "") }
+        } catch (e: Exception) { "" }
+    }
+
+    /** Профиль для Python-модуля: увлажнитель → MIoT, пылесос → legacy. */
+    private fun resolveMiioProfile(device: SmartHomeDevice): String {
+        if (device.protocol.equals(DeviceProtocol.ROBOROCK.name, ignoreCase = true) ||
+            device.deviceType == DeviceType.VACUUM.name
+        ) {
+            return "VACUUM"
+        }
+        if (device.deviceType == DeviceType.HUMIDIFIER.name) {
+            return "HUMIDIFIER"
+        }
+
+        val model = try {
+            JSONObject(device.metadata).optString("model", "")
+        } catch (e: Exception) { "" }
+        val haystack = "$model ${device.hostname} ${device.displayName}".lowercase()
+        return when {
+            haystack.contains("humidifier") -> "HUMIDIFIER"
+            haystack.contains("vacuum") ||
+                haystack.contains("roborock") ||
+                haystack.contains("dreame") -> "VACUUM"
+            else -> device.deviceType
         }
     }
 

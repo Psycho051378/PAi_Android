@@ -2,6 +2,7 @@ package com.pai.android.agent.skills.home.identity
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -92,6 +93,63 @@ class IdentityTest {
         assertEquals(false, state.matches("set_color_temp", mapOf("temp" to 2000)))
         // Протокол не отдаёт Кельвины — сравнивать нельзя
         assertNull(DeviceState().matches("set_color_temp", mapOf("temp" to 3500)))
+    }
+
+    @Test
+    fun humidifier_mode_and_target_humidity_match() {
+        val state = DeviceState(
+            power = true,
+            extra = mapOf("mode" to "auto", "target_humidity" to "50")
+        )
+
+        assertEquals(true, state.matches("set_mode", mapOf("mode" to "auto")))
+        assertEquals(false, state.matches("set_mode", mapOf("mode" to "sleep")))
+        assertEquals(true, state.matches("set_humidity", mapOf("level" to 50)))
+        assertEquals(false, state.matches("set_humidity", mapOf("level" to 40)))
+        assertNull(state.matches("set_humidity", emptyMap()))
+    }
+
+    @Test
+    fun humidifier_state_describes_water_scale_and_limited_status() {
+        val ca4 = DeviceState(
+            power = true,
+            extra = mapOf("water_level" to "50", "water_level_max" to "100")
+        )
+        assertTrue(ca4.describe().contains("вода 50/100"))
+
+        val detached = DeviceState(
+            power = true,
+            extra = mapOf("water_tank_detached" to "true")
+        )
+        assertTrue(detached.describe().contains("бак снят"))
+
+        val limited = DeviceState(
+            power = true,
+            extra = mapOf("limited" to "true")
+        )
+        assertTrue(limited.describe().contains("частичный статус"))
+    }
+
+    @Test
+    fun humidifier_state_describes_readings() {
+        val state = DeviceState(
+            power = true,
+            extra = mapOf(
+                "status" to "humidifying",
+                "mode" to "auto",
+                "humidity" to "45",
+                "temperature" to "23.5",
+                "target_humidity" to "50",
+                "water_level" to "2"
+            )
+        )
+
+        val text = state.describe()
+        assertTrue(text.contains("увлажняет"))
+        assertTrue(text.contains("режим авто"))
+        assertTrue(text.contains("влажность 45%"))
+        assertTrue(text.contains("23.5°C"))
+        assertTrue(text.contains("цель 50%"))
     }
 
     @Test

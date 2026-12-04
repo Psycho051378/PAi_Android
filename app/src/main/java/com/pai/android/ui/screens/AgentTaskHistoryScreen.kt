@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,6 +30,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +50,8 @@ import com.pai.android.R
 import com.pai.android.data.model.AgentStepEntity
 import com.pai.android.data.model.AgentTaskEntity
 import com.pai.android.presentation.agent.AgentTaskHistoryViewModel
+import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.PaiCard
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,10 +71,16 @@ fun AgentTaskHistoryScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     val finishedCount = state.tasks.count { it.status in FINISHED_STATUSES }
 
+    PaiAmbientBackground {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_agent_tasks), fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                ),
                 navigationIcon = {
                     IconButton(onClick = { navController?.navigateUp() }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -101,7 +111,7 @@ fun AgentTaskHistoryScreen(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(24.dp),
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 16.sp
                 )
             }
@@ -109,8 +119,9 @@ fun AgentTaskHistoryScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(12.dp),
+                    .padding(padding)
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(state.tasks, key = { it.id }) { task ->
@@ -140,7 +151,7 @@ fun AgentTaskHistoryScreen(
                         Text("Ответ: ${it.take(1200)}", fontSize = 11.sp)
                     }
                     task.error?.takeIf { it.isNotBlank() }?.let {
-                        Text("Ошибка: $it", fontSize = 11.sp, color = Color(0xFFE53935))
+                        Text("Ошибка: $it", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                     }
                     state.steps.forEach { step ->
                         StepRow(step)
@@ -204,6 +215,7 @@ fun AgentTaskHistoryScreen(
             }
         )
     }
+    }
 }
 
 @Composable
@@ -212,11 +224,10 @@ private fun AgentTaskCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
+    PaiCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -236,9 +247,9 @@ private fun AgentTaskCard(
                     Text(it.take(180), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 task.error?.takeIf { it.isNotBlank() }?.let {
-                    Text(it.take(180), fontSize = 11.sp, color = Color(0xFFE53935))
+                    Text(it.take(180), fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                 }
-                Text("taskId: ${task.id.take(8)}…  нажми для шагов", fontSize = 10.sp, color = Color.Gray)
+                Text("taskId: ${task.id.take(8)}…  нажми для шагов", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onDelete) {
                 Icon(
@@ -262,24 +273,25 @@ private fun StepRow(step: AgentStepEntity) {
         Text(
             text = "${step.skill} · ${step.status} · ${step.effect}/${step.risk}",
             fontSize = 10.sp,
-            color = Color.Gray
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         step.observation?.takeIf { it.isNotBlank() }?.let {
             Text("Результат: ${it.take(300)}", fontSize = 10.sp)
         }
         step.error?.takeIf { it.isNotBlank() }?.let {
-            Text("Ошибка: ${it.take(300)}", fontSize = 10.sp, color = Color(0xFFE53935))
+            Text("Ошибка: ${it.take(300)}", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
         }
     }
 }
 
 private val FINISHED_STATUSES = setOf("COMPLETED", "FAILED", "CANCELLED")
 
+@Composable
 private fun statusColor(status: String): Color = when (status) {
-    "COMPLETED" -> Color(0xFF43A047)
-    "FAILED", "CANCELLED" -> Color(0xFFE53935)
-    "AWAITING_APPROVAL" -> Color(0xFFFB8C00)
-    else -> Color(0xFF1E88E5)
+    "COMPLETED" -> MaterialTheme.colorScheme.tertiary
+    "FAILED", "CANCELLED" -> MaterialTheme.colorScheme.error
+    "AWAITING_APPROVAL" -> MaterialTheme.colorScheme.secondary
+    else -> MaterialTheme.colorScheme.primary
 }
 
 private fun stepSymbol(status: String): String = when (status) {

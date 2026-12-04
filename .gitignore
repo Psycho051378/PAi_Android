@@ -90,3 +90,7 @@ baseline.json
 /AUDIT.md
 /OPENCLAW_HANDOFF.md
 /docs/*.md
+
+# Audit journals from the desktop agent
+/docs/*_AUDIT.md
+

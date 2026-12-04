@@ -10,18 +10,21 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.pai.android.PaiApplication
 import com.pai.android.agent.Intent as AgentIntent
+import com.pai.android.agent.ResponseType
 import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
-import com.pai.android.agent.ResponseType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class CallSkill @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val contactResolver: ContactResolver
 ) : Skill {
 
     companion object {
@@ -35,87 +38,93 @@ class CallSkill @Inject constructor(
 
     override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
         if (!enabled) return false
-        if (intent == AgentIntent.TOOL_OPERATION && params["command"]?.toString()?.startsWith("call_") == true) return true
+        if (intent == AgentIntent.TOOL_OPERATION &&
+            params["command"]?.toString()?.startsWith("call_") == true
+        ) return true
         val lower = query.lowercase()
-        return lower.contains("позвони") || lower.contains("звонить") || lower.contains("набери") ||
-               lower.contains("набрать") || lower.contains("call")
+        return lower.contains("позвони") || lower.contains("звонить") ||
+            lower.contains("набери") || lower.contains("набрать") || lower.contains("call")
     }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult {
         val command = params["command"]?.toString() ?: "call_call"
         return when {
-            command.startsWith("call_call") -> makeCall(params)
-            command.startsWith("call_dial") -> makeCall(params)  // call_dial = call_call
+            command.startsWith("call_call") -> makeCall(params, direct = true)
+            command.startsWith("call_dial") -> makeCall(params, direct = false)
             else -> SkillResult.Error(message = "Unknown call command: $command")
         }
     }
 
-    /**
-     * Совершает звонок напрямую если есть CALL_PHONE permission.
-     * Если нет — показывает уведомление в шторке (fallback).
-     */
-    private fun makeCall(params: Map<String, Any>): SkillResult {
-        val number = params["number"]?.toString() ?: params["phone"]?.toString()
-            ?: return SkillResult.Error(message = "Укажите номер (number)")
+    private fun makeCall(params: Map<String, Any>, direct: Boolean): SkillResult {
+        val raw = params["number"]?.toString()
+            ?: params["phone"]?.toString()
+            ?: params["contact_name"]?.toString()
+            ?: params["name"]?.toString()
+            ?: return SkillResult.Error(message = "Укажите номер или имя контакта")
+
+        val resolved = when (val resolution = contactResolver.resolve(raw)) {
+            is ContactResolution.Single -> resolution.number.number
+            is ContactResolution.Multiple -> return SkillResult.Error(
+                message = "Найдено несколько контактов. Уточните:\n" +
+                    contactResolver.formatMatches(resolution.contacts)
+            )
+            ContactResolution.None -> return SkillResult.Error(
+                message = "Контакт или номер «$raw» не найден"
+            )
+            ContactResolution.PermissionDenied -> return SkillResult.Error(
+                message = "Нет доступа к контактам. Разрешите READ_CONTACTS."
+            )
+            is ContactResolution.Error -> return SkillResult.Error(
+                message = "Ошибка поиска контакта: ${resolution.message}"
+            )
+        }
+
+        val number = contactResolver.normalizePhone(resolved).ifBlank { resolved.trim() }
+        if (number.count { it.isDigit() } < 3) {
+            return SkillResult.Error(message = "Некорректный номер: $number")
+        }
+
+        val hasCallPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CALL_PHONE
+        ) == PackageManager.PERMISSION_GRANTED
+        val foreground = PaiApplication.isForeground
 
         try {
-            val hasCallPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
-            val appIsForeground = isAppForeground()
-
-            if (hasCallPermission && appIsForeground) {
-                // Приложение видимо + есть permission → прямой звонок
-                val intent = Intent(Intent.ACTION_CALL).apply {
+            if (foreground) {
+                val action = if (direct && hasCallPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL
+                context.startActivity(Intent(action).apply {
                     data = Uri.parse("tel:$number")
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(intent)
+                })
+                val verb = if (action == Intent.ACTION_CALL) "Звоню на" else "Открываю набор"
                 return SkillResult.Success(
-                    message = "📞 Звоню на $number",
+                    message = "📞 $verb $number",
                     responseType = ResponseType.TEXT
                 )
             }
 
-            // Фон или нет permission → уведомление (единственный способ на Android 12+)
-            val actionAction = if (hasCallPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL
-            val actionTitle = if (hasCallPermission) "📞 Звонок" else "📞 Набор"
+            // Фон: Activity запускать нельзя без уведомления.
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                return SkillResult.Error(
+                    message = "Для фонового звонка нужно разрешение на уведомления"
+                )
+            }
+            val action = if (direct && hasCallPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL
+            val title = if (action == Intent.ACTION_CALL) "📞 Звонок" else "📞 Набор"
             showNotificationWithIntent(
                 number = number,
-                action = actionAction,
-                title = actionTitle,
-                text = "Нажмите для ${if (hasCallPermission) "звонка" else "набора"} $number"
+                action = action,
+                title = title,
+                text = "Нажмите, чтобы ${if (action == Intent.ACTION_CALL) "позвонить" else "набрать"} $number"
             )
             return SkillResult.Success(
-                message = "📞 ${if (appIsForeground) "Уведомление для набора" else "Уведомление отправлено"}: $number",
+                message = "📞 Уведомление для звонка: $number",
                 responseType = ResponseType.TEXT
             )
         } catch (e: Exception) {
-            // Если прямой вызов упал — пробуем уведомление как fallback
-            try {
-                showNotificationWithIntent(
-                    number = number,
-                    action = Intent.ACTION_DIAL,
-                    title = "📞 Набор",
-                    text = "Нажмите для набора $number"
-                )
-                return SkillResult.Success(
-                    message = "📞 Уведомление для набора $number",
-                    responseType = ResponseType.TEXT
-                )
-            } catch (_: Exception) {
-                return SkillResult.Error(message = "Не удалось совершить звонок: ${e.message}")
-            }
+            return SkillResult.Error(message = "Не удалось совершить звонок: ${e.message}")
         }
-    }
-
-    private fun isAppForeground(): Boolean {
-        return try {
-            val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-            val appProcesses = activityManager?.runningAppProcesses ?: return false
-            appProcesses.any { process ->
-                process.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND &&
-                process.processName == context.packageName
-            }
-        } catch (_: Exception) { false }
     }
 
     /**
@@ -132,7 +141,7 @@ class CallSkill @Inject constructor(
 
         val pendingIntent = PendingIntent.getActivity(
             context,
-            0,
+            number.hashCode(),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -146,21 +155,19 @@ class CallSkill @Inject constructor(
             .setAutoCancel(true)
             .build()
 
-        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .notify(NOTIFICATION_ID, notification)
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
     }
 
     private fun createCallChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        manager.createNotificationChannel(
+            NotificationChannel(
                 CHANNEL_ID,
                 "Звонки",
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Уведомления для звонков и набора"
-            }
-            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(channel)
-        }
+            ).apply { description = "Уведомления для звонков и набора" }
+        )
     }
 }

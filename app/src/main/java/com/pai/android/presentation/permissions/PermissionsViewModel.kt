@@ -84,17 +84,24 @@ class PermissionsViewModel @Inject constructor() : ViewModel() {
 
         list += PermissionItem(
             id = "location",
-            runtimePermissions = buildList {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    add(Manifest.permission.NEARBY_WIFI_DEVICES)
-                }
-            },
+            runtimePermissions = listOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ),
             titleResId = com.pai.android.R.string.perm_location,
             descriptionResId = com.pai.android.R.string.perm_location_desc,
             icon = "📍"
         )
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            list += PermissionItem(
+                id = "nearby_wifi",
+                runtimePermissions = listOf(Manifest.permission.NEARBY_WIFI_DEVICES),
+                titleResId = com.pai.android.R.string.perm_nearby_wifi,
+                descriptionResId = com.pai.android.R.string.perm_nearby_wifi_desc,
+                icon = "📶"
+            )
+        }
 
         list += PermissionItem(
             id = "microphone",
@@ -121,16 +128,8 @@ class PermissionsViewModel @Inject constructor() : ViewModel() {
         )
 
         list += PermissionItem(
-            id = "call_log",
-            runtimePermissions = listOf(Manifest.permission.READ_CALL_LOG),
-            titleResId = com.pai.android.R.string.perm_call_log,
-            descriptionResId = com.pai.android.R.string.perm_call_log_desc,
-            icon = "📋"
-        )
-
-        list += PermissionItem(
             id = "sms",
-            runtimePermissions = listOf(Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS),
+            runtimePermissions = listOf(Manifest.permission.SEND_SMS),
             titleResId = com.pai.android.R.string.perm_sms,
             descriptionResId = com.pai.android.R.string.perm_sms_desc,
             icon = "✉️"
@@ -138,7 +137,10 @@ class PermissionsViewModel @Inject constructor() : ViewModel() {
 
         list += PermissionItem(
             id = "contacts",
-            runtimePermissions = listOf(Manifest.permission.READ_CONTACTS),
+            runtimePermissions = listOf(
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.WRITE_CONTACTS
+            ),
             titleResId = com.pai.android.R.string.perm_contacts,
             descriptionResId = com.pai.android.R.string.perm_contacts_desc,
             icon = "👤"

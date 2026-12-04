@@ -1,0 +1,1453 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="claude:viewport-fit-sides" content="cover">
+<title>PAi Interface Concept</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@400;500;600;700&display=swap">
+<style>
+  /* Design plan
+     Color: obsidian / porcelain surfaces, ion-cyan primary, soft violet secondary, signal green for success.
+     Type: Sora for display and labels, Manrope for running copy; tabular numerals for telemetry.
+     Layout: editorial system sheet with three grounded phone mockups; dark-first, light variant.
+  */
+  :root {
+    --bg: #080b10;
+    --bg-glow: #0d1821;
+    --surface: #10161f;
+    --surface-2: #151c27;
+    --surface-3: #1b2431;
+    --text: #edf2fa;
+    --text-muted: #8c99ab;
+    --line: rgba(214, 232, 255, 0.12);
+    --line-strong: rgba(214, 232, 255, 0.22);
+    --accent: #6fe7ff;
+    --accent-soft: rgba(111, 231, 255, 0.14);
+    --violet: #b7a5ff;
+    --violet-soft: rgba(183, 165, 255, 0.14);
+    --success: #6fe3b0;
+    --warning: #ffc46b;
+    --danger: #ff8e9e;
+    --shadow: rgba(0, 0, 0, 0.55);
+    --glow: rgba(111, 231, 255, 0.18);
+    --phone: #06090d;
+    --page-max: 1180px;
+    --radius-phone: 44px;
+    color-scheme: dark;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f2f5f9;
+      --bg-glow: #e7f7fb;
+      --surface: #ffffff;
+      --surface-2: #eef2f7;
+      --surface-3: #e4eaf2;
+      --text: #10151d;
+      --text-muted: #5d6b7c;
+      --line: rgba(16, 21, 29, 0.10);
+      --line-strong: rgba(16, 21, 29, 0.18);
+      --accent: #0b8fa8;
+      --accent-soft: rgba(11, 143, 168, 0.10);
+      --violet: #6b5bd2;
+      --violet-soft: rgba(107, 91, 210, 0.10);
+      --success: #1b8a63;
+      --warning: #a66300;
+      --danger: #b23a4a;
+      --shadow: rgba(31, 47, 67, 0.18);
+      --glow: rgba(11, 143, 168, 0.13);
+      --phone: #0a0f16;
+      color-scheme: light;
+    }
+  }
+
+  :root[data-theme="light"] {
+    --bg: #f2f5f9;
+    --bg-glow: #e7f7fb;
+    --surface: #ffffff;
+    --surface-2: #eef2f7;
+    --surface-3: #e4eaf2;
+    --text: #10151d;
+    --text-muted: #5d6b7c;
+    --line: rgba(16, 21, 29, 0.10);
+    --line-strong: rgba(16, 21, 29, 0.18);
+    --accent: #0b8fa8;
+    --accent-soft: rgba(11, 143, 168, 0.10);
+    --violet: #6b5bd2;
+    --violet-soft: rgba(107, 91, 210, 0.10);
+    --success: #1b8a63;
+    --warning: #a66300;
+    --danger: #b23a4a;
+    --shadow: rgba(31, 47, 67, 0.18);
+    --glow: rgba(11, 143, 168, 0.13);
+    --phone: #0a0f16;
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Manrope", "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    z-index: 10;
+    background: var(--bg);
+  }
+
+  a { color: var(--accent); }
+  button, input { font: inherit; }
+
+  .page {
+    width: min(100%, var(--page-max));
+    margin: 0 auto;
+    padding-left: max(20px, env(safe-area-inset-left, 0px));
+    padding-right: max(20px, env(safe-area-inset-right, 0px));
+    padding-block: 32px 72px;
+    position: relative;
+  }
+
+  .page::before {
+    content: "";
+    position: absolute;
+    top: -120px;
+    left: 18%;
+    width: 54vw;
+    height: 54vw;
+    max-width: 760px;
+    max-height: 760px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--glow) 0%, transparent 68%);
+    filter: blur(12px);
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 18px;
+    color: var(--accent);
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .eyebrow::before {
+    content: "";
+    width: 22px;
+    height: 1px;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+  }
+
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 0.85fr);
+    gap: clamp(28px, 5vw, 72px);
+    align-items: center;
+    min-height: 470px;
+  }
+
+  h1, h2, h3, p { margin-top: 0; }
+
+  h1 {
+    max-width: 760px;
+    margin-bottom: 22px;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: clamp(38px, 5.8vw, 72px);
+    font-weight: 500;
+    line-height: 1.02;
+    letter-spacing: -0.055em;
+    text-wrap: balance;
+  }
+
+  h1 em {
+    color: var(--accent);
+    font-style: normal;
+  }
+
+  .lede {
+    max-width: 590px;
+    margin-bottom: 28px;
+    color: var(--text-muted);
+    font-size: clamp(16px, 1.6vw, 19px);
+    line-height: 1.55;
+  }
+
+  .pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .pill i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+
+  .signal {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: min(100%, 350px);
+    aspect-ratio: 1;
+    margin-left: auto;
+  }
+
+  .signal::before,
+  .signal::after {
+    content: "";
+    position: absolute;
+    inset: 7%;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+  }
+
+  .signal::after {
+    inset: 20%;
+    border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+
+  .orb {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52%;
+    aspect-ratio: 1;
+    border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 34% 26%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 42%),
+      radial-gradient(circle at 68% 72%, color-mix(in srgb, var(--violet) 26%, transparent), transparent 48%),
+      var(--surface);
+    box-shadow:
+      0 0 70px color-mix(in srgb, var(--accent) 16%, transparent),
+      inset 0 0 45px color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+
+  .orb::before {
+    content: "";
+    position: absolute;
+    inset: 17%;
+    border: 1px solid var(--line-strong);
+    border-radius: 50%;
+  }
+
+  .orb-mark {
+    width: 30%;
+    height: 30%;
+    border-radius: 42% 58% 55% 45%;
+    background: linear-gradient(145deg, var(--accent), var(--violet));
+    box-shadow: 0 0 24px var(--glow);
+    transform: rotate(-18deg);
+  }
+
+  .signal-caption {
+    position: absolute;
+    bottom: 3%;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .wave {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 12px;
+  }
+
+  .wave span {
+    display: block;
+    width: 2px;
+    height: 5px;
+    border-radius: 2px;
+    background: var(--accent);
+    animation: wave 1.4s ease-in-out infinite;
+  }
+
+  .wave span:nth-child(2) { animation-delay: 0.14s; height: 10px; }
+  .wave span:nth-child(3) { animation-delay: 0.28s; height: 7px; }
+  .wave span:nth-child(4) { animation-delay: 0.42s; height: 11px; }
+  .wave span:nth-child(5) { animation-delay: 0.56s; height: 6px; }
+
+  @keyframes wave {
+    0%, 100% { transform: scaleY(0.5); opacity: 0.55; }
+    50% { transform: scaleY(1); opacity: 1; }
+  }
+
+  .section {
+    margin-top: 84px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 22px;
+    margin-bottom: 24px;
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: clamp(22px, 3vw, 34px);
+    font-weight: 500;
+    letter-spacing: -0.035em;
+  }
+
+  .section-head p {
+    max-width: 390px;
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  .phones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(16px, 3vw, 38px);
+    align-items: start;
+    padding: 18px 0 10px;
+  }
+
+  .phone-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 13px;
+  }
+
+  .phone {
+    position: relative;
+    width: min(100%, 310px);
+    height: 620px;
+    padding: 8px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-phone);
+    background: linear-gradient(155deg, color-mix(in srgb, var(--surface-3) 72%, transparent), var(--phone));
+    box-shadow:
+      0 26px 60px calc(-18px) var(--shadow),
+      inset 0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent);
+  }
+
+  .phone::before {
+    content: "";
+    position: absolute;
+    top: 15px;
+    left: 50%;
+    width: 82px;
+    height: 18px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: var(--phone);
+    border: 1px solid var(--line);
+    z-index: 4;
+  }
+
+  .phone-screen {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 36px;
+    background:
+      radial-gradient(circle at 20% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 30%),
+      radial-gradient(circle at 100% 50%, color-mix(in srgb, var(--violet) 7%, transparent), transparent 36%),
+      var(--phone);
+    color: #edf2fa;
+    padding: 36px 13px 13px;
+    font-size: 11px;
+  }
+
+  .phone-label {
+    color: var(--text-muted);
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 10px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+  }
+
+  .status {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 5px;
+    color: #8c99ab;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 9px;
+  }
+
+  .phone-top {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 15px 0 10px;
+  }
+
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid rgba(111, 231, 255, 0.4);
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 25%, rgba(111, 231, 255, 0.4), rgba(183, 165, 255, 0.15));
+    box-shadow: 0 0 18px rgba(111, 231, 255, 0.18);
+  }
+
+  .avatar span {
+    width: 9px;
+    height: 9px;
+    border-radius: 42% 58% 55% 45%;
+    background: #6fe7ff;
+    transform: rotate(-18deg);
+  }
+
+  .phone-top-copy {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .phone-top-copy strong {
+    display: block;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .phone-top-copy small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #8c99ab;
+    font-size: 9px;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #6fe3b0;
+    box-shadow: 0 0 8px rgba(111, 227, 176, 0.7);
+  }
+
+  .ghost-icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid rgba(214, 232, 255, 0.12);
+    border-radius: 9px;
+    color: #8c99ab;
+    font-size: 13px;
+  }
+
+  .chat {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 9px;
+    overflow: hidden;
+  }
+
+  .date-line {
+    align-self: center;
+    margin: 2px 0 5px;
+    color: #647184;
+    font-size: 8px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .msg {
+    max-width: 88%;
+    padding: 9px 11px;
+    border: 1px solid rgba(214, 232, 255, 0.1);
+    border-radius: 14px 14px 14px 4px;
+    background: rgba(21, 28, 39, 0.78);
+    color: #dce5f2;
+    line-height: 1.45;
+  }
+
+  .msg-user {
+    align-self: flex-end;
+    border-color: rgba(111, 231, 255, 0.26);
+    border-radius: 14px 14px 4px 14px;
+    background: rgba(111, 231, 255, 0.12);
+    color: #e9faff;
+  }
+
+  .msg-label {
+    display: block;
+    margin-bottom: 4px;
+    color: #6fe7ff;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .trace {
+    margin-top: 2px;
+    padding: 10px;
+    border: 1px solid rgba(183, 165, 255, 0.22);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(183, 165, 255, 0.10), rgba(111, 231, 255, 0.04));
+  }
+
+  .trace-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    color: #d9d4ff;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+  }
+
+  .trace-head span:last-child {
+    color: #8c99ab;
+    font-size: 8px;
+  }
+
+  .steps {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #8c99ab;
+    font-size: 8px;
+  }
+
+  .step b {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(214, 232, 255, 0.24);
+  }
+
+  .step.done { color: #b9f6e2; }
+  .step.done b { background: #6fe3b0; box-shadow: 0 0 8px rgba(111, 227, 176, 0.6); }
+  .step.now { color: #e9faff; }
+  .step.now b { background: #6fe7ff; box-shadow: 0 0 8px rgba(111, 231, 255, 0.7); }
+  .step-line { width: 10px; height: 1px; background: rgba(214, 232, 255, 0.16); }
+
+  .composer {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: auto;
+    padding: 7px 8px;
+    border: 1px solid rgba(214, 232, 255, 0.15);
+    border-radius: 18px;
+    background: rgba(21, 28, 39, 0.86);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  }
+
+  .composer-copy {
+    flex: 1;
+    color: #7e8b9d;
+    font-size: 9px;
+  }
+
+  .voice-orb {
+    display: grid;
+    place-items: center;
+    width: 31px;
+    height: 31px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 26%, #a8f4ff, #4a84d8 70%);
+    box-shadow: 0 0 18px rgba(111, 231, 255, 0.35);
+  }
+
+  .voice-orb::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border: 1px solid rgba(6, 9, 13, 0.7);
+    border-radius: 50%;
+  }
+
+  .phone-caption {
+    max-width: 290px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .phone-caption strong {
+    color: var(--text);
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-weight: 500;
+  }
+
+  /* Agent screen */
+  .mission-title {
+    margin: 3px 0 2px;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 20px;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+
+  .mission-sub {
+    color: #7e8b9d;
+    font-size: 9px;
+  }
+
+  .mission-card {
+    margin-top: 12px;
+    padding: 11px;
+    border: 1px solid rgba(214, 232, 255, 0.13);
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(27, 36, 49, 0.9), rgba(16, 22, 31, 0.75));
+  }
+
+  .mission-card-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 11px;
+  }
+
+  .ring {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    border-radius: 50%;
+    background: conic-gradient(#6fe3b0 0 68%, rgba(214, 232, 255, 0.1) 68% 100%);
+    position: relative;
+  }
+
+  .ring::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    background: #0c1118;
+  }
+
+  .ring span {
+    position: relative;
+    z-index: 1;
+    color: #b9f6e2;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 9px;
+    font-weight: 600;
+  }
+
+  .mission-card-title {
+    min-width: 0;
+  }
+
+  .mission-card-title strong {
+    display: block;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 10px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mission-card-title span {
+    color: #7e8b9d;
+    font-size: 8px;
+  }
+
+  .timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .tstep {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 8px;
+    min-height: 41px;
+  }
+
+  .tstep-mark {
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+
+  .tstep-mark::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    bottom: -2px;
+    width: 1px;
+    background: rgba(214, 232, 255, 0.12);
+  }
+
+  .tstep:last-child .tstep-mark::before { display: none; }
+
+  .tstep-mark i {
+    position: relative;
+    z-index: 1;
+    width: 7px;
+    height: 7px;
+    margin-top: 3px;
+    border: 1px solid rgba(214, 232, 255, 0.3);
+    border-radius: 50%;
+    background: #0c1118;
+  }
+
+  .tstep.done .tstep-mark i { border-color: #6fe3b0; background: #6fe3b0; box-shadow: 0 0 8px rgba(111, 227, 176, 0.5); }
+  .tstep.now .tstep-mark i { border-color: #6fe7ff; background: #6fe7ff; box-shadow: 0 0 10px rgba(111, 231, 255, 0.7); }
+  .tstep-copy strong {
+    display: block;
+    color: #dce5f2;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 9px;
+    font-weight: 500;
+  }
+
+  .tstep-copy span {
+    color: #7e8b9d;
+    font-size: 8px;
+    line-height: 1.35;
+  }
+
+  .evidence {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 7px;
+  }
+
+  .evidence span {
+    padding: 3px 6px;
+    border: 1px solid rgba(111, 231, 255, 0.16);
+    border-radius: 999px;
+    color: #8ecad8;
+    font-size: 7px;
+  }
+
+  .approval {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid rgba(255, 142, 158, 0.24);
+    border-radius: 14px;
+    background: rgba(255, 142, 158, 0.07);
+  }
+
+  .approval-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+    color: #ffd2d8;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 8px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .approval p {
+    margin: 0 0 8px;
+    color: #a98d95;
+    font-size: 8px;
+    line-height: 1.4;
+  }
+
+  .approval-actions {
+    display: flex;
+    gap: 5px;
+  }
+
+  .mini-btn {
+    padding: 5px 8px;
+    border: 1px solid rgba(214, 232, 255, 0.14);
+    border-radius: 8px;
+    background: transparent;
+    color: #9aa6b6;
+    font-size: 8px;
+  }
+
+  .mini-btn.primary {
+    border-color: rgba(111, 231, 255, 0.4);
+    background: rgba(111, 231, 255, 0.12);
+    color: #dffbff;
+  }
+
+  /* Home screen */
+  .home-title {
+    margin: 3px 0 2px;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 20px;
+    letter-spacing: -0.03em;
+  }
+
+  .radar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1;
+    margin: 10px 0 12px;
+    border: 1px solid rgba(111, 231, 255, 0.16);
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, rgba(111, 231, 255, 0.10), transparent 62%),
+      conic-gradient(from 210deg, transparent 0 72%, rgba(111, 231, 255, 0.12) 82%, transparent 92%);
+    overflow: hidden;
+  }
+
+  .radar::before,
+  .radar::after {
+    content: "";
+    position: absolute;
+    border: 1px solid rgba(111, 231, 255, 0.10);
+    border-radius: 50%;
+  }
+
+  .radar::before { inset: 20%; }
+  .radar::after { inset: 40%; }
+
+  .radar-line {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 50%;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(111, 231, 255, 0.42), transparent);
+    transform-origin: left center;
+    animation: sweep 7s linear infinite;
+  }
+
+  @keyframes sweep { to { transform: rotate(360deg); } }
+
+  .radar-center {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    border: 1px solid rgba(111, 231, 255, 0.5);
+    border-radius: 50%;
+    background: rgba(111, 231, 255, 0.16);
+    color: #dffbff;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 8px;
+  }
+
+  .device-dot {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 23px;
+    height: 23px;
+    border: 1px solid rgba(111, 231, 255, 0.28);
+    border-radius: 8px;
+    background: rgba(12, 17, 24, 0.9);
+    color: #b8f4ff;
+    font-size: 8px;
+    box-shadow: 0 0 14px rgba(111, 231, 255, 0.10);
+  }
+
+  .device-dot.off { border-color: rgba(214, 232, 255, 0.16); color: #7e8b9d; box-shadow: none; }
+  .device-dot.warm { border-color: rgba(255, 196, 107, 0.4); color: #ffe1ad; }
+  .d1 { top: 20%; left: 28%; }
+  .d2 { top: 35%; right: 20%; }
+  .d3 { bottom: 24%; left: 19%; }
+  .d4 { bottom: 19%; right: 28%; }
+  .d5 { top: 50%; left: 8%; }
+
+  .room-row {
+    display: flex;
+    gap: 5px;
+    overflow: hidden;
+    margin-bottom: 9px;
+  }
+
+  .room {
+    padding: 4px 7px;
+    border: 1px solid rgba(214, 232, 255, 0.12);
+    border-radius: 999px;
+    color: #7e8b9d;
+    font-size: 8px;
+    white-space: nowrap;
+  }
+
+  .room.active {
+    border-color: rgba(111, 231, 255, 0.34);
+    background: rgba(111, 231, 255, 0.1);
+    color: #dffbff;
+  }
+
+  .device-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 0;
+    border-top: 1px solid rgba(214, 232, 255, 0.08);
+  }
+
+  .device-ico {
+    display: grid;
+    place-items: center;
+    width: 23px;
+    height: 23px;
+    border: 1px solid rgba(214, 232, 255, 0.12);
+    border-radius: 8px;
+    color: #b8f4ff;
+    font-size: 9px;
+  }
+
+  .device-copy {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .device-copy strong {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #dce5f2;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 8px;
+    font-weight: 500;
+  }
+
+  .device-copy span { color: #7e8b9d; font-size: 7px; }
+
+  .signal-bars {
+    display: flex;
+    align-items: end;
+    gap: 2px;
+    height: 10px;
+  }
+
+  .signal-bars i {
+    width: 2px;
+    border-radius: 2px;
+    background: #6fe3b0;
+  }
+
+  .signal-bars i:nth-child(1) { height: 3px; }
+  .signal-bars i:nth-child(2) { height: 5px; }
+  .signal-bars i:nth-child(3) { height: 7px; }
+
+  .signal-bars.weak i { background: #ffc46b; }
+  .signal-bars.weak i:nth-child(3) { opacity: 0.25; }
+
+  /* System section */
+  .system-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .system-card {
+    grid-column: span 4;
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--surface) 76%, transparent);
+  }
+
+  .system-card.wide { grid-column: span 6; }
+  .system-card.half { grid-column: span 6; }
+
+  .system-card h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  .system-card h3 i {
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--glow);
+  }
+
+  .system-card h3 i.violet { background: var(--violet); box-shadow: 0 0 10px var(--violet-soft); }
+  .system-card h3 i.green { background: var(--success); box-shadow: 0 0 10px color-mix(in srgb, var(--success) 40%, transparent); }
+
+  .system-card p {
+    margin-bottom: 12px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .swatches {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .swatch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 9px;
+  }
+
+  .swatch b {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--swatch);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--swatch) 45%, transparent);
+  }
+
+  .type-sample {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .type-sample:last-child { border-bottom: 0; }
+
+  .type-sample .aa {
+    width: 64px;
+    flex: 0 0 64px;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 30px;
+    line-height: 1;
+    letter-spacing: -0.06em;
+  }
+
+  .type-sample small {
+    color: var(--text-muted);
+    font-size: 10px;
+  }
+
+  .rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rule {
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr);
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .rule::before {
+    content: "";
+    width: 4px;
+    height: 4px;
+    margin-top: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .rule strong { color: var(--text); font-weight: 600; }
+
+  .timeline-roadmap {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 20px;
+  }
+
+  .phase {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--surface) 64%, transparent);
+  }
+
+  .phase .num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    color: var(--accent);
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 9px;
+  }
+
+  .phase h3 {
+    margin-bottom: 6px;
+    font-family: "Sora", "Segoe UI", sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .phase p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
+    margin-top: 72px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  .footer strong { color: var(--text); font-weight: 600; }
+
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; min-height: 0; }
+    .signal { width: min(100%, 290px); margin: 8px auto 0; }
+    .phones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .phone-wrap:last-child { grid-column: 1 / -1; }
+    .system-card, .system-card.wide, .system-card.half { grid-column: span 6; }
+    .timeline-roadmap { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 640px) {
+    .page { padding-block: 22px 48px; }
+    .hero { gap: 18px; }
+    h1 { font-size: clamp(36px, 11vw, 52px); }
+    .section { margin-top: 58px; }
+    .section-head { display: block; }
+    .section-head p { margin-top: 8px; }
+    .phones { grid-template-columns: 1fr; }
+    .phone-wrap:last-child { grid-column: auto; }
+    .phone { width: 100%; max-width: 330px; height: 600px; }
+    .system-card, .system-card.wide, .system-card.half { grid-column: 1 / -1; }
+    .footer { display: block; }
+    .footer span { display: block; margin-top: 6px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style></head><body>
+
+<main class="page">
+  <section class="hero">
+    <div>
+      <p class="eyebrow">UI direction / 2026</p>
+      <h1>Интерфейс как <em>прибор</em>, а не панель управления.</h1>
+      <p class="lede">PAi должен ощущаться точным инструментом: тёмное стекло, тонкие световые линии, ясная иерархия и движение только там, где оно объясняет состояние. Меньше «кнопок», больше ощущения живого контура.</p>
+      <div class="pill-row">
+        <span class="pill"><i></i>Dark-first</span>
+        <span class="pill"><i></i>Glass + hairlines</span>
+        <span class="pill"><i></i>Motion = state</span>
+        <span class="pill"><i></i>One-hand first</span>
+      </div>
+    </div>
+    <div class="signal" aria-label="Абстрактный индикатор голосового состояния PAi">
+      <div class="orb"><span class="orb-mark"></span></div>
+      <div class="signal-caption">
+        <span class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+        listening / ready
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="screens-title">
+    <div class="section-head">
+      <h2 id="screens-title">Три состояния одного интеллекта</h2>
+      <p>Чат, миссия и дом должны выглядеть как части одной системы, а не как три разных приложения.</p>
+    </div>
+
+    <div class="phones">
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="status"><span>09:41</span><span>PAi · 5G</span></div>
+            <div class="phone-top">
+              <div class="avatar"><span></span></div>
+              <div class="phone-top-copy">
+                <strong>PAi</strong>
+                <small><span class="dot"></span> рядом · слушает</small>
+              </div>
+              <span class="ghost-icon">⌁</span>
+            </div>
+            <div class="chat">
+              <div class="date-line">сегодня</div>
+              <div class="msg msg-user">Проверь сеть и скажи, что происходит с кухней.</div>
+              <div class="msg">
+                <span class="msg-label">PAi</span>
+                Сканирую Wi‑Fi. Вижу 12 устройств, кухонный свет не отвечает.
+              </div>
+              <div class="trace">
+                <div class="trace-head"><span>контур задачи</span><span>3 шага</span></div>
+                <div class="steps">
+                  <span class="step done"><b></b>понять</span>
+                  <span class="step-line"></span>
+                  <span class="step done"><b></b>спланировать</span>
+                  <span class="step-line"></span>
+                  <span class="step now"><b></b>проверить</span>
+                </div>
+                <div class="evidence"><span>home · scan</span><span>12 devices</span><span>evidence</span></div>
+              </div>
+              <div class="composer">
+                <span class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+                <span class="composer-copy">Скажи PAi…</span>
+                <span class="voice-orb" aria-label="Голосовой ввод"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-caption"><strong>Чат</strong> · ответ, trace и голос живут в одном спокойном полотне.</p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="status"><span>09:41</span><span>mission · live</span></div>
+            <div class="phone-top">
+              <div class="avatar"><span></span></div>
+              <div class="phone-top-copy">
+                <strong>PAi</strong>
+                <small><span class="dot"></span> задача выполняется</small>
+              </div>
+              <span class="ghost-icon">⌄</span>
+            </div>
+            <div class="mission-title">Mission control</div>
+            <div class="mission-sub">Проверить и починить кухонный свет</div>
+
+            <div class="mission-card">
+              <div class="mission-card-top">
+                <div class="ring"><span>68%</span></div>
+                <div class="mission-card-title">
+                  <strong>Свет на кухне</strong>
+                  <span>3 из 4 шагов · evidence собран</span>
+                </div>
+              </div>
+              <div class="timeline">
+                <div class="tstep done">
+                  <div class="tstep-mark"><i></i></div>
+                  <div class="tstep-copy"><strong>Понять запрос</strong><span>Контекст дома и последние события</span></div>
+                </div>
+                <div class="tstep done">
+                  <div class="tstep-mark"><i></i></div>
+                  <div class="tstep-copy"><strong>Спланировать</strong><span>scan → device → control</span></div>
+                </div>
+                <div class="tstep now">
+                  <div class="tstep-mark"><i></i></div>
+                  <div class="tstep-copy"><strong>Проверить</strong><span>Ждём ответ от Home Assistant</span></div>
+                </div>
+                <div class="tstep">
+                  <div class="tstep-mark"><i></i></div>
+                  <div class="tstep-copy"><strong>Ответить</strong><span>Собрать короткий итог для голоса</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="approval">
+              <div class="approval-head"><span>◈</span> нужно подтверждение</div>
+              <p>Включить свет в кухне через Home Assistant?</p>
+              <div class="approval-actions">
+                <button class="mini-btn primary" type="button">Разрешить</button>
+                <button class="mini-btn" type="button">Не сейчас</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="phone-caption"><strong>Mission control</strong> · шаги, evidence и approval вместо «чата с кнопками».</p>
+      </div>
+
+      <div class="phone-wrap">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="status"><span>09:41</span><span>home · local</span></div>
+            <div class="phone-top">
+              <div class="avatar"><span></span></div>
+              <div class="phone-top-copy">
+                <strong>Дом</strong>
+                <small><span class="dot"></span> 12 устройств · 3 комнаты</small>
+              </div>
+              <span class="ghost-icon">↻</span>
+            </div>
+            <div class="home-title">Пространство дома</div>
+
+            <div class="radar" aria-label="Карта устройств домашней сети">
+              <span class="radar-line"></span>
+              <span class="radar-center">PAi</span>
+              <span class="device-dot d1">☼</span>
+              <span class="device-dot d2">◌</span>
+              <span class="device-dot warm d3">♨</span>
+              <span class="device-dot off d4">⌂</span>
+              <span class="device-dot d5">◍</span>
+            </div>
+
+            <div class="room-row">
+              <span class="room active">Кухня</span>
+              <span class="room">Спальня</span>
+              <span class="room">Гостиная</span>
+            </div>
+
+            <div class="device-row">
+              <span class="device-ico">☼</span>
+              <span class="device-copy"><strong>Кухонный свет</strong><span>Home Assistant · онлайн</span></span>
+              <span class="signal-bars"><i></i><i></i><i></i></span>
+            </div>
+            <div class="device-row">
+              <span class="device-ico">◌</span>
+              <span class="device-copy"><strong>Робот-пылесос</strong><span>Wi‑Fi · 2.4 GHz</span></span>
+              <span class="signal-bars weak"><i></i><i></i><i></i></span>
+            </div>
+            <div class="device-row">
+              <span class="device-ico">♨</span>
+              <span class="device-copy"><strong>Термостат</strong><span>Home Assistant</span></span>
+              <span class="signal-bars"><i></i><i></i><i></i></span>
+            </div>
+          </div>
+        </div>
+        <p class="phone-caption"><strong>Дом</strong> · сеть как пространство, а не список галочек.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="system-title">
+    <div class="section-head">
+      <h2 id="system-title">Система, не украшения</h2>
+      <p>Футуризм здесь — в точности состояний, а не в неоне. Каждый эффект должен отвечать на вопрос «что сейчас делает агент».</p>
+    </div>
+
+    <div class="system-grid">
+      <article class="system-card wide">
+        <h3><i></i>Цвет как сигнал</h3>
+        <p>Тёмный обсидиан — фон. Циан — текущее действие. Фиолетовый — память и контекст. Зелёный — подтверждённый результат. Цвет появляется только вместе со статусом.</p>
+        <div class="swatches">
+          <span class="swatch" style="--swatch: #6fe7ff"><b></b>ion cyan</span>
+          <span class="swatch" style="--swatch: #b7a5ff"><b></b>memory violet</span>
+          <span class="swatch" style="--swatch: #6fe3b0"><b></b>verified green</span>
+          <span class="swatch" style="--swatch: #ffc46b"><b></b>attention amber</span>
+        </div>
+      </article>
+
+      <article class="system-card half">
+        <h3><i class="violet"></i>Типографика</h3>
+        <div class="type-sample">
+          <span class="aa">Aa</span>
+          <div><small>Sora · дисплей и состояния</small><br><small>Геометрия без техно-шума</small></div>
+        </div>
+        <div class="type-sample">
+          <span class="aa" style="font-family: Manrope, sans-serif; font-weight: 500;">Aa</span>
+          <div><small>Manrope · текст и данные</small><br><small>Спокойное чтение на ходу</small></div>
+        </div>
+      </article>
+
+      <article class="system-card half">
+        <h3><i class="green"></i>Поверхности</h3>
+        <p>Стекло не ради blur: слой отделяет инструмент от фона. Один уровень глубины, тонкая внутренняя линия, мягкая тень. Радиусы 20–28 dp вместо «карточек везде».</p>
+        <div class="rule-list">
+          <div class="rule"><span><strong>Floating bars</strong> — верхняя панель и композер парят над контентом.</span></div>
+          <div class="rule"><span><strong>Hairline borders</strong> — 1 px света вместо тяжёлых разделителей.</span></div>
+        </div>
+      </article>
+
+      <article class="system-card wide">
+        <h3><i></i>Движение</h3>
+        <p>Одна осмысленная анимация на состояние: дыхание voice-орба, пульс шага, мягкое раскрытие trace. Никаких частиц и бесконечных градиентов — только подтверждение того, что агент жив и что-то делает.</p>
+        <div class="rule-list">
+          <div class="rule"><span><strong>Spring, not bounce</strong> — 260–360 ms, без цирковых отскоков.</span></div>
+          <div class="rule"><span><strong>Live state</strong> — шаг меняет цвет и форму, а не просто получает галочку.</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="roadmap-title">
+    <div class="section-head">
+      <h2 id="roadmap-title">Как это внедрять</h2>
+      <p>Не переписывать всё сразу. Сначала токены и оболочка, потом чат и mission control, затем дом и настройки.</p>
+    </div>
+    <div class="timeline-roadmap">
+      <article class="phase">
+        <span class="num">01</span>
+        <h3>Токены и оболочка</h3>
+        <p>Новый ColorScheme, Sora/Manrope, glassSurface(), edge-to-edge, floating top bar и dock. Это меняет 70% восприятия без переделки логики.</p>
+      </article>
+      <article class="phase">
+        <span class="num">02</span>
+        <h3>Чат и миссия</h3>
+        <p>Bubbles с тонкой границей, trace как отдельный слой, voice-orb, mission timeline и approval card. Состояния агента становятся видимыми.</p>
+      </article>
+      <article class="phase">
+        <span class="num">03</span>
+        <h3>Дом и доверие</h3>
+        <p>Радиальная карта устройств, комнаты-чипы, сигнал и статус. Настройки подтверждений — как пульт доверия, а не список switch’ей.</p>
+      </article>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span><strong>PAi Interface Concept</strong> · направление, не финальный UI</span>
+    <span>quiet future / glass / signal</span>
+  </footer>
+</main>
+</body></html>

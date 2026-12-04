@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pai.android.data.model.DailyMemory
+import com.pai.android.ui.theme.PaiCard
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -22,7 +23,7 @@ fun DailyMemoryItem(
     daily: DailyMemory,
     onDeleteClick: () -> Unit
 ) {
-    Card(
+    PaiCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -73,7 +74,7 @@ fun DailyMemoryItem(
                 Text(
                     text = "🏷️ ${daily.tags}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             
@@ -83,7 +84,7 @@ fun DailyMemoryItem(
                 Text(
                     text = "📝 ${daily.content.length} символов",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

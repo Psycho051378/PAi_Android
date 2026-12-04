@@ -1189,9 +1189,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideContactsSkill(
-        @ApplicationContext context: android.content.Context
+        @ApplicationContext context: android.content.Context,
+        contactResolver: com.pai.android.agent.skills.ContactResolver
     ): com.pai.android.agent.skills.ContactsSkill {
-        return com.pai.android.agent.skills.ContactsSkill(context)
+        return com.pai.android.agent.skills.ContactsSkill(context, contactResolver)
     }
 
     @Provides
@@ -1262,6 +1263,9 @@ object AppModule {
         mapsTool: MapsTool,
         smsTool: com.pai.android.agent.tools.SmsTool,
         contactsTool: com.pai.android.agent.tools.ContactsTool,
+        contactsSkill: com.pai.android.agent.skills.ContactsSkill,
+        callSkill: com.pai.android.agent.skills.CallSkill,
+        smsSkill: com.pai.android.agent.skills.SmsSkill,
         launchAppTool: com.pai.android.agent.tools.LaunchAppTool,
         deviceSensorTool: DeviceSensorTool,
         locationService: LocationService,
@@ -1326,9 +1330,9 @@ object AppModule {
         skillRegistry.register(skillForgeSkill)
         skillRegistry.register(emailSkill)
         skillRegistry.register(officeSkill)
-        skillRegistry.register(com.pai.android.agent.skills.ContactsSkill(context))
-        skillRegistry.register(com.pai.android.agent.skills.CallSkill(context))
-        skillRegistry.register(com.pai.android.agent.skills.SmsSkill(context))
+        skillRegistry.register(contactsSkill)
+        skillRegistry.register(callSkill)
+        skillRegistry.register(smsSkill)
         skillRegistry.register(com.pai.android.agent.skills.NotificationSkill(context, contextEngine))
         skillRegistry.register(ToolSkillAdapter(taskSchedulerTool))
         skillRegistry.register(ToolSkillAdapter(notificationTool))

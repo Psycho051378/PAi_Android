@@ -71,7 +71,7 @@ fun RoleDropdownMenu(
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
                 contentDescription = if (expanded) "Скрыть меню" else "Показать меню",
-                tint = MaterialTheme.colorScheme.outline,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }

@@ -17,8 +17,10 @@ import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.pai.android.data.service.WakeWordDetector
-import com.pai.android.agent.AgentResponse
 import com.pai.android.agent.DecisionEngine
+import com.pai.android.PaiApplication
+import com.pai.android.agent.runtime.AgentRunRequest
+import com.pai.android.agent.runtime.AgentTaskRunner
 import com.pai.android.data.model.Message
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.repository.ChatRepository
@@ -56,7 +58,7 @@ class WakeWordService : Service() {
     lateinit var wakeWordDetector: WakeWordDetector
 
     @Inject
-    lateinit var decisionEngine: DecisionEngine
+    lateinit var agentTaskRunner: AgentTaskRunner
 
     @Inject
     lateinit var aiRepository: AiRepository
@@ -299,40 +301,44 @@ class WakeWordService : Service() {
             // Получаем контекст последних сообщений из чата
             val chatContext = buildVoiceContext()
 
-            // Полный ReAct-цикл через DecisionEngine с контекстом чата
-            val response = decisionEngine.processQuery(
-                query = text,
-                context = chatContext,
-                autoApprove = true
+            // Голос идёт через тот же supervised runtime, что и текст.
+            // В фоне interactiveApproval=false: внешнее действие не будет
+            // ждать 5 минут без UI, а сразу вернёт ошибку.
+            val chatId = DecisionEngine.lastChatId ?: "voice"
+            val run = agentTaskRunner.run(
+                AgentRunRequest(
+                    query = text,
+                    context = chatContext,
+                    chatId = chatId,
+                    interactiveApproval = PaiApplication.isForeground
+                )
             )
 
-            when (response) {
-                is AgentResponse.Success -> {
-                    val rawAnswer = response.answer
-                    Log.i(TAG, "🤖 AI raw response (${rawAnswer.length} chars)")
+            if (run.success) {
+                val rawAnswer = run.answer
+                Log.i(TAG, "🤖 AI raw response (${rawAnswer.length} chars)")
 
-                    // Отправляем полный ответ в чат
-                    if (DecisionEngine.lastChatId != null) {
-                        DecisionEngine.Companion.pendingNotificationResult = "🎤 **$text**\n\n$rawAnswer"
-                    }
-
-                    // Проверяем настройку TTS
-                    val currentSettings = voiceSettingsRepository.settings.first()
-                    if (currentSettings.ttsEnabled) {
-                        val cleanAnswer = cleanForTts(rawAnswer)
-                        Log.i(TAG, "🗣️ Clean for TTS: ${cleanAnswer.take(100)}...")
-                        speakResponse(cleanAnswer)
-                    } else {
-                        Log.i(TAG, "🔇 TTS disabled, skipping voice")
-                        resumeWakeWord()
-                    }
+                // Отправляем полный ответ в чат
+                if (DecisionEngine.lastChatId != null) {
+                    DecisionEngine.Companion.pendingNotificationResult = "🎤 **$text**\n\n$rawAnswer"
                 }
-                is AgentResponse.Error -> {
-                    Log.w(TAG, "AI error: ${response.error}")
-                    speakResponse("Произошла ошибка: ${response.error.take(100)}")
-                    delay(2000)
+
+                // Проверяем настройку TTS
+                val currentSettings = voiceSettingsRepository.settings.first()
+                if (currentSettings.ttsEnabled) {
+                    val cleanAnswer = cleanForTts(rawAnswer)
+                    Log.i(TAG, "🗣️ Clean for TTS: ${cleanAnswer.take(100)}...")
+                    speakResponse(cleanAnswer)
+                } else {
+                    Log.i(TAG, "🔇 TTS disabled, skipping voice")
                     resumeWakeWord()
                 }
+            } else {
+                val error = run.error ?: "Не удалось выполнить голосовую задачу"
+                Log.w(TAG, "AI error: $error")
+                speakResponse("Произошла ошибка: ${error.take(100)}")
+                delay(2000)
+                resumeWakeWord()
             }
         } catch (e: Exception) {
             Log.e(TAG, "AI processing error", e)

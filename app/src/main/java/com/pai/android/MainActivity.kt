@@ -3,6 +3,7 @@ package com.pai.android
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -11,31 +12,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.lifecycleScope
-import com.pai.android.agent.TaskScheduler
 import com.pai.android.agent.tools.LocaleManager
-import com.pai.android.data.model.Message
-import com.pai.android.data.repository.ChatRepository
-import com.pai.android.data.repository.MemoryRepository
-import com.pai.android.data.repository.ProviderSettingsRepository
-import com.pai.android.data.repository.RoleRepository
 import com.pai.android.ui.navigation.PaiNavigation
 import com.pai.android.ui.navigation.Screen
 import com.pai.android.ui.theme.PaiAndroidTheme
 import com.pai.android.ui.theme.ThemeWrapper
-import com.pai.android.agent.DecisionEngine
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    @Inject lateinit var settingsRepository: ProviderSettingsRepository
-    @Inject lateinit var roleRepository: RoleRepository
-    @Inject lateinit var taskScheduler: TaskScheduler
-    @Inject lateinit var chatRepository: ChatRepository
-    @Inject lateinit var memoryRepository: MemoryRepository
 
     private lateinit var localeManager: LocaleManager
     private var servicesStarted = false
@@ -48,6 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // Проверяем, проходил ли пользователь онбординг
         val onboardingComplete = isOnboardingComplete()
@@ -118,54 +106,6 @@ class MainActivity : ComponentActivity() {
             }
         } catch (e: Exception) {
             println("SchedulerService start error: ${e.message}")
-        }
-
-        // Start the scheduler
-        lifecycleScope.launch {
-            try {
-                settingsRepository.initializeDefaultProviders()
-                roleRepository.initializeDefaultRoles()
-                taskScheduler.start(lifecycleScope) { result ->
-                    var chatId = DecisionEngine.lastChatId
-                    if (chatId == null) {
-                        try {
-                            val fact = kotlinx.coroutines.runBlocking {
-                                memoryRepository.getFactByCategoryAndKey("persistent_context", "agent_state")
-                            }
-                            if (fact != null) {
-                                val parts = fact.value.split("|", limit = 13)
-                                if (parts.size >= 10) {
-                                    val pcChatId = parts[9].ifBlank { null }
-                                    if (pcChatId != null) { chatId = pcChatId; DecisionEngine.lastChatId = pcChatId }
-                                }
-                            }
-                        } catch (_: Exception) {}
-                    }
-                    // Старые источники могли прислать JSON; в чат пишем текст,
-                    // а не служебный конверт.
-                    val chatText = if (result.trimStart().startsWith("{")) {
-                        runCatching {
-                            org.json.JSONObject(result).optString("text")
-                        }.getOrNull().orEmpty().ifBlank { result }
-                    } else {
-                        result
-                    }
-
-                    if (chatId != null) {
-                        lifecycleScope.launch {
-                            try {
-                                val msg = Message.createAssistantMessage(chatId, chatText)
-                                chatRepository.addMessage(msg)
-                            } catch (e: Exception) {
-                                println("TaskScheduler send error: ${e.message}")
-                            }
-                        }
-                    }
-                    DecisionEngine.notificationDelivered = true
-                }
-            } catch (e: Exception) {
-                println("Scheduler start error: ${e.message}")
-            }
         }
     }
 }

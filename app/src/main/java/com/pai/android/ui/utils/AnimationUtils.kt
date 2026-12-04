@@ -80,31 +80,10 @@ fun Modifier.focusAnimation(
     unfocusedColor: Color = MaterialTheme.colorScheme.outline,
     focusedShadowElevation: Dp = 8.dp,
     unfocusedShadowElevation: Dp = 0.dp
-): Modifier = composed {
-    val isFocused by interactionSource.collectIsFocusedAsState()
-    
-    val borderColor by animateColorAsState(
-        targetValue = if (isFocused) focusedColor else unfocusedColor,
-        animationSpec = tween(durationMillis = 200),
-        label = "focus_border_color"
-    )
-    
-    val shadowElevation by animateDpAsState(
-        targetValue = if (isFocused) focusedShadowElevation else unfocusedShadowElevation,
-        animationSpec = tween(durationMillis = 200),
-        label = "focus_shadow_elevation"
-    )
-    
-    this.graphicsLayer {
-        this.shadowElevation = shadowElevation.toPx()
-    }.drawBehind {
-        drawRect(
-            color = borderColor,
-            style = Stroke(width = 2.dp.toPx()),
-            size = size
-        )
-    }
-}
+): Modifier = this
+// Material3 OutlinedTextField already animates its own focus border.
+// The old drawBehind rectangle produced a second, square border around
+// every field; keep this modifier as a no-op for existing call sites.
 
 /**
  * Модификатор для анимации переключения toggle (slide эффект).

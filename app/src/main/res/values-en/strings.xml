@@ -163,6 +163,12 @@
     <!-- ProviderSettingsScreen -->
     <string name="provider_settings_title">AI Providers</string>
     <string name="provider_settings_empty">No providers</string>
+    <string name="provider_empty_desc">Add a provider to get started.</string>
+    <string name="provider_form_subtitle">Configure the connection, model and generation parameters.</string>
+    <string name="provider_section_provider">Provider</string>
+    <string name="provider_section_connection">Connection</string>
+    <string name="provider_section_model">Model &amp; runtime</string>
+    <string name="provider_local_model_downloading">Downloading…</string>
     <string name="provider_add_settings">Add settings</string>
     <string name="provider_no_settings">No settings</string>
     <string name="provider_settings_count">Settings (%d):</string>
@@ -310,6 +316,9 @@
     <string name="scheduler_on_s">On %s</string>
     <string name="scheduler_weekly_s_at">Weekly %s at %s</string>
     <string name="scheduler_monthly_s_th">Monthly on the %s</string>
+    <string name="scheduler_invalid_schedule">Check the date, day of month or time</string>
+    <string name="scheduler_run_result">Execution result</string>
+    <string name="scheduler_run_now">Run now</string>
 
     <!-- SkillStoreScreen -->
     <string name="skill_store_title">Skill Store</string>
@@ -463,6 +472,86 @@
 
     <!-- RouterSettingsScreen -->
     <string name="router_settings_title">Network Settings</string>
+    <string name="router_vendor_title">Router driver</string>
+    <string name="router_vendor_desc">Auto detects the vendor via HTTP/UPnP. If the client list is not found, select the router manually.</string>
+    <string name="router_vendor_auto">Auto</string>
+    <string name="home_dashboard_title">Home</string>
+    <string name="home_dashboard_network">Home network</string>
+    <string name="home_dashboard_settings_desc">Devices, rooms and network status</string>
+    <string name="home_dashboard_refresh">Refresh</string>
+    <string name="home_dashboard_settings">Network settings</string>
+    <string name="home_dashboard_space_title">Home space</string>
+    <string name="home_dashboard_space_desc">Each dot is a device on the current network.</string>
+    <string name="home_dashboard_all_rooms">All</string>
+    <string name="home_dashboard_source_all">All sources</string>
+    <string name="home_dashboard_source_local">Wi-Fi</string>
+    <string name="home_dashboard_source_yandex">Yandex</string>
+    <string name="home_dashboard_room_empty">No devices in this room yet</string>
+    <string name="home_dashboard_network_summary">%1$d devices · %2$d rooms</string>
+    <string name="home_dashboard_last_scan">Last scan: %1$s</string>
+    <string name="home_dashboard_never_scanned">This network has not been scanned yet</string>
+    <string name="home_dashboard_not_scanned">This network has not been scanned yet</string>
+    <string name="home_dashboard_no_wifi">No Wi-Fi connection</string>
+    <string name="home_dashboard_no_wifi_title">No home network</string>
+    <string name="home_dashboard_no_wifi_desc">Connect to Wi-Fi to see your devices.</string>
+    <string name="home_dashboard_empty_title">No devices yet</string>
+    <string name="home_dashboard_empty_desc">Run a scan and the agent will find devices on the local network.</string>
+    <string name="home_dashboard_scan">Scan</string>
+    <string name="home_dashboard_scanning">Scanning…</string>
+    <string name="home_dashboard_scan_done">Scan complete: %1$d devices</string>
+    <string name="home_dashboard_scan_empty">Scan complete, no devices found</string>
+    <string name="home_dashboard_online">online</string>
+    <string name="home_dashboard_offline">offline</string>
+    <string name="home_dashboard_local">local</string>
+    <string name="home_dashboard_no_rooms">No rooms yet. Tap a device to assign a room.</string>
+    <string name="home_dashboard_tap_device">Tap a device to control it and assign a room.</string>
+    <string name="home_dashboard_lamp_groups">Lamp groups</string>
+    <string name="home_dashboard_devices_section">Devices</string>
+    <string name="home_dashboard_scenarios_section">Scenarios</string>
+    <string name="home_dashboard_scenario_type">Scenario</string>
+    <string name="home_fixture_lamp_count">Lamps: %1$d</string>
+    <string name="home_device_actions">Controls</string>
+    <string name="home_device_turn_on">Turn on</string>
+    <string name="home_device_turn_off">Turn off</string>
+    <string name="home_device_status">Status</string>
+    <string name="home_device_run_scenario">Run scenario</string>
+    <string name="home_device_yandex_volume">Volume</string>
+    <string name="home_device_yandex_temperature">Temperature</string>
+    <string name="home_device_yandex_mode">Mode %1$s</string>
+    <string name="home_device_yandex_toggle">Toggle: %1$s</string>
+    <string name="home_device_yandex_toggle_mute">mute</string>
+    <string name="home_device_yandex_toggle_pause">pause</string>
+    <string name="home_device_yandex_toggle_backlight">backlight</string>
+    <string name="home_device_yandex_toggle_lock">child lock</string>
+    <string name="home_device_brightness">Brightness</string>
+    <string name="home_device_color">Color</string>
+    <string name="home_device_color_red">Red</string>
+    <string name="home_device_color_green">Green</string>
+    <string name="home_device_color_blue">Blue</string>
+    <string name="home_device_color_warm">Warm</string>
+    <string name="home_device_warm_light">Warm light</string>
+    <string name="home_device_vacuum_start">Start cleaning</string>
+    <string name="home_device_vacuum_stop">Stop</string>
+    <string name="home_device_vacuum_dock">Return to base</string>
+    <string name="home_device_no_control">The control protocol is unknown. Only name, room and delete are available.</string>
+    <string name="home_device_name_section">Name</string>
+    <string name="home_device_name_label">Device name</string>
+    <string name="home_device_save_name">Save name</string>
+    <string name="home_device_room_section">Room</string>
+    <string name="home_device_room_label">Room</string>
+    <string name="home_device_room_hint">For example, Kitchen</string>
+    <string name="home_device_save_room">Save room</string>
+    <string name="home_device_clear_room">Remove from room</string>
+    <string name="home_device_remove_room_short">Remove</string>
+    <string name="home_device_fixture_section">Lamp group</string>
+    <string name="home_device_fixture_label">Chandelier / group</string>
+    <string name="home_device_fixture_hint">For example, Chandelier</string>
+    <string name="home_device_delete">Delete device</string>
+    <string name="home_device_delete_title">Delete device?</string>
+    <string name="home_device_delete_message">“%1$s” will be removed from memory. A scan can find it again.</string>
+    <string name="home_confirm_title">Ask for confirmation for home control</string>
+    <string name="home_confirm_desc">Active while global auto-approval for external commands is off. Deleting devices still requires confirmation.</string>
+    <string name="home_confirm_global_locked">Global external auto-approval is on — this switch is locked.</string>
     <string name="manufacturer_auth_title">Manufacturer Authorization</string>
     <string name="manufacturer_auth_description">Xiaomi Mi Cloud, Yandex and others</string>
     <string name="manufacturer_auth_configure">Configure</string>
@@ -492,6 +581,17 @@
     <string name="manufacturer_auth_tplink_clear">Clear</string>
     <string name="manufacturer_auth_tplink_save">Save</string>
     <string name="manufacturer_auth_yandex_placeholder">Yandex.Station support will be added later.</string>
+    <string name="manufacturer_auth_yandex_title">Yandex Smart Home</string>
+    <string name="manufacturer_auth_yandex_description">Control Stations, lights, sockets, appliances and scenarios through the official Yandex IoT API.</string>
+    <string name="manufacturer_auth_yandex_token_label">OAuth token</string>
+    <string name="manufacturer_auth_yandex_hint">Requires a token with iot:view and iot:control scopes. Stored encrypted.</string>
+    <string name="manufacturer_auth_yandex_connect">Save and sync</string>
+    <string name="manufacturer_auth_yandex_sync">Sync</string>
+    <string name="manufacturer_auth_yandex_disconnect">Disconnect</string>
+    <string name="manufacturer_auth_yandex_connected">Connected</string>
+    <string name="manufacturer_auth_yandex_syncing">Syncing…</string>
+    <string name="manufacturer_auth_yandex_stats">%1$d devices · %2$d scenarios</string>
+    <string name="manufacturer_auth_yandex_last_sync">Last sync: %1$s</string>
     <string name="manufacturer_auth_token_instruction">Xiaomi devices (vacuum, humidifier) require a device token to be controlled locally. Enter the token manually (32 hex chars), obtained via third-party tools (e.g., Mi Home app backup dump).</string>
     <string name="manufacturer_auth_token_saved">✅ Token saved</string>
     <string name="manufacturer_auth_clear">Clear</string>
@@ -600,6 +700,8 @@
     <string name="perm_notifications_desc">Proactive alerts and reminders from the agent</string>
     <string name="perm_location">Location</string>
     <string name="perm_location_desc">Location detection for contextual hints</string>
+    <string name="perm_nearby_wifi">Wi-Fi and nearby devices</string>
+    <string name="perm_nearby_wifi_desc">Discover smart devices on the home Wi-Fi network and scan the local network. On Android 13+ this is the separate "Nearby devices" permission; Wi-Fi state and multicast are normal permissions and are not requested separately.</string>
     <string name="perm_microphone">Microphone</string>
     <string name="perm_microphone_desc">Voice input for commands and messages</string>
     <string name="perm_camera">Camera</string>
@@ -609,9 +711,9 @@
     <string name="perm_call_log">Call Log</string>
     <string name="perm_call_log_desc">Read missed and received call information</string>
     <string name="perm_sms">SMS</string>
-    <string name="perm_sms_desc">Send and read SMS messages</string>
+    <string name="perm_sms_desc">Send SMS messages</string>
     <string name="perm_contacts">Contacts</string>
-    <string name="perm_contacts_desc">Search and manage contacts</string>
+    <string name="perm_contacts_desc">Search, create, edit and delete contacts</string>
     <string name="perm_calendar">Calendar</string>
     <string name="perm_calendar_desc">Read and create calendar events</string>
     <string name="perm_media_images">Images</string>
@@ -646,6 +748,17 @@
     <string name="provider_name_deepseek">DeepSeek</string>
     <string name="provider_name_openai">OpenAI</string>
     <string name="provider_name_ollama">Ollama</string>
+
+    <!-- Approvals -->
+    <string name="settings_approvals">Approvals</string>
+    <string name="settings_approvals_desc">Voice mode without confirmation dialogs</string>
+    <string name="approval_title">Action approvals</string>
+    <string name="approval_warning">Auto-approval speeds up voice commands but reduces control. Enable it only if you understand the consequences.</string>
+    <string name="approval_external">Don\'t ask for external commands</string>
+    <string name="approval_external_desc">Calls, SMS, email, smart home and schedule changes run immediately.</string>
+    <string name="approval_irreversible">Don\'t ask for irreversible actions</string>
+    <string name="approval_irreversible_desc">Deleting memory, files, devices and apps without a dialog. This cannot be undone.</string>
+    <string name="approval_note">By default the agent asks before external and irreversible actions. Both switches together disable all confirmations — convenient for voice, but only if you trust the agent.</string>
 
     <!-- Permissions screen -->
     <string name="settings_permissions">Permissions</string>

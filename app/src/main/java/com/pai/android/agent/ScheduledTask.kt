@@ -8,7 +8,11 @@ package com.pai.android.agent
  *   несколько через запятую: "08:00,12:00,18:00"
  * @property intervalMinutes — если > 0, задача выполняется каждые N минут
  *   (cronExpression игнорируется). Пример: 5 = каждые 5 минут.
- * @property lastRunAt — метка времени последнего выполнения (для interval)
+ * @property lastRunAt — метка времени последнего запуска (общая для cron и interval)
+ * @property createdAt — момент создания; нужен, чтобы не запускать старые
+ *   пропущенные задачи сразу после обновления приложения
+ * @property lastStatus — SUCCESS / FAILED / RUNNING / IDLE
+ * @property lastResult — последний результат для UI и диагностики
  */
 data class ScheduledTask(
     val id: String,
@@ -17,7 +21,12 @@ data class ScheduledTask(
     val cronExpression: String = "", // "HH:MM" format, пусто если interval
     val enabled: Boolean = true,
     val intervalMinutes: Int = 0,    // 0 = не интервальная
-    val lastRunAt: Long = 0L         // для interval — время последнего запуска
+    val lastRunAt: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis(),
+    val lastStatus: String = "IDLE",
+    val lastResult: String = "",
+    /** Чтобы WorkManager не показывал одно и то же напоминание каждые 15 минут. */
+    val lastNotifiedAt: Long = 0L
 ) {
     val isInterval: Boolean get() = intervalMinutes > 0
 
@@ -39,7 +48,10 @@ data class ScheduledTask(
                 id = "heartbeat",
                 name = "Heartbeat",
                 prompt = "Check current weather and top news. If anything notable requires attention, prepare a brief 1-2 sentence summary. Otherwise respond with 'OK'.",
-                cronExpression = "08:00,09:00,10:00,11:00,12:00,13:00,14:00,15:00,16:00,17:00,18:00,19:00,20:00,21:00,22:00"
+                cronExpression = "08:00,09:00,10:00,11:00,12:00,13:00,14:00,15:00,16:00,17:00,18:00,19:00,20:00,21:00,22:00",
+                // Дорогая задача (LLM + сеть каждый час). Не включаем сама по
+                // себе: пользователь может включить её в настройках.
+                enabled = false
             )
         )
     }
