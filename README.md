@@ -54,6 +54,11 @@
 - **Memory management UI** — Browse, edit, search, export, and import memory
 - **Fact extraction** — Automatic extraction of personal info, preferences, events from chat
 
+### 🏠 Smart Home
+- **Local network** — Wi-Fi scanning, device identification and direct control (WiZ, Yeelight, Shelly, Tasmota, MiIO, TP-Link Kasa)
+- **Yandex Smart Home** — official IoT API: Stations, lights, sockets, appliances, groups and scenarios; OAuth token is stored encrypted and devices appear as a separate cloud source in the Home screen
+- **Offline fallback** — local devices and the deterministic command parser keep working without internet; Yandex cloud devices require a connection
+
 ### 🛠 Extras
 - **Voice control** — Vosk offline speech recognition + TTS
 - **Appearance customization** — Material You dynamic colors, light/dark/system themes
@@ -151,6 +156,13 @@ Smart Router can be configured in **Settings → Smart Router**:
 - Set complexity threshold for cloud vs local routing
 - Configure fallback to local model on network errors
 - Hybrid mode (cloud plans + local executes sub-steps) — in development
+
+### Yandex Smart Home
+1. Obtain a Yandex OAuth token with `iot:view` and `iot:control` scopes (OAuth app or a debug token for personal use).
+2. Open **Settings → Manufacturer authorization → Yandex Smart Home**, paste the token and tap **Save and sync**.
+3. Devices, groups and scenarios are synchronized into the dedicated **Yandex Smart Home** source in the Home screen.
+   The token is stored encrypted with Android Keystore and is never logged.
+   Yandex devices are cloud-only and require internet; local Wi-Fi devices continue to work offline.
 
 ### Skills
 External skills can be installed from the built-in Skill Store. Skills are fetched from a remote manifest and executed on-device.
