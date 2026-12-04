@@ -14,10 +14,10 @@ class ScheduledTaskRouterTest {
     }
 
     @Test
-    fun summariesAndRemindersStayTextOnly() {
-        assertTrue(ScheduledTaskRouter.isTextOnly("Составь краткое резюме дня: ключевые события, выводы"))
-        assertTrue(ScheduledTaskRouter.isTextOnly("напомни через 20 минут выключить плиту"))
-        assertFalse(ScheduledTaskRouter.shouldUseAgentRuntime("вечернее резюме"))
+    fun summariesAndRemindersUseThePlanner() {
+        assertTrue(ScheduledTaskRouter.shouldUseAgentRuntime("Составь краткое резюме дня: ключевые события, выводы"))
+        assertTrue(ScheduledTaskRouter.shouldUseAgentRuntime("напомни через 20 минут выключить плиту"))
+        assertTrue(ScheduledTaskRouter.shouldUseAgentRuntime("вечернее резюме"))
     }
 
     @Test

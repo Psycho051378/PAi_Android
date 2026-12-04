@@ -177,7 +177,12 @@ data class AgentRunRequest(
      * false для фонового голоса/сервиса: если шаг требует подтверждения,
      * лучше сразу вернуть ошибку, чем держать задачу 5 минут без UI.
      */
-    val interactiveApproval: Boolean = true
+    val interactiveApproval: Boolean = true,
+    /**
+     * true для запуска из планировщика: это уже выполнение задачи,
+     * а не новый чат-запрос. Отключает retry-эвристики и «тривиальный» путь.
+     */
+    val scheduledTask: Boolean = false
 )
 
 data class AgentRunResult(

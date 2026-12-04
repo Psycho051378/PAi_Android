@@ -87,12 +87,16 @@ class AgentPlanner @Inject constructor(
      * Простые запросы → one-step план.
      * Сложные (праздники, курсы + погода и т.д.) → multi-step.
      */
-    suspend fun plan(query: String, context: String): AgentPlan {
+    suspend fun plan(
+        query: String,
+        context: String,
+        scheduledTask: Boolean = false
+    ): AgentPlan {
         // Решение о инструменте принимает модель по описаниям и схеме,
         // а не по списку фраз. Это работает для любого языка запроса.
         try {
-            println("🧠 $TAG: запрашиваю план для '$query'")
-            val prompt = buildPlanPrompt(query, context)
+            println("🧠 $TAG: запрашиваю план для '$query' (scheduled=$scheduledTask)")
+            val prompt = buildPlanPrompt(query, context, scheduledTask)
 
             val response = aiRepository.sendMessage(
                 messages = listOf(
@@ -139,7 +143,11 @@ class AgentPlanner @Inject constructor(
     /**
      * Формирует промпт для AI-планировщика.
      */
-    private fun buildPlanPrompt(query: String, context: String): String {
+    private fun buildPlanPrompt(
+        query: String,
+        context: String,
+        scheduledTask: Boolean = false
+    ): String {
         val today = java.text.SimpleDateFormat("dd MMMM yyyy", java.util.Locale("ru")).format(java.util.Date())
         val dynamicSkills = skillRegistry.getAllSkills()
             .filter { it.name !in KNOWN_SKILLS && !it.name.startsWith("tool_") }
@@ -155,6 +163,13 @@ class AgentPlanner @Inject constructor(
         }
 
         return """Today is $today.
+${if (scheduledTask) """
+SCHEDULED TASK MODE:
+- This IS the scheduled execution, not a new request from chat.
+- Do NOT use task_scheduler to create another task.
+- Choose tools by meaning: web_search/web_fetch for current data, file_system/office for files, email for mail, home for devices, ai_chat for a text answer.
+- Return the final user-facing result; do not output tool calls or DSML.
+""" else ""}
 ЗАПРОС ПОЛЬЗОВАТЕЛЯ:
 $query
 

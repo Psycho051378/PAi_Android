@@ -67,7 +67,13 @@ class AgentTaskRunner @Inject constructor(
     val pendingApproval: StateFlow<ApprovalRequest?> = approvalBroker.pending
 
     suspend fun run(incomingRequest: AgentRunRequest): AgentRunResult = withContext(defaultDispatcher) {
-        val request = resolveRetryRequest(incomingRequest)
+        // У запланированной задачи свой chatId и свой смысл: не трактуем
+        // новый запуск как «повтори прошлую задачу».
+        val request = if (incomingRequest.scheduledTask) {
+            incomingRequest
+        } else {
+            resolveRetryRequest(incomingRequest)
+        }
         val now = System.currentTimeMillis()
         val taskId = UUID.randomUUID().toString()
         var task = AgentTaskEntity(
@@ -90,9 +96,13 @@ class AgentTaskRunner @Inject constructor(
                 "(создай|сделай|напиши|create|make).{0,30}(навык|skill)",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(request.query)
-            val trivial = request.query.length < 15 ||
-                Regex("^(привет|здравствуй|пока|ок|ok|да|нет|hi|hello|bye|thanks|спасиб)", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(request.query.trim())
+            val trivial = !request.scheduledTask && (
+                request.query.length < 15 ||
+                    Regex(
+                        "^(привет|здравствуй|пока|ок|ok|да|нет|hi|hello|bye|thanks|спасиб)",
+                        RegexOption.IGNORE_CASE
+                    ).containsMatchIn(request.query.trim())
+                )
             val hybridPlan = if (!forgeIntent && !trivial &&
                 hybridPlanFactory.shouldUseHybrid(request)
             ) {
@@ -109,7 +119,10 @@ class AgentTaskRunner @Inject constructor(
             var plan = hybridPlan ?: when {
                 forgeIntent -> planFactory.forge(request.query)
                 trivial -> planFactory.chatOnly(request.query, request.query)
-                else -> planFactory.fromPlanner(request.query, planner.plan(request.query, request.context))
+                else -> planFactory.fromPlanner(
+                    request.query,
+                    planner.plan(request.query, request.context, request.scheduledTask)
+                )
             }
             val qualityIssue = if (forgeIntent) {
                 null

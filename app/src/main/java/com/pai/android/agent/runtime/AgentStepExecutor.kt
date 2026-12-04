@@ -423,6 +423,14 @@ class AgentStepExecutor @Inject constructor(
                 appendLine()
                 append(AgentStructuredOutput.instruction(expected))
             }
+            if (request.scheduledTask) {
+                appendLine()
+                append(
+                    "Это запланированная задача, а не новый чат-запрос. " +
+                        "Верни только готовый результат для пользователя. " +
+                        "Не создавай новых задач в планировщике и не выводи tool-call/DSML/код."
+                )
+            }
             if (AppHelpCatalog.looksLikeHelpQuery(request.query)) {
                 appendLine()
                 append(AppHelpCatalog.compactPrompt(java.util.Locale.getDefault().language))

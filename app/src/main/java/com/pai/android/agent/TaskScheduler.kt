@@ -204,6 +204,19 @@ class TaskScheduler @Inject constructor(
             appendLine("Запланированная задача: ${task.name}")
             appendLine("Дата: $today Время: $now")
             appendLine("Выполняй только эту задачу. Не путай её с прошлыми запросами пользователя.")
+            appendLine("Не создавай новую задачу в планировщике — это уже её выполнение.")
+            val device = runCatching { contextEngine?.formatForPrompt() }.getOrNull().orEmpty()
+            if (device.isNotBlank()) {
+                appendLine()
+                appendLine("КОНТЕКСТ УСТРОЙСТВА:")
+                appendLine(device.trim())
+            }
+            val daily = runCatching { memoryRepository.getDailyMemory() }.getOrNull()
+            if (!daily?.content.isNullOrBlank()) {
+                appendLine()
+                appendLine("ДНЕВНАЯ ПАМЯТЬ ЗА СЕГОДНЯ:")
+                appendLine(daily.content.trim().take(4000))
+            }
         }
 
         return try {
@@ -218,7 +231,8 @@ class TaskScheduler @Inject constructor(
                             query = task.prompt,
                             context = context,
                             chatId = "scheduler_${task.id}",
-                            interactiveApproval = false
+                            interactiveApproval = false,
+                            scheduledTask = true
                         )
                     )
                     if (result.success) {
