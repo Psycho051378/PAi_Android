@@ -28,7 +28,13 @@ data class ScheduledTask(
     /** Чтобы WorkManager не показывал одно и то же напоминание каждые 15 минут. */
     val lastNotifiedAt: Long = 0L,
     /** ASK_EVERY / BALANCED / FULL_AUTO — политика подтверждений для этой задачи. */
-    val approvalMode: String = "BALANCED"
+    val approvalMode: String = "BALANCED",
+    /** Сколько раз задача уже падала подряд. */
+    val attempts: Int = 0,
+    /** Максимум попыток, включая первый запуск. */
+    val maxAttempts: Int = 3,
+    /** Если > 0 — следующий запуск является retry, а не обычным расписанием. */
+    val nextRetryAt: Long = 0L
 ) {
     val isInterval: Boolean get() = intervalMinutes > 0
 

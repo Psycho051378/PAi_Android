@@ -45,7 +45,8 @@ class TaskScheduler @Inject constructor(
     private val contextEngine: ContextEngine? = null,
     private val resultStore: SchedulerResultStore,
     private val notifier: SchedulerNotifier,
-    private val alarmScheduler: SchedulerAlarmScheduler
+    private val alarmScheduler: SchedulerAlarmScheduler,
+    private val runHistory: SchedulerRunHistory
 ) {
     private val _tasks = MutableStateFlow(ScheduledTask.DEFAULT_TASKS)
     val tasks: StateFlow<List<ScheduledTask>> = _tasks.asStateFlow()
@@ -247,8 +248,8 @@ class TaskScheduler @Inject constructor(
                     }
                     val error = result.error
                         ?: "Агент не вернул текстовый результат"
-                    finishTask(task, nowMs, "FAILED", error)
-                    if (deliver) deliverResult(task, "❌ $error")
+                    val retry = finishTask(task, nowMs, "FAILED", error)
+                    if (deliver && !retry) deliverResult(task, "❌ $error")
                     return null
                 }
             }
@@ -264,8 +265,8 @@ class TaskScheduler @Inject constructor(
                     if (answer.isBlank() && raw.isNotBlank()) {
                         val error = "Модель вернула технический ответ без текста. " +
                             "Повторите задачу или выберите другую модель."
-                        finishTask(task, nowMs, "FAILED", error)
-                        if (deliver) deliverResult(task, "❌ $error")
+                        val retry = finishTask(task, nowMs, "FAILED", error)
+                        if (deliver && !retry) deliverResult(task, "❌ $error")
                         null
                     } else {
                         finishTask(task, nowMs, "SUCCESS", answer)
@@ -275,8 +276,8 @@ class TaskScheduler @Inject constructor(
                 }
                 is AgentResponse.Error -> {
                     val error = response.error.ifBlank { "неизвестная ошибка" }
-                    finishTask(task, nowMs, "FAILED", error)
-                    if (deliver) deliverResult(task, "❌ $error")
+                    val retry = finishTask(task, nowMs, "FAILED", error)
+                    if (deliver && !retry) deliverResult(task, "❌ $error")
                     null
                 }
             }
@@ -284,38 +285,74 @@ class TaskScheduler @Inject constructor(
             throw e
         } catch (e: Exception) {
             val error = e.message ?: e.javaClass.simpleName
-            finishTask(task, nowMs, "FAILED", error)
-            if (deliver) deliverResult(task, "❌ $error")
+            val retry = finishTask(task, nowMs, "FAILED", error)
+            if (deliver && !retry) deliverResult(task, "❌ $error")
             null
         }
     }
 
-    private fun finishTask(task: ScheduledTask, nowMs: Long, status: String, result: String) {
+    /** @return true, если запланирован retry и результат пока не доставляем. */
+    private fun finishTask(
+        task: ScheduledTask,
+        nowMs: Long,
+        status: String,
+        result: String
+    ): Boolean {
         val current = synchronized(tasksLock) {
             _tasks.value.firstOrNull { it.id == task.id }
-        } ?: return
+        } ?: return false
         val oneTime = ScheduleCalculator.isExpiredOneTime(
-            current.copy(lastRunAt = nowMs, enabled = true),
+            current.copy(lastRunAt = nowMs, enabled = true, nextRetryAt = 0),
             nowMs
+        )
+        val attemptNumber = current.attempts + 1
+        val retryScheduled = status == "FAILED" && attemptNumber < current.maxAttempts
+        val retryAt = if (retryScheduled) nowMs + retryDelayMs(attemptNumber) else 0L
+        val effectiveStatus = if (retryScheduled) "RETRY" else status
+        runHistory.record(
+            taskId = current.id,
+            taskName = current.name,
+            status = effectiveStatus,
+            result = result,
+            startedAt = current.lastRunAt.takeIf { it > 0 } ?: nowMs,
+            finishedAt = nowMs
         )
         val askedToDelete = current.prompt.contains("одноразов", ignoreCase = true) ||
             current.name.contains("одноразов", ignoreCase = true) ||
             current.prompt.contains("one-time", ignoreCase = true) ||
             current.prompt.contains("after execution delete", ignoreCase = true)
-        if (status == "SUCCESS" && (oneTime || askedToDelete)) {
+        if (!retryScheduled && status == "SUCCESS" && (oneTime || askedToDelete)) {
             // Одноразовые задачи и старые «watch»-задачи с пометкой
             // «удали после выполнения» не должны висеть в списке вечно.
             removeTask(current.id)
-            return
+            return false
         }
         updateTask(current.id) {
             it.copy(
                 lastRunAt = nowMs,
-                lastStatus = status,
-                lastResult = result.take(8000),
-                enabled = if (oneTime) false else it.enabled
+                lastStatus = effectiveStatus,
+                lastResult = if (retryScheduled) {
+                    "$result\nПовтор через ${retryDelayMs(attemptNumber) / 60_000} мин " +
+                        "(попытка $attemptNumber из ${current.maxAttempts})"
+                } else {
+                    result.take(8000)
+                },
+                attempts = if (status == "SUCCESS") 0 else attemptNumber,
+                nextRetryAt = retryAt,
+                enabled = when {
+                    retryScheduled -> true
+                    oneTime -> false
+                    else -> it.enabled
+                }
             )
         }
+        return retryScheduled
+    }
+
+    private fun retryDelayMs(attempt: Int): Long = when (attempt) {
+        1 -> 5 * 60_000L
+        2 -> 15 * 60_000L
+        else -> 30 * 60_000L
     }
 
     private fun deliverResult(task: ScheduledTask, text: String) {

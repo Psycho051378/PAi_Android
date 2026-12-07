@@ -74,6 +74,20 @@ class ScheduleCalculatorTest {
     }
 
     @Test
+    fun `retry overrides the normal schedule and keeps one-time task alive`() {
+        val retryAt = at(2026, 12, 5, 10, 15)
+        val t = task(
+            "2026-12-05 09:00",
+            lastRunAt = at(2026, 12, 5, 9, 0),
+            createdAt = at(2026, 12, 3, 8, 0)
+        ).copy(nextRetryAt = retryAt, attempts = 1, maxAttempts = 3)
+
+        assertEquals(retryAt, ScheduleCalculator.nextRunAt(t, at(2026, 12, 5, 10, 0), utc))
+        assertTrue(ScheduleCalculator.isDue(t, at(2026, 12, 5, 10, 15), utc))
+        assertFalse(ScheduleCalculator.isExpiredOneTime(t, at(2026, 12, 5, 10, 15), utc))
+    }
+
+    @Test
     fun `monthly 31 skips short months`() {
         val t = task("31 09:00", lastRunAt = at(2026, 1, 31, 9, 0), createdAt = at(2026, 1, 1, 8, 0))
         assertEquals(

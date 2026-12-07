@@ -35,17 +35,21 @@ import java.util.Locale
 fun SchedulerTasksScreen(navController: NavHostController) {
     val context = LocalContext.current
     val activity = context as? Activity
-    val taskScheduler = remember(activity) {
+    val schedulerEntry = remember(activity) {
         if (activity != null) {
             try {
-                val entry = EntryPointAccessors.fromApplication(activity.applicationContext, SchedulerEntryPoint::class.java)
-                entry.taskScheduler
+                EntryPointAccessors.fromApplication(
+                    activity.applicationContext,
+                    SchedulerEntryPoint::class.java
+                )
             } catch (e: Exception) {
                 println("SchedulerScreen: injection failed: ${e.message}")
                 null
             }
         } else null
     }
+    val taskScheduler = schedulerEntry?.taskScheduler
+    val runHistory = schedulerEntry?.runHistory
 
     var tasks by remember { mutableStateOf<List<ScheduledTask>>(emptyList()) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -54,6 +58,7 @@ fun SchedulerTasksScreen(navController: NavHostController) {
     var deletingTask by remember { mutableStateOf<ScheduledTask?>(null) }
     var runningTaskId by remember { mutableStateOf<String?>(null) }
     var runResult by remember { mutableStateOf<String?>(null) }
+    var showHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(taskScheduler) {
@@ -72,6 +77,14 @@ fun SchedulerTasksScreen(navController: NavHostController) {
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showHistory = true }) {
+                        Icon(
+                            Icons.Default.History,
+                            contentDescription = stringResource(R.string.scheduler_history)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -94,23 +107,73 @@ fun SchedulerTasksScreen(navController: NavHostController) {
             }
         }
     ) { padding ->
-        if (tasks.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(stringResource(R.string.scheduler_empty), style = MaterialTheme.typography.bodyLarge)
+        val templates = listOf(
+            ScheduledTask(
+                id = "template_morning",
+                name = stringResource(R.string.scheduler_template_morning_name),
+                prompt = stringResource(R.string.scheduler_template_morning_prompt),
+                cronExpression = "08:00",
+                approvalMode = "BALANCED"
+            ),
+            ScheduledTask(
+                id = "template_mail",
+                name = stringResource(R.string.scheduler_template_mail_name),
+                prompt = stringResource(R.string.scheduler_template_mail_prompt),
+                intervalMinutes = 30,
+                approvalMode = "BALANCED"
+            ),
+            ScheduledTask(
+                id = "template_weekly_report",
+                name = stringResource(R.string.scheduler_template_weekly_name),
+                prompt = stringResource(R.string.scheduler_template_weekly_prompt),
+                cronExpression = "Sun 19:00",
+                approvalMode = "BALANCED"
+            )
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(vertical = 16.dp)
+        ) {
+            item(key = "templates") {
+                Text(
+                    text = stringResource(R.string.scheduler_templates),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(6.dp))
+                PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                    templates.forEach { template ->
+                        PaiFilterChip(
+                            selected = false,
+                            label = template.name,
+                            onClick = {
+                                val scheduler = taskScheduler ?: return@PaiFilterChip
+                                if (scheduler.tasks.value.any { it.id == template.id }) {
+                                    runResult = "Этот шаблон уже добавлен."
+                                } else {
+                                    scheduler.addTask(template)
+                                    runResult = "Шаблон добавлен: ${template.name}"
+                                }
+                            }
+                        )
+                    }
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 16.dp)
-            ) {
+
+            if (tasks.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        text = stringResource(R.string.scheduler_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                }
+            } else {
                 items(tasks, key = { it.id }) { task ->
                     val isSystemTask = task.id == "heartbeat" || task.id == "daily_monitoring" || task.id == "daily_summary"
                     TaskCard(
@@ -166,6 +229,43 @@ fun SchedulerTasksScreen(navController: NavHostController) {
             text = { Text(runResult!!) },
             confirmButton = {
                 TextButton(onClick = { runResult = null }) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
+
+    if (showHistory) {
+        val records = remember(showHistory) { runHistory?.recent(50).orEmpty() }
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text(stringResource(R.string.scheduler_history)) },
+            text = {
+                if (records.isEmpty()) {
+                    Text(stringResource(R.string.scheduler_history_empty))
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                        items(records, key = { "${it.taskId}-${it.finishedAt}" }) { record ->
+                            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                Text(
+                                    text = runHistory?.format(record).orEmpty(),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                if (record.result.isNotBlank()) {
+                                    Text(
+                                        text = record.result.take(300),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHistory = false }) {
+                    Text(stringResource(R.string.ok))
+                }
             }
         )
     }
@@ -548,4 +648,5 @@ private fun TimePickerDialog(
 @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
 interface SchedulerEntryPoint {
     val taskScheduler: TaskScheduler
+    val runHistory: com.pai.android.agent.SchedulerRunHistory
 }

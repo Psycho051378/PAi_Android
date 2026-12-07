@@ -370,6 +370,15 @@
     <string name="scheduler_approval_ask_desc">Перед любым изменяющим действием агент запросит подтверждение.</string>
     <string name="scheduler_approval_balanced_desc">Чтение и локальная запись выполняются сразу; отправка, удаление и код требуют подтверждения.</string>
     <string name="scheduler_approval_full_desc">Полная автономность в рамках этой задачи. Используй осознанно: внешние и необратимые действия тоже выполнятся без вопросов.</string>
+    <string name="scheduler_history">История запусков</string>
+    <string name="scheduler_history_empty">История пока пуста.</string>
+    <string name="scheduler_templates">Шаблоны</string>
+    <string name="scheduler_template_morning_name">Утренняя сводка</string>
+    <string name="scheduler_template_morning_prompt">Собери утреннюю сводку: погода, ключевые новости и задачи на сегодня.</string>
+    <string name="scheduler_template_mail_name">Проверка почты</string>
+    <string name="scheduler_template_mail_prompt">Проверь почту и покажи важные новые письма.</string>
+    <string name="scheduler_template_weekly_name">Недельный отчёт</string>
+    <string name="scheduler_template_weekly_prompt">Подготовь недельный отчёт по моим заметкам и задачам.</string>
     <string name="scheduler_daily">Ежедневно</string>
     <string name="scheduler_weekly">Еженедельно</string>
     <string name="scheduler_monthly">Ежемесячно</string>

@@ -25,7 +25,10 @@ object SchedulerTaskCodec {
         val lastStatus: String? = null,
         val lastResult: String? = null,
         val lastNotifiedAt: Long = 0L,
-        val approvalMode: String? = null
+        val approvalMode: String? = null,
+        val attempts: Int = 0,
+        val maxAttempts: Int = 3,
+        val nextRetryAt: Long = 0L
     )
 
     private val gson = Gson()
@@ -44,7 +47,10 @@ object SchedulerTaskCodec {
                 lastStatus = it.lastStatus,
                 lastResult = it.lastResult,
                 lastNotifiedAt = it.lastNotifiedAt,
-                approvalMode = it.approvalMode
+                approvalMode = it.approvalMode,
+                attempts = it.attempts,
+                maxAttempts = it.maxAttempts,
+                nextRetryAt = it.nextRetryAt
             )
         })
         return gson.toJson(snapshot)
@@ -63,7 +69,7 @@ object SchedulerTaskCodec {
                 ?: dto.lastRunAt.takeIf { it > 0 }
                 ?: now
             val status = when (dto.lastStatus?.uppercase()) {
-                "SUCCESS", "FAILED", "RUNNING", "IDLE" -> dto.lastStatus!!.uppercase()
+                "SUCCESS", "FAILED", "RUNNING", "IDLE", "RETRY" -> dto.lastStatus!!.uppercase()
                 else -> "IDLE"
             }
             ScheduledTask(
@@ -81,7 +87,10 @@ object SchedulerTaskCodec {
                 approvalMode = dto.approvalMode
                     ?.uppercase()
                     ?.takeIf { it in setOf("ASK_EVERY", "BALANCED", "FULL_AUTO") }
-                    ?: "BALANCED"
+                    ?: "BALANCED",
+                attempts = dto.attempts.coerceAtLeast(0),
+                maxAttempts = dto.maxAttempts.coerceIn(1, 10),
+                nextRetryAt = dto.nextRetryAt.coerceAtLeast(0)
             )
         }
     }

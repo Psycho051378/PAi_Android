@@ -318,6 +318,15 @@
     <string name="scheduler_approval_ask_desc">Ask before every changing action.</string>
     <string name="scheduler_approval_balanced_desc">Reads and local writes run immediately; sends, deletes and code require approval.</string>
     <string name="scheduler_approval_full_desc">Full autonomy for this task. Use deliberately: external and irreversible actions also run without questions.</string>
+    <string name="scheduler_history">Run history</string>
+    <string name="scheduler_history_empty">No runs yet.</string>
+    <string name="scheduler_templates">Templates</string>
+    <string name="scheduler_template_morning_name">Morning briefing</string>
+    <string name="scheduler_template_morning_prompt">Build a morning briefing: weather, top news and today’s tasks.</string>
+    <string name="scheduler_template_mail_name">Mail check</string>
+    <string name="scheduler_template_mail_prompt">Check mail and show important new messages.</string>
+    <string name="scheduler_template_weekly_name">Weekly report</string>
+    <string name="scheduler_template_weekly_prompt">Prepare a weekly report from my notes and tasks.</string>
     <string name="scheduler_daily">Daily</string>
     <string name="scheduler_weekly">Weekly</string>
     <string name="scheduler_monthly">Monthly</string>
