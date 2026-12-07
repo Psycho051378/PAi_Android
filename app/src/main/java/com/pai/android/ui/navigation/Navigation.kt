@@ -14,6 +14,7 @@ import com.pai.android.ui.screens.LogTerminalScreen
 import com.pai.android.ui.screens.AgentTaskHistoryScreen
 import com.pai.android.ui.screens.AppearanceSettingsScreen
 import com.pai.android.ui.screens.ApprovalSettingsScreen
+import com.pai.android.ui.screens.EventsScreen
 import com.pai.android.ui.screens.CameraScreen
 import com.pai.android.ui.screens.ChatDetailScreen
 import com.pai.android.ui.screens.ChatListScreen
@@ -107,6 +108,7 @@ sealed class Screen(val route: String) {
     object PermissionsSettings : Screen("permissions_settings")
     object ApprovalSettings : Screen("approval_settings")
     object AuditLog : Screen("audit_log")
+    object Events : Screen("events")
     object RagDocuments : Screen("rag_documents")
 
 }
@@ -168,6 +170,16 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             ApprovalSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.Events.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            EventsScreen(navController = navController)
         }
 
         composable(

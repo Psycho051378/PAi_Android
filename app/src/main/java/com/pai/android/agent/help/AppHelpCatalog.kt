@@ -1116,7 +1116,7 @@ object AppHelpCatalog {
 
                 Перед экспортом памяти или логов проверь, нет ли в них секретов.
                 При потере телефона смени пароли и перевыпусти токены.
-                Где смотреть журнал: Настройки → Журнал действий.
+                Где смотреть журнал: Настройки → События → Журнал действий.
             """.trimIndent(),
             bodyEn = """
                 Rules:
@@ -1136,7 +1136,7 @@ object AppHelpCatalog {
 
                 Before exporting memory or logs, check for secrets.
                 If the phone is lost, change passwords and reissue tokens.
-                Where to find the log: Settings → Action log.
+                Where to find the log: Settings → Activity → Action log.
             """.trimIndent()
         )
     )
@@ -1211,7 +1211,7 @@ object AppHelpCatalog {
         • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
         • Память: Настройки → Управление памятью; факты, дневник, экспорт/импорт.
         • Документы: Настройки → Документы и заметки; локальный RAG по файлам и памяти.
-        • Журнал действий: Настройки → Журнал действий; решения по опасным шагам.
+        • События: Настройки → События → Журнал действий, Задачи агента, Проекты, Лог.
         • Задачи: Настройки → Запланированные задачи; напоминания и cron.
         • Разрешения: Настройки → Разрешения; уведомления — отдельный спецдоступ.
         • Голос: Настройки → Голосовое управление; Vosk, TTS, wake word.
@@ -1228,7 +1228,7 @@ object AppHelpCatalog {
         • Xiaomi: 32-character MiIO token per device.
         • Memory: Settings → Memory management; facts, daily notes, export/import.
         • Documents: Settings → Documents and notes; local RAG over files and memory.
-        • Action log: Settings → Action log; decisions on dangerous steps.
+        • Activity: Settings → Activity → Action log, Agent tasks, Projects, Log.
         • Tasks: Settings → Scheduled tasks; reminders and cron.
         • Permissions: Settings → Permissions; notifications need a special access.
         • Voice: Settings → Voice control; Vosk, TTS, wake word.

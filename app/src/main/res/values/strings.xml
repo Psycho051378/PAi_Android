@@ -158,6 +158,8 @@
     <string name="settings_approvals_desc">Голосовой режим без диалогов подтверждения</string>
     <string name="settings_audit_log">Журнал действий</string>
     <string name="settings_audit_log_desc">Какие действия агент выполнил автоматически или с подтверждением</string>
+    <string name="settings_events">События</string>
+    <string name="settings_events_desc">Задачи, проекты, журналы и технические логи</string>
     <string name="settings_rag">Документы и заметки</string>
     <string name="settings_rag_desc">Локальный поиск по файлам и памяти (RAG)</string>
     <string name="approval_title">Подтверждения действий</string>
@@ -211,6 +213,8 @@
     <string name="rag_deleted">Удалено из индекса</string>
     <string name="rag_cleared">Индекс очищен</string>
     <string name="rag_nothing_indexed">Нет файлов для индексации</string>
+    <string name="events_title">События</string>
+    <string name="events_intro">Информационные разделы о действиях агента и техническом состоянии.</string>
 
     <!-- Permissions -->
     <string name="settings_permissions">Разрешения</string>

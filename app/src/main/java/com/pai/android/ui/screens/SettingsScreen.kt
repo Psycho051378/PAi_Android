@@ -151,12 +151,12 @@ fun SettingsScreen(
             color = Color(0xFFFF7A7A)
         ),
         SettingsItem(
-            id = "audit_log",
-            title = stringResource(R.string.settings_audit_log),
-            description = stringResource(R.string.settings_audit_log_desc),
+            id = "events",
+            title = stringResource(R.string.settings_events),
+            description = stringResource(R.string.settings_events_desc),
             icon = Icons.Default.History,
-            route = Screen.AuditLog.route,
-            color = Color(0xFF90A4AE)
+            route = Screen.Events.route,
+            color = Color(0xFF7C8CFF)
         ),
         SettingsItem(
             id = "rag_documents",
@@ -250,28 +250,12 @@ fun SettingsScreen(
             color = Color(0xFFAED581)
         ),
         SettingsItem(
-            id = "projects",
-            title = stringResource(R.string.settings_projects),
-            description = stringResource(R.string.settings_projects_desc),
-            icon = Icons.Default.Code,
-            route = Screen.Projects.route,
-            color = Color(0xFF26C6B8)
-        ),
-        SettingsItem(
             id = "scheduler_tasks",
             title = stringResource(R.string.settings_scheduler_tasks),
             description = stringResource(R.string.settings_scheduler_tasks_desc),
             icon = Icons.Default.DateRange,
             route = Screen.SchedulerTasks.route,
             color = Color(0xFFFFB74D)
-        ),
-        SettingsItem(
-            id = "agent_tasks",
-            title = stringResource(R.string.settings_agent_tasks),
-            description = stringResource(R.string.settings_agent_tasks_desc),
-            icon = Icons.Default.List,
-            route = Screen.AgentTasks.route,
-            color = Color(0xFF7C8CFF)
         ),
         SettingsItem(
             id = "skill_store",
@@ -288,14 +272,6 @@ fun SettingsScreen(
             icon = Icons.Default.Mic,
             route = Screen.VoiceSettings.route,
             color = Color(0xFF4DD0E1)
-        ),
-        SettingsItem(
-            id = "log_terminal",
-            title = stringResource(R.string.settings_log_terminal),
-            description = stringResource(R.string.settings_log_terminal_desc),
-            icon = Icons.Default.Storage,
-            route = Screen.LogTerminal.route,
-            color = Color(0xFF90A4AE)
         ),
         SettingsItem(
             id = "about",
@@ -357,15 +333,12 @@ fun SettingsScreen(
                                 Screen.AppearanceSettings.route,
                                 Screen.PermissionsSettings.route,
                                 Screen.ApprovalSettings.route,
-                                Screen.AuditLog.route,
+                                Screen.Events.route,
                                 Screen.RagDocuments.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
-                                Screen.Projects.route,
                                 Screen.SchedulerTasks.route,
-                                Screen.AgentTasks.route,
                                 Screen.SkillStore.route,
-                                Screen.LogTerminal.route,
                                 Screen.VoiceSettings.route,
                                 Screen.About.route,
                                 Screen.Help.route -> {

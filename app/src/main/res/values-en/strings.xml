@@ -778,6 +778,8 @@
     <string name="settings_approvals_desc">Voice mode without confirmation dialogs</string>
     <string name="settings_audit_log">Action log</string>
     <string name="settings_audit_log_desc">Which actions the agent ran automatically or with your approval</string>
+    <string name="settings_events">Activity</string>
+    <string name="settings_events_desc">Tasks, projects, logs and action history</string>
     <string name="settings_rag">Documents &amp; notes</string>
     <string name="settings_rag_desc">Local search over files and memory (RAG)</string>
     <string name="approval_title">Action approvals</string>
@@ -831,6 +833,8 @@
     <string name="rag_deleted">Removed from the index</string>
     <string name="rag_cleared">Index cleared</string>
     <string name="rag_nothing_indexed">No files to index</string>
+    <string name="events_title">Activity</string>
+    <string name="events_intro">Informational sections about the agent\'s actions and technical state.</string>
 
     <!-- Permissions screen -->
     <string name="settings_permissions">Permissions</string>
