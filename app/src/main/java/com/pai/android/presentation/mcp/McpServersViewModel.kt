@@ -7,7 +7,11 @@ import com.pai.android.R
 import com.pai.android.agent.mcp.McpClientManager
 import com.pai.android.agent.mcp.McpConfigStore
 import com.pai.android.agent.mcp.McpServerView
+import com.pai.android.agent.mcp.McpToolInfo
 import com.pai.android.agent.tools.LocaleManager
+import com.pai.android.agent.ToolResult
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -26,6 +30,13 @@ data class McpServersUiState(
     val error: String? = null
 )
 
+data class McpToolTestUi(
+    val tool: McpToolInfo,
+    val running: Boolean = false,
+    val result: String? = null,
+    val error: String? = null
+)
+
 @HiltViewModel
 class McpServersViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -36,6 +47,53 @@ class McpServersViewModel @Inject constructor(
     private val _state = MutableStateFlow(McpServersUiState(servers = loadViews()))
     val state: StateFlow<McpServersUiState> = _state.asStateFlow()
     private val strings = LocaleManager(context).applyLocale(context)
+
+    private val _toolTest = MutableStateFlow<McpToolTestUi?>(null)
+    val toolTest: StateFlow<McpToolTestUi?> = _toolTest.asStateFlow()
+
+    fun openToolTest(info: McpToolInfo) {
+        _toolTest.value = McpToolTestUi(info)
+    }
+
+    fun closeToolTest() {
+        _toolTest.value = null
+    }
+
+    fun runToolTest(info: McpToolInfo, argsJson: String) {
+        if (_toolTest.value?.running == true) return
+        val args = try {
+            Gson().fromJson<Map<String, Any>>(
+                argsJson.ifBlank { "{}" },
+                object : TypeToken<Map<String, Any>>() {}.type
+            ) ?: emptyMap()
+        } catch (e: Exception) {
+            _toolTest.value = McpToolTestUi(
+                tool = info,
+                error = strings.getString(R.string.mcp_test_invalid_json)
+            )
+            return
+        }
+        viewModelScope.launch {
+            _toolTest.value = McpToolTestUi(tool = info, running = true)
+            val result = withContext(Dispatchers.IO) {
+                manager.callTool(info, args)
+            }
+            _toolTest.value = when (result) {
+                is ToolResult.Success -> McpToolTestUi(
+                    tool = info,
+                    result = result.output.take(6000)
+                )
+                is ToolResult.Error -> McpToolTestUi(
+                    tool = info,
+                    error = result.error.take(2000)
+                )
+                is ToolResult.ConfirmationRequired -> McpToolTestUi(
+                    tool = info,
+                    error = result.question
+                )
+            }
+        }
+    }
 
     private fun loadViews(): List<McpServerView> =
         store.servers().map { config ->

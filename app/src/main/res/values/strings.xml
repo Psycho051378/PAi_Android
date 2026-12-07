@@ -245,6 +245,14 @@
     <string name="mcp_deleted">Сервер удалён</string>
     <string name="mcp_synced">Инструментов: %1$d</string>
     <string name="mcp_testing">Проверяю сервер…</string>
+    <string name="mcp_test_tool">Тестовый вызов</string>
+    <string name="mcp_test_tool_desc">Проверить инструмент</string>
+    <string name="mcp_test_arguments">Аргументы JSON</string>
+    <string name="mcp_test_run">Выполнить</string>
+    <string name="mcp_test_result">Результат</string>
+    <string name="mcp_test_warning">Инструмент выполнится на MCP-сервере с указанными аргументами.</string>
+    <string name="mcp_test_invalid_json">Некорректный JSON аргументов</string>
+    <string name="mcp_test_close">Закрыть</string>
     <string name="events_title">События</string>
     <string name="events_intro">Информационные разделы о действиях агента и техническом состоянии.</string>
 

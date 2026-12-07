@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,11 +23,13 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +68,7 @@ import com.pai.android.agent.mcp.McpServerConfig
 import com.pai.android.agent.mcp.McpServerView
 import com.pai.android.agent.mcp.McpToolInfo
 import com.pai.android.presentation.mcp.McpServersViewModel
+import com.pai.android.presentation.mcp.McpToolTestUi
 import com.pai.android.ui.theme.PaiAmbientBackground
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -74,6 +79,7 @@ import java.util.Locale
 fun McpServersScreen(navController: NavController) {
     val viewModel: McpServersViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val toolTest by viewModel.toolTest.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var editorConfig by remember { mutableStateOf<McpServerConfig?>(null) }
     var editorOpen by remember { mutableStateOf(false) }
@@ -183,6 +189,7 @@ fun McpServersScreen(navController: NavController) {
                                 editorConfig = server.config
                                 editorOpen = true
                             },
+                            onTestTool = viewModel::openToolTest,
                             onDelete = { deleteTarget = server }
                         )
                     }
@@ -239,6 +246,14 @@ fun McpServersScreen(navController: NavController) {
             }
         )
     }
+
+    toolTest?.let { test ->
+        McpToolTestDialog(
+            test = test,
+            onDismiss = viewModel::closeToolTest,
+            onRun = { arguments -> viewModel.runToolTest(test.tool, arguments) }
+        )
+    }
 }
 
 @Composable
@@ -249,6 +264,7 @@ private fun McpServerCard(
     onEnabledChange: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onEdit: () -> Unit,
+    onTestTool: (McpToolInfo) -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
@@ -316,7 +332,10 @@ private fun McpServerCard(
             if (server.tools.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 server.tools.take(4).forEach { tool ->
-                    McpToolLine(tool)
+                    McpToolLine(
+                        tool = tool,
+                        onTest = { onTestTool(tool) }
+                    )
                 }
                 if (server.tools.size > 4) {
                     Text(
@@ -364,14 +383,112 @@ private fun McpServerCard(
 }
 
 @Composable
-private fun McpToolLine(tool: McpToolInfo) {
-    Text(
-        text = "• ${tool.name}" +
-            if (tool.description.isNotBlank()) " — ${tool.description.take(80)}" else "",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
+private fun McpToolLine(tool: McpToolInfo, onTest: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = "• ${tool.name}" +
+                if (tool.description.isNotBlank()) " — ${tool.description.take(80)}" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onTest, modifier = Modifier.size(30.dp)) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = stringResource(R.string.mcp_test_tool_desc),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun McpToolTestDialog(
+    test: McpToolTestUi,
+    onDismiss: () -> Unit,
+    onRun: (String) -> Unit
+) {
+    var arguments by remember(test.tool.name) { mutableStateOf("{}") }
+    AlertDialog(
+        onDismissRequest = { if (!test.running) onDismiss() },
+        title = { Text(stringResource(R.string.mcp_test_tool)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = test.tool.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "${test.tool.serverName} · ${test.tool.remoteName}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.mcp_test_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = arguments,
+                    onValueChange = { arguments = it },
+                    label = { Text(stringResource(R.string.mcp_test_arguments)) },
+                    minLines = 3,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (test.running) {
+                    Spacer(Modifier.height(10.dp))
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                }
+                test.error?.let { error ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                test.result?.let { result ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.mcp_test_result),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = result,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onRun(arguments) },
+                enabled = !test.running
+            ) {
+                Text(stringResource(R.string.mcp_test_run))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !test.running) {
+                Text(stringResource(R.string.mcp_test_close))
+            }
+        }
     )
 }
 

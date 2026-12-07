@@ -251,6 +251,23 @@ Self-contained interactive diagrams — open the HTML in any browser and switch 
 
 [![Agent request path — open the interactive diagram](docs/pai-agent-workflow.en.png)](https://psycho051378.github.io/PAi_Android/pai-agent-workflow.en.html)
 
+## 🧪 Testing MCP locally
+
+A dependency-free mock MCP server is included:
+
+```bash
+python scripts/mock_mcp_server.py --port 8765
+```
+
+1. Open **Settings → MCP servers → Add server**.
+2. On the Android emulator use `http://10.0.2.2:8765/mcp`; on a physical device use the
+   computer's LAN IP (same Wi-Fi), for example `http://192.168.1.50:8765/mcp`.
+3. Save. The card should show `Tools: 1` and `mcp_mock_…_echo`.
+4. Tap the ▶ icon next to the tool, enter `{"text":"hello"}` and press **Run** — the dialog
+   should show `Echo: hello`.
+5. To test the full agent path, ask in chat: «вызови echo с текстом hello». The planner should
+   select the MCP skill, ask for approval (external action), and return the echo result.
+
 ## 🧪 Tech Stack
 
 | Layer | Technology |
