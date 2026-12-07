@@ -28,6 +28,7 @@
 - **Phone calls** — Call or open the dialer by number or contact name, with runtime permission prompts
 - **Contacts** — Local structured search, create/edit/delete with WRITE_CONTACTS, contact-name resolution for calls/SMS
 - **App launch** — Launch any installed app by name via AI
+- **Alarms and timers** — Set system alarms and timers through Android AlarmClock intents
 - **Python skills** — Create, edit, and run Python scripts via LLM generation
 - **News Digest** — RSS aggregation from major feeds
 - **YouTube Watcher** — Video transcript analysis

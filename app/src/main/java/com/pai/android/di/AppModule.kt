@@ -1285,6 +1285,7 @@ object AppModule {
         emailSkill: EmailSkill,
         homeSkill: HomeSkill,
         appHelpSkill: com.pai.android.agent.skills.AppHelpSkill,
+        alarmSkill: com.pai.android.agent.skills.AlarmSkill,
         officeSkill: OfficeSkill,
         geoTaskRepository: GeoTaskRepository,
         taskQueue: TaskQueue,
@@ -1345,6 +1346,7 @@ object AppModule {
         skillRegistry.register(com.pai.android.agent.skills.LocationSkill(context, locationService))
         skillRegistry.register(homeSkill)
         skillRegistry.register(appHelpSkill)
+        skillRegistry.register(alarmSkill)
         skillRegistry.register(com.pai.android.agent.skills.GeoSkill(context, geoTaskRepository, locationService))
         skillRegistry.register(ToolSkillAdapter(deviceSensorTool))
         println("🔧 HomeSkill registered: enabled=" + com.pai.android.agent.skills.HomeSkill.enabled)

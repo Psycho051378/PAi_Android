@@ -826,6 +826,54 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "alarms",
+            category = HelpCategory.SYSTEM,
+            route = null,
+            keywords = listOf(
+                "будильник", "будильника", "alarm", "таймер", "timer", "часы", "clock",
+                "напомн", "reminder", "утро", "morning"
+            ),
+            titleRu = "Будильники и таймеры",
+            titleEn = "Alarms and timers",
+            summaryRu = "Системный будильник, таймер и открытие часов.",
+            summaryEn = "System alarm, timer and opening the clock.",
+            bodyRu = """
+                PAI умеет ставить системные будильники и таймеры через Android.
+
+                Примеры:
+                • «поставь будильник на 7:30»;
+                • «разбуди меня в 6:45 с подписью зарядка»;
+                • «поставь таймер на 10 минут»;
+                • «открой будильники».
+
+                Ограничения Android:
+                • удалить или изменить чужой будильник молча нельзя — откроется
+                  приложение часов;
+                • на некоторых прошивках будильник тоже откроется в часах для подтверждения;
+                • для silently-режима нужен `skip_ui`, но не все часы его поддерживают.
+
+                Это системный будильник, а не задача планировщика PAI. Для
+                повторяющихся действий используй «Запланированные задачи».
+            """.trimIndent(),
+            bodyEn = """
+                PAI can set system alarms and timers through Android.
+
+                Examples:
+                • "set an alarm for 7:30";
+                • "wake me at 6:45 with the label gym";
+                • "set a timer for 10 minutes";
+                • "open alarms".
+
+                Android limitations:
+                • you cannot silently delete or edit an existing alarm — the clock app opens;
+                • on some ROMs even a new alarm opens the clock for confirmation;
+                • `skip_ui` asks the clock to skip its UI, but not every clock supports it.
+
+                This is a system alarm, not a PAI scheduler task. For repeating
+                actions use "Scheduled tasks".
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "skills",
             category = HelpCategory.SYSTEM,
             route = "skill_store",

@@ -779,6 +779,26 @@ class AiRepository @Inject constructor(
                                     "Error: ${e.message}"
                                 }
                             }
+                        } else if (name.equals("alarm", ignoreCase = true)) {
+                            val alarmSkill = skillRegistry.getSkill("alarm")
+                            if (alarmSkill == null) {
+                                "Error: alarm skill is not registered"
+                            } else {
+                                try {
+                                    val anyArgs = args.mapValues { it.value as Any }.toMutableMap()
+                                    if ((anyArgs["command"] as? String).isNullOrBlank()) {
+                                        anyArgs["command"] = "show"
+                                    }
+                                    when (val result = alarmSkill.execute(anyArgs)) {
+                                        is SkillResult.Success -> result.message
+                                        is SkillResult.Error -> "Error: ${result.message}"
+                                        is SkillResult.ConfirmationRequired ->
+                                            "Confirmation needed: ${result.question}"
+                                    }
+                                } catch (e: Exception) {
+                                    "Error: ${e.message}"
+                                }
+                            }
                         } else if (name.equals("app_help", ignoreCase = true)) {
                             val helpSkill = skillRegistry.getSkill("app_help")
                             if (helpSkill == null) {

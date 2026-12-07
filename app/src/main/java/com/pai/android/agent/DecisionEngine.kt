@@ -1161,6 +1161,7 @@ listOf(
         "maps" to "tool_maps",
         "home" to "home",
         "app_help" to "app_help",
+        "alarm" to "alarm",
         "device_sensors" to "tool_device_sensors"
     )
 
@@ -1192,6 +1193,7 @@ listOf(
 "- clipboard: read/write device clipboard content. Use action=read when user asks about clipboard/buffer. Provides actual text in clipboard.\n" +
 "- device_sensors: read phone hardware sensors (battery temperature, ambient temperature, light level, pressure, proximity, humidity). Use action=all for all sensors, or action=battery_temp / ambient_temp / light / pressure / proximity / humidity for specific one.\n" +
 "- app_help: authoritative in-app help. Use for any question about how to configure PAI, its settings, permissions, Yandex Smart Home, Xiaomi tokens, providers, memory, scheduler, Home, router, voice, troubleshooting, or what the agent can do. Required: query=original user question; command=help_search (or help_list/help_article).\n" +
+"- alarm: system alarm/timer. command=set with hour/minute/message/days; command=timer with minutes or seconds; command=show. Do not claim to delete or edit existing alarms silently.\n" +
 "- calendar: read Android calendar events. Use action=list_upcoming to get upcoming events, action=search to search by text, action=create to add new event."
     }
 
@@ -1274,8 +1276,8 @@ listOf(
             .toSet()
         
         val officeAliases = setOf("office", "pptx", "powerpoint", "word", "excel")
-        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
-        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
 
         // Add list of configured email accounts to context
         val emailAccountList = try {
@@ -1858,6 +1860,7 @@ listOf(
     private fun getToolDescription(name: String): String = when (name) {
         "home" -> ": Local network and smart home. Params: command=home_scan (discover devices, optional deep=true) | home_status (saved devices) | home_control (operate a device), query=original user request in any language"
         "app_help" -> ": Authoritative in-app help. Params: command=help_search|help_list|help_article, query=original user question, topic=article id. Use for setup, settings, tokens, permissions and 'what can you do' questions."
+        "alarm" -> ": System alarm clock/timer. Params: command=set|timer|show, hour, minute, message, days, minutes/seconds. Cannot silently delete or edit existing alarms."
         "app_launch", "launch_app" -> ": Search/list/launch/inspect/manage apps. command=launch|list|search|info|settings|uninstall|store; app_name/package_name/query. Uninstall opens the Android system confirmation; force stop/clear data are done in app settings."
         "read_file" -> ": Read. Params: path=file, query=question"
         "write_file" -> ": Write. Params: path=file (use ---CONTENT---/---END--- for content)"
