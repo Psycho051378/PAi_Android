@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
@@ -156,6 +157,14 @@ fun SettingsScreen(
             icon = Icons.Default.History,
             route = Screen.AuditLog.route,
             color = Color(0xFF90A4AE)
+        ),
+        SettingsItem(
+            id = "rag_documents",
+            title = stringResource(R.string.settings_rag),
+            description = stringResource(R.string.settings_rag_desc),
+            icon = Icons.Default.Description,
+            route = Screen.RagDocuments.route,
+            color = Color(0xFFAED581)
         ),
         SettingsItem(
             id = "ai_providers",
@@ -349,6 +358,7 @@ fun SettingsScreen(
                                 Screen.PermissionsSettings.route,
                                 Screen.ApprovalSettings.route,
                                 Screen.AuditLog.route,
+                                Screen.RagDocuments.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
                                 Screen.Projects.route,

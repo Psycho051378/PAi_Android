@@ -16,6 +16,7 @@ import com.pai.android.data.local.MIGRATION_25_26
 import com.pai.android.data.local.MIGRATION_26_27
 import com.pai.android.data.local.MIGRATION_27_28
 import com.pai.android.data.local.MIGRATION_28_29
+import com.pai.android.data.local.MIGRATION_29_30
 import com.pai.android.data.local.ManufacturerAuthDao
 import com.pai.android.data.local.SmartHomeDao
 import com.pai.android.data.repository.SmartHomeRepository
@@ -26,6 +27,7 @@ import com.pai.android.data.local.ChatDao
 import com.pai.android.data.local.MemoryDao
 import com.pai.android.data.local.MessageDao
 import com.pai.android.data.local.ProviderSettingsDao
+import com.pai.android.data.local.RagDao
 import com.pai.android.data.local.RoleDao
 import com.pai.android.data.local.SummaryDao
 import com.pai.android.data.local.WebSearchSettingsDao
@@ -596,7 +598,7 @@ object AppModule {
             AppDatabase::class.java,
             "pai_database"
         )
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29) // Явные миграции 1→22, 24→29 (v23 destructive fallback)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30) // Явные миграции 1→22, 24→30 (v23 destructive fallback)
         .fallbackToDestructiveMigration() // Уничтожает БД при несовпадении схемы (резерв)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -699,6 +701,12 @@ object AppModule {
     @Singleton
     fun provideActionAuditDao(database: AppDatabase): ActionAuditDao {
         return database.actionAuditDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRagDao(database: AppDatabase): RagDao {
+        return database.ragDao()
     }
 
     @Provides
@@ -1294,6 +1302,7 @@ object AppModule {
         homeSkill: HomeSkill,
         appHelpSkill: com.pai.android.agent.skills.AppHelpSkill,
         alarmSkill: com.pai.android.agent.skills.AlarmSkill,
+        ragSkill: com.pai.android.agent.rag.RagSkill,
         officeSkill: OfficeSkill,
         geoTaskRepository: GeoTaskRepository,
         taskQueue: TaskQueue,
@@ -1355,6 +1364,7 @@ object AppModule {
         skillRegistry.register(homeSkill)
         skillRegistry.register(appHelpSkill)
         skillRegistry.register(alarmSkill)
+        skillRegistry.register(ragSkill)
         skillRegistry.register(com.pai.android.agent.skills.GeoSkill(context, geoTaskRepository, locationService))
         skillRegistry.register(ToolSkillAdapter(deviceSensorTool))
         println("🔧 HomeSkill registered: enabled=" + com.pai.android.agent.skills.HomeSkill.enabled)

@@ -88,6 +88,63 @@ class DecisionEngine @Inject constructor(
     }
 
     /**
+     * Явные команды локального RAG: индексация памяти/папки и статус.
+     * Поиск оставляем планировщику — он умеет собрать ответ по фрагментам.
+     */
+    private suspend fun handleRagCommand(query: String): AgentResponse? {
+        val lower = query.lowercase()
+        val ragSkill = skillRegistry.getSkill("rag") ?: return null
+        val indexing = lower.contains("проиндексир") ||
+            lower.contains("обнови индекс") ||
+            lower.contains("index ")
+        val params: Map<String, Any> = when {
+            indexing && (
+                lower.contains("память") || lower.contains("заметк") ||
+                    lower.contains("memory") || lower.contains("notes")
+                ) -> mapOf("command" to "rag_index_memory")
+
+            indexing && (
+                lower.contains("папк") || lower.contains("документ") ||
+                    lower.contains("folder") || lower.contains("documents")
+                ) -> mapOf(
+                "command" to "rag_index_folder",
+                "path" to mapRagFolder(query)
+            )
+
+            Regex("\\brag\\b").containsMatchIn(lower) &&
+                (lower.contains("статус") || lower.contains("status")) ->
+                mapOf("command" to "rag_status")
+
+            lower.contains("список документ") ||
+                lower.contains("какие документы") ||
+                lower.contains("indexed documents") ->
+                mapOf("command" to "rag_list")
+
+            else -> return null
+        }
+        val result = ragSkill.execute(params)
+        return if (result is SkillResult.Success) {
+            AgentResponse.Success(
+                answer = result.message,
+                thoughts = listOf("rag: ${params["command"]}"),
+                actions = emptyList()
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun mapRagFolder(query: String): String {
+        val lower = query.lowercase()
+        return when {
+            lower.contains("проект") || lower.contains("projects") -> "projects"
+            lower.contains("отчёт") || lower.contains("отчет") || lower.contains("reports") -> "reports"
+            lower.contains("данн") || lower.contains("data") -> "data"
+            else -> "documents"
+        }
+    }
+
+    /**
      * Обрабатывает детерминированные запросы (early exit).
      * Если запрос совпадает с простым паттерном — выполняет сразу, не вызывая AI.
      * @return AgentResponse или null, если запрос не детерминированный
@@ -112,6 +169,9 @@ class DecisionEngine @Inject constructor(
                 }
             }
         }
+
+        // Явные команды индексации не должны зависеть от выбора модели.
+        handleRagCommand(query)?.let { return it }
 
         // «Выключи свет через 3 минуты» — одноразовая отложенная задача,
         // а не повтор каждые 3 минуты.
@@ -1162,6 +1222,7 @@ listOf(
         "home" to "home",
         "app_help" to "app_help",
         "alarm" to "alarm",
+        "rag" to "rag",
         "device_sensors" to "tool_device_sensors"
     )
 
@@ -1194,6 +1255,7 @@ listOf(
 "- device_sensors: read phone hardware sensors (battery temperature, ambient temperature, light level, pressure, proximity, humidity). Use action=all for all sensors, or action=battery_temp / ambient_temp / light / pressure / proximity / humidity for specific one.\n" +
 "- app_help: authoritative in-app help. Use for any question about how to configure PAI, its settings, permissions, Yandex Smart Home, Xiaomi tokens, providers, memory, scheduler, Home, router, voice, troubleshooting, or what the agent can do. Required: query=original user question; command=help_search (or help_list/help_article).\n" +
 "- alarm: system alarm/timer. command=set with hour/minute/message/days; command=timer with minutes or seconds; command=show. Do not claim to delete or edit existing alarms silently.\n" +
+"- rag: search and index local documents/notes. command=rag_search with query; rag_index_file with path; rag_index_folder with path (default documents); rag_index_memory; rag_list; rag_status; rag_remove; rag_clear.\n" +
 "- calendar: read Android calendar events. Use action=list_upcoming to get upcoming events, action=search to search by text, action=create to add new event."
     }
 
@@ -1276,8 +1338,8 @@ listOf(
             .toSet()
         
         val officeAliases = setOf("office", "pptx", "powerpoint", "word", "excel")
-        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
-        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "rag", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "rag", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
 
         // Add list of configured email accounts to context
         val emailAccountList = try {
@@ -1861,6 +1923,7 @@ listOf(
         "home" -> ": Local network and smart home. Params: command=home_scan (discover devices, optional deep=true) | home_status (saved devices) | home_control (operate a device), query=original user request in any language"
         "app_help" -> ": Authoritative in-app help. Params: command=help_search|help_list|help_article, query=original user question, topic=article id. Use for setup, settings, tokens, permissions and 'what can you do' questions."
         "alarm" -> ": System alarm clock/timer. Params: command=set|timer|show, hour, minute, message, days, minutes/seconds. Cannot silently delete or edit existing alarms."
+        "rag" -> ": Search/index local documents and notes. Params: command=rag_search|rag_index_file|rag_index_folder|rag_index_memory|rag_list|rag_status|rag_remove|rag_clear, query, path, title, id, limit. Index is local; search returns passages with document titles."
         "app_launch", "launch_app" -> ": Search/list/launch/inspect/manage apps. command=launch|list|search|info|settings|uninstall|store; app_name/package_name/query. Uninstall opens the Android system confirmation; force stop/clear data are done in app settings."
         "read_file" -> ": Read. Params: path=file, query=question"
         "write_file" -> ": Write. Params: path=file (use ---CONTENT---/---END--- for content)"

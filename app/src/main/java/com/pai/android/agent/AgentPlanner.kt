@@ -70,6 +70,7 @@ class AgentPlanner @Inject constructor(
             "location" to "get current GPS location",
             "maps" to "maps & navigation: geocode (address to coordinates), reverse_geocode (coords to address), places_search (find POIs near location - fuel, cafe, atm, restaurant, pharmacy, hospital, supermarket, parking, hotel, school), route (driving directions with distance and time), maps_open (open location in Google Maps or Yandex Maps app)",
             "memory" to "save, search, update and delete facts in permanent memory. Use save_fact to store, search_facts to look up, update_fact to correct an existing fact, delete_fact to remove it. Commands: save_fact, search_facts, get_fact, update_fact, delete_fact",
+            "rag" to "search and index local documents and notes (RAG). Use rag_search for questions about the user's documents/notes, rag_index_file/rag_index_folder to add workspace files, rag_index_memory to index memory and daily notes. Commands: rag_search, rag_index_file, rag_index_folder, rag_index_memory, rag_list, rag_status, rag_remove, rag_clear",
             "home" to "built-in home network and smart-home tool. home_scan: discover devices on the LAN. home_status: show saved devices, rooms and groups. home_control: operate/query a device; understands room/group names from the saved device list. home_rename_device: rename a saved device. home_forget_device: remove a device from memory (destructive). home_set_group/home_clear_group: assign or remove a room/group. home_ha_status/home_ha_test: inspect the Home Assistant gateway. home_ha_control: control a Home Assistant entity by meaning. Authoritative for local network discovery; never use python or ext_* scanners for it",
             "app_help" to "authoritative in-app help and setup guide. Use for any question about how to configure PAI itself, its features, settings, permissions, Yandex Smart Home, Xiaomi tokens, providers, memory, scheduler, Home, router, voice or troubleshooting. Commands: help_search (query=original user question), help_article (topic=id), help_list",
             "ai_chat" to "direct AI answer without tools",
@@ -418,7 +419,110 @@ $query
      * Fallback: анализируем запрос — нужен ли поиск или достаточно AI.
      * Если запрос требует актуальных данных → web_search + ai_chat.
      */
+    /**
+     * Детерминированный fallback для локального RAG: явная индексация,
+     * список документов и вопросы «найди в документах/заметках».
+     */
+    private fun createRagFallbackPlan(query: String): AgentPlan? {
+        val lower = query.lowercase()
+        val indexing = lower.contains("проиндексир") ||
+            lower.contains("обнови индекс") ||
+            lower.contains("index ")
+        if (indexing) {
+            val memory = lower.contains("память") || lower.contains("заметк") ||
+                lower.contains("memory") || lower.contains("notes")
+            val params = if (memory) {
+                mapOf<String, Any>("command" to "rag_index_memory")
+            } else {
+                mapOf<String, Any>(
+                    "command" to "rag_index_folder",
+                    "path" to ragFolder(query)
+                )
+            }
+            return AgentPlan(
+                requiresPlanning = false,
+                steps = listOf(
+                    PlannerStep(
+                        skillName = "rag",
+                        params = params,
+                        description = "Индексация документов для локального поиска"
+                    )
+                ),
+                reasoning = "Fallback: явная команда RAG-индексации"
+            )
+        }
+
+        val ragQuestion = (
+            lower.contains("в документах") ||
+                lower.contains("в заметках") ||
+                lower.contains("по документам") ||
+                lower.contains("мои документы") ||
+                Regex("\\brag\\b").containsMatchIn(lower)
+            ) && (
+            lower.contains("найди") || lower.contains("поищи") ||
+                lower.contains("что") || lower.contains("где") ||
+                lower.contains("как") || lower.contains("search") ||
+                lower.contains("find")
+            )
+        if (ragQuestion) {
+            return AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    PlannerStep(
+                        skillName = "rag",
+                        params = mapOf(
+                            "command" to "rag_search",
+                            "query" to query,
+                            "limit" to 6
+                        ),
+                        outputVariable = "docs",
+                        description = "Поиск по локальному индексу документов"
+                    ),
+                    PlannerStep(
+                        skillName = "ai_chat",
+                        params = mapOf(
+                            "query" to "Ответь на вопрос пользователя, опираясь только на найденные " +
+                                "фрагменты. Если ответа в них нет, честно скажи об этом. " +
+                                "Вопрос: $query\n\nФрагменты:\n{docs}"
+                        ),
+                        description = "Ответ по найденным фрагментам"
+                    )
+                ),
+                reasoning = "Fallback: вопрос по документам → локальный поиск + ответ"
+            )
+        }
+
+        if (lower.contains("список документ") ||
+            lower.contains("какие документы") ||
+            lower.contains("indexed documents")
+        ) {
+            return AgentPlan(
+                requiresPlanning = false,
+                steps = listOf(
+                    PlannerStep(
+                        skillName = "rag",
+                        params = mapOf("command" to "rag_list"),
+                        description = "Список проиндексированных документов"
+                    )
+                ),
+                reasoning = "Fallback: список документов в локальном индексе"
+            )
+        }
+        return null
+    }
+
+    private fun ragFolder(query: String): String {
+        val lower = query.lowercase()
+        return when {
+            lower.contains("проект") || lower.contains("projects") -> "projects"
+            lower.contains("отчёт") || lower.contains("отчет") || lower.contains("reports") -> "reports"
+            lower.contains("данн") || lower.contains("data") -> "data"
+            else -> "documents"
+        }
+    }
+
     private fun createFallbackPlan(query: String): AgentPlan {
+        createRagFallbackPlan(query)?.let { return it }
         // Кодовые артефакты (HTML-игра, страница, скрипт) нельзя сводить
         // к одному ai_chat: модель должна вернуть полный код, а агент —
         // записать его в файл, иначе задача остаётся «пустым результатом».

@@ -778,6 +778,8 @@
     <string name="settings_approvals_desc">Voice mode without confirmation dialogs</string>
     <string name="settings_audit_log">Action log</string>
     <string name="settings_audit_log_desc">Which actions the agent ran automatically or with your approval</string>
+    <string name="settings_rag">Documents &amp; notes</string>
+    <string name="settings_rag_desc">Local search over files and memory (RAG)</string>
     <string name="approval_title">Action approvals</string>
     <string name="approval_warning">Auto-approval speeds up voice commands but reduces control. Enable it only if you understand the consequences.</string>
     <string name="approval_external">Don\'t ask for external commands</string>
@@ -801,6 +803,34 @@
     <string name="audit_decision_expired">Expired</string>
     <string name="audit_decision_blocked">Blocked</string>
     <string name="audit_task_chat">Chat</string>
+    <string name="rag_title">Documents &amp; notes</string>
+    <string name="rag_intro">A local index for searching files and memory. Indexing and ranking run on the phone; retrieved fragments go to the selected AI provider only when it prepares an answer.</string>
+    <string name="rag_stats">Documents: %1$d · Chunks: %2$d</string>
+    <string name="rag_add_file">Add file</string>
+    <string name="rag_index_memory">Index memory</string>
+    <string name="rag_folder_label">Workspace folder</string>
+    <string name="rag_index_folder">Index folder</string>
+    <string name="rag_folder_hint">documents, projects, reports or data</string>
+    <string name="rag_search_label">Test search</string>
+    <string name="rag_search_hint">For example: what is said about the humidifier</string>
+    <string name="rag_search_button">Search</string>
+    <string name="rag_documents">Indexed</string>
+    <string name="rag_empty_documents">Nothing indexed yet. Add a text file, index a folder, or index memory.</string>
+    <string name="rag_no_results">No matches. Try other words or add documents.</string>
+    <string name="rag_delete_confirm">Remove “%1$s” from the index?</string>
+    <string name="rag_clear">Clear index</string>
+    <string name="rag_clear_confirm">Delete the entire local document and notes index?</string>
+    <string name="rag_kind_file">File</string>
+    <string name="rag_kind_memory">Memory</string>
+    <string name="rag_kind_note">Note</string>
+    <string name="rag_chunk_count">Chunks: %1$d</string>
+    <string name="rag_search_score">Relevance %1$s</string>
+    <string name="rag_indexed_file">Indexed: %1$s, chunks: %2$d</string>
+    <string name="rag_indexed_folder">Files: %1$d, chunks: %2$d</string>
+    <string name="rag_indexed_memory">Memory indexed: %1$d chunks</string>
+    <string name="rag_deleted">Removed from the index</string>
+    <string name="rag_cleared">Index cleared</string>
+    <string name="rag_nothing_indexed">No files to index</string>
 
     <!-- Permissions screen -->
     <string name="settings_permissions">Permissions</string>

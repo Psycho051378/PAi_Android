@@ -51,6 +51,7 @@ CRITICAL:
         "home",
         "app_help",
         "alarm",
+        "rag",
         "get_context", "ask_user"
     )
 }

@@ -158,6 +158,8 @@
     <string name="settings_approvals_desc">Голосовой режим без диалогов подтверждения</string>
     <string name="settings_audit_log">Журнал действий</string>
     <string name="settings_audit_log_desc">Какие действия агент выполнил автоматически или с подтверждением</string>
+    <string name="settings_rag">Документы и заметки</string>
+    <string name="settings_rag_desc">Локальный поиск по файлам и памяти (RAG)</string>
     <string name="approval_title">Подтверждения действий</string>
     <string name="approval_warning">Автоподтверждение ускоряет голосовые команды, но снижает контроль. Включай только если понимаешь последствия.</string>
     <string name="approval_external">Не спрашивать для внешних команд</string>
@@ -181,6 +183,34 @@
     <string name="audit_decision_expired">Истекло</string>
     <string name="audit_decision_blocked">Заблокировано</string>
     <string name="audit_task_chat">Чат</string>
+    <string name="rag_title">Документы и заметки</string>
+    <string name="rag_intro">Локальный индекс для поиска по файлам и памяти. Индекс и ранжирование работают на телефоне; найденные фрагменты уходят выбранному AI-провайдеру только при подготовке ответа.</string>
+    <string name="rag_stats">Документов: %1$d · Фрагментов: %2$d</string>
+    <string name="rag_add_file">Добавить файл</string>
+    <string name="rag_index_memory">Индексировать память</string>
+    <string name="rag_folder_label">Папка в workspace</string>
+    <string name="rag_index_folder">Индексировать папку</string>
+    <string name="rag_folder_hint">documents, projects, reports или data</string>
+    <string name="rag_search_label">Проверить поиск</string>
+    <string name="rag_search_hint">Например: что сказано об увлажнителе</string>
+    <string name="rag_search_button">Найти</string>
+    <string name="rag_documents">Проиндексировано</string>
+    <string name="rag_empty_documents">Пока ничего не проиндексировано. Добавь текстовый файл, проиндексируй папку или память.</string>
+    <string name="rag_no_results">Совпадений нет. Попробуй другие слова или добавь документы.</string>
+    <string name="rag_delete_confirm">Удалить «%1$s» из индекса?</string>
+    <string name="rag_clear">Очистить индекс</string>
+    <string name="rag_clear_confirm">Удалить весь локальный индекс документов и заметок?</string>
+    <string name="rag_kind_file">Файл</string>
+    <string name="rag_kind_memory">Память</string>
+    <string name="rag_kind_note">Заметка</string>
+    <string name="rag_chunk_count">Фрагментов: %1$d</string>
+    <string name="rag_search_score">Релевантность %1$s</string>
+    <string name="rag_indexed_file">Проиндексировано: %1$s, фрагментов: %2$d</string>
+    <string name="rag_indexed_folder">Файлов: %1$d, фрагментов: %2$d</string>
+    <string name="rag_indexed_memory">Память проиндексирована: фрагментов %1$d</string>
+    <string name="rag_deleted">Удалено из индекса</string>
+    <string name="rag_cleared">Индекс очищен</string>
+    <string name="rag_nothing_indexed">Нет файлов для индексации</string>
 
     <!-- Permissions -->
     <string name="settings_permissions">Разрешения</string>

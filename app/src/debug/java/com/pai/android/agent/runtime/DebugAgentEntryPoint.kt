@@ -3,6 +3,7 @@ package com.pai.android.agent.runtime
 import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.AgentTaskRepository
 import com.pai.android.data.repository.MemoryRepository
+import com.pai.android.data.repository.RagRepository
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -18,4 +19,5 @@ interface DebugAgentEntryPoint {
     fun agentTaskRepository(): AgentTaskRepository
     fun memoryRepository(): MemoryRepository
     fun actionAuditRepository(): ActionAuditRepository
+    fun ragRepository(): RagRepository
 }

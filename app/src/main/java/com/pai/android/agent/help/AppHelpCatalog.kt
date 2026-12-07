@@ -614,6 +614,63 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "rag",
+            category = HelpCategory.DATA,
+            route = "rag_documents",
+            keywords = listOf(
+                "rag", "документ", "document", "заметк", "note", "файл", "file",
+                "индекс", "index", "поиск по документ", "search documents", "цитат", "quote"
+            ),
+            titleRu = "Документы и заметки (RAG)",
+            titleEn = "Documents and notes (RAG)",
+            summaryRu = "Локальный поиск по текстовым файлам и памяти.",
+            summaryEn = "Local search over text files and memory.",
+            bodyRu = """
+                RAG — локальный индекс документов и заметок.
+
+                Как пользоваться:
+                • Настройки → Документы и заметки;
+                • «Добавить файл» — выбрать текстовый файл;
+                • «Индексировать память» — добавить факты и дневные записи;
+                • «Индексировать папку» — папка внутри workspace: documents, projects,
+                  reports или data;
+                • спроси агента «найди в документах…» или «что сказано про…» — он вызовет
+                  навык rag и ответит по найденным фрагментам.
+
+                Форматы: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
+                Лимит одного файла — 2 МБ. PDF и DOCX пока не индексируются.
+
+                Приватность:
+                • индекс и ранжирование работают на телефоне;
+                • найденные фрагменты отправляются выбранному AI-провайдеру только
+                  когда модель готовит ответ;
+                • при локальной модели фрагменты остаются на устройстве;
+                • удаление документа из индекса не удаляет исходный файл.
+            """.trimIndent(),
+            bodyEn = """
+                RAG is a local index of documents and notes.
+
+                How to use:
+                • Settings → Documents and notes;
+                • "Add file" — pick a text file;
+                • "Index memory" — add facts and daily notes;
+                • "Index folder" — a folder inside the workspace: documents, projects,
+                  reports or data;
+                • ask the agent "find in my documents…" or "what is said about…" — it calls
+                  the rag skill and answers from the retrieved fragments.
+
+                Formats: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
+                One file is limited to 2 MB. PDF and DOCX are not indexed yet.
+
+                Privacy:
+                • indexing and ranking run on the phone;
+                • retrieved fragments go to the selected AI provider only when the model
+                  prepares an answer;
+                • with a local model the fragments stay on the device;
+                • removing a document from the index does not delete the source file.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "scheduler",
             category = HelpCategory.DATA,
             route = "scheduler_tasks",
@@ -1051,6 +1108,8 @@ object AppHelpCatalog {
                 • API-ключи провайдеров хранятся локально;
                 • память и история хранятся на телефоне;
                 • облачные запросы уходят только выбранному AI-провайдеру;
+                • RAG-индекс документов локален; найденные фрагменты уходят провайдеру
+                  только когда модель готовит по ним ответ;
                 • локальная модель LiteRT работает без отправки запроса в облако;
                 • журнал действий хранит решения по опасным шагам (авто, подтверждено,
                   отклонено, истекло), но не значения токенов и не текст сообщений.
@@ -1069,6 +1128,8 @@ object AppHelpCatalog {
                 • provider API keys are stored locally;
                 • memory and history are stored on the phone;
                 • cloud requests go only to the selected AI provider;
+                • the RAG document index is local; retrieved fragments go to the provider
+                  only when the model prepares an answer from them;
                 • the local LiteRT model works without sending the request to the cloud;
                 • the action log stores decisions on dangerous steps (auto, approved,
                   rejected, expired) but not token values or message text.
@@ -1149,6 +1210,8 @@ object AppHelpCatalog {
         • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
         • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
         • Память: Настройки → Управление памятью; факты, дневник, экспорт/импорт.
+        • Документы: Настройки → Документы и заметки; локальный RAG по файлам и памяти.
+        • Журнал действий: Настройки → Журнал действий; решения по опасным шагам.
         • Задачи: Настройки → Запланированные задачи; напоминания и cron.
         • Разрешения: Настройки → Разрешения; уведомления — отдельный спецдоступ.
         • Голос: Настройки → Голосовое управление; Vosk, TTS, wake word.
@@ -1164,6 +1227,8 @@ object AppHelpCatalog {
         • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.
         • Xiaomi: 32-character MiIO token per device.
         • Memory: Settings → Memory management; facts, daily notes, export/import.
+        • Documents: Settings → Documents and notes; local RAG over files and memory.
+        • Action log: Settings → Action log; decisions on dangerous steps.
         • Tasks: Settings → Scheduled tasks; reminders and cron.
         • Permissions: Settings → Permissions; notifications need a special access.
         • Voice: Settings → Voice control; Vosk, TTS, wake word.

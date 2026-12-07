@@ -63,6 +63,7 @@
 - **Daily memory** — Automatic daily notes and summaries
 - **Memory management UI** — Browse, edit, search, export, and import memory
 - **Fact extraction** — Automatic extraction of personal info, preferences, events from chat
+- **Local RAG** — Index text files (txt, md, csv, json, xml, yml, html; up to 2 MB), workspace folders and memory; BM25 retrieval with document titles and passages, no external embeddings
 
 ### 🏠 Smart Home
 - **Local network** — Wi-Fi scanning, device identification and direct control (WiZ, Yeelight, Shelly, Tasmota, MiIO, TP-Link Kasa)

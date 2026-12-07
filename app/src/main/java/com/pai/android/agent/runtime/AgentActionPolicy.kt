@@ -82,6 +82,23 @@ class AgentActionPolicy @Inject constructor() {
                 else -> decision(StepEffect.READ, RiskLevel.LOW, false, "поиск в памяти")
             }
 
+            "rag" -> when {
+                command in setOf(
+                    "rag_search", "search", "find",
+                    "rag_list", "list", "rag_status", "status"
+                ) ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "поиск по локальным документам")
+                command in setOf("rag_remove", "remove", "delete", "rag_clear", "clear") ->
+                    decision(
+                        StepEffect.IRREVERSIBLE,
+                        RiskLevel.MEDIUM,
+                        true,
+                        "удаление из локального индекса"
+                    )
+                else ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "индексация документов")
+            }
+
             "file_system" -> when {
                 command in setOf("list_files", "read_file", "get_file_info") ->
                     decision(StepEffect.READ, RiskLevel.LOW, false, "чтение файлов")
