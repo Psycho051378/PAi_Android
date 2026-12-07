@@ -43,6 +43,9 @@
 
 ### 📅 Scheduler & Proactivity
 - **Task scheduler** — Durable scheduled tasks (service + WorkManager + exact alarm), results, run-now and multi-time cron
+- **Approval policies** — Per-task Ask / Balanced / Autonomous modes; dangerous background steps wait for an Allow / Decline notification
+- **Exact resume** — After approval the agent continues from the pending step with earlier observations intact, instead of re-running the task
+- **Retry & history** — Backoff retries for failed runs and a durable run history in the scheduler UI
 - **Background service** — Foreground scheduler service for Android 14+ with WorkManager fallback
 - **Proactive mode** — Battery monitoring, calendar reminders, smart notification analysis
 - **Notification listener** — Real-time notification processing with importance scoring

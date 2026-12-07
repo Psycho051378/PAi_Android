@@ -43,4 +43,35 @@ class BackgroundApprovalStoreInstrumentedTest {
         assertEquals("step-1", store.remove("step-1")?.requestId)
         assertNull(store.get("step-1"))
     }
+
+    @Test
+    fun claimIsSingleFlightAndReleaseAllowsRetry() {
+        context.getSharedPreferences("background_approvals", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        val store = BackgroundApprovalStore(context)
+        val request = ApprovalRequest(
+            id = "step-2",
+            taskId = "agent-2",
+            stepId = "step-2",
+            title = "Отправить письмо",
+            description = "send email",
+            risk = RiskLevel.HIGH,
+            effect = StepEffect.EXTERNAL
+        )
+        store.enqueue(
+            agentTaskId = "agent-2",
+            scheduledTaskId = "task-2",
+            taskName = "Почта",
+            approval = request,
+            now = 1_000L
+        )
+
+        assertNotNull(store.claim("step-2"))
+        assertNull(store.claim("step-2"))
+
+        store.release("step-2")
+        assertNotNull(store.claim("step-2"))
+        store.complete("step-2")
+        assertNull(store.get("step-2"))
+    }
 }

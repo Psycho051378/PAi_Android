@@ -204,6 +204,23 @@ data class TaskApprovalPolicy(
     }
 }
 
+/**
+ * Итоговое решение о подтверждении шага.
+ *
+ * [stepExplicitlyApproved] относится только к конкретному шагу: разрешение,
+ * выданное в уведомлении, не расширяется на следующие опасные действия.
+ */
+fun needsUserApproval(
+    policy: TaskApprovalPolicy,
+    decision: ActionDecision,
+    globalAutoApproved: Boolean,
+    stepExplicitlyApproved: Boolean
+): Boolean {
+    if (stepExplicitlyApproved) return false
+    if (globalAutoApproved) return false
+    return policy.requiresApproval(decision)
+}
+
 data class PlanValidation(
     val valid: Boolean,
     val errors: List<String> = emptyList()
@@ -245,7 +262,13 @@ data class AgentRunRequest(
     /** Человекочитаемое имя задачи планировщика для уведомлений. */
     val scheduledTaskName: String? = null,
     /** Политика подтверждений, выбранная для этой задачи. */
-    val approvalPolicy: TaskApprovalPolicy = TaskApprovalPolicy()
+    val approvalPolicy: TaskApprovalPolicy = TaskApprovalPolicy(),
+    /**
+     * Шаги, которые пользователь уже разрешил в фоновом подтверждении.
+     * Действует только на этот запуск и только на точные id шагов:
+     * остальные опасные шаги снова проходят через политику.
+     */
+    val approvedStepIds: Set<String> = emptySet()
 )
 
 data class AgentRunResult(

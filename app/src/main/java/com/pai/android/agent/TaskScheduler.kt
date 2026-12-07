@@ -2,6 +2,7 @@ package com.pai.android.agent
 
 import com.pai.android.PaiApplication
 import com.pai.android.agent.runtime.AgentRunRequest
+import com.pai.android.agent.runtime.AgentRunResult
 import com.pai.android.agent.runtime.AgentTaskRunner
 import com.pai.android.agent.runtime.PendingBackgroundApproval
 import com.pai.android.agent.runtime.TaskApprovalPolicy
@@ -245,23 +246,7 @@ class TaskScheduler @Inject constructor(
                                 ?: TaskApprovalPolicy.fromStored(task.approvalMode)
                         )
                     )
-                    if (result.awaitingApproval) {
-                        markAwaitingApproval(task, nowMs)
-                        return null
-                    }
-                    if (result.success) {
-                        val answer = AssistantOutputSanitizer.sanitize(result.answer).trim()
-                        if (answer.isNotBlank()) {
-                            finishTask(task, nowMs, "SUCCESS", answer)
-                            if (deliver) deliverResult(task, answer)
-                            return answer
-                        }
-                    }
-                    val error = result.error
-                        ?: "Агент не вернул текстовый результат"
-                    val retry = finishTask(task, nowMs, "FAILED", error)
-                    if (deliver && !retry) deliverResult(task, "❌ $error")
-                    return null
+                    return handleAgentResult(task, nowMs, result, deliver)
                 }
             }
 
@@ -302,12 +287,39 @@ class TaskScheduler @Inject constructor(
         }
     }
 
+    /** Общая обработка результата агентного запуска: успех, ошибка, ожидание. */
+    private fun handleAgentResult(
+        task: ScheduledTask,
+        nowMs: Long,
+        result: AgentRunResult,
+        deliver: Boolean,
+        allowRetry: Boolean = true
+    ): String? {
+        if (result.awaitingApproval) {
+            markAwaitingApproval(task, nowMs)
+            return null
+        }
+        if (result.success) {
+            val answer = AssistantOutputSanitizer.sanitize(result.answer).trim()
+            if (answer.isNotBlank()) {
+                finishTask(task, nowMs, "SUCCESS", answer)
+                if (deliver) deliverResult(task, answer)
+                return answer
+            }
+        }
+        val error = result.error ?: "Агент не вернул текстовый результат"
+        val retry = finishTask(task, nowMs, "FAILED", error, allowRetry)
+        if (deliver && !retry) deliverResult(task, "❌ $error")
+        return null
+    }
+
     /** @return true, если запланирован retry и результат пока не доставляем. */
     private fun finishTask(
         task: ScheduledTask,
         nowMs: Long,
         status: String,
-        result: String
+        result: String,
+        allowRetry: Boolean = true
     ): Boolean {
         val current = synchronized(tasksLock) {
             _tasks.value.firstOrNull { it.id == task.id }
@@ -317,7 +329,9 @@ class TaskScheduler @Inject constructor(
             nowMs
         )
         val attemptNumber = current.attempts + 1
-        val retryScheduled = status == "FAILED" && attemptNumber < current.maxAttempts
+        val retryScheduled = allowRetry &&
+            status == "FAILED" &&
+            attemptNumber < current.maxAttempts
         val retryAt = if (retryScheduled) nowMs + retryDelayMs(attemptNumber) else 0L
         val effectiveStatus = if (retryScheduled) "RETRY" else status
         runHistory.record(
@@ -419,24 +433,53 @@ class TaskScheduler @Inject constructor(
     }
 
     /**
-     * Пользователь разрешил действие в уведомлении. Повторяем задачу
-     * с разовым FULL_AUTO: предыдущие шаги были чтением/локальной записью,
-     * а ожидающий шаг — первым внешним/необратимым.
+     * Пользователь разрешил действие в уведомлении. Продолжаем сохранённый
+     * план с ожидавшего шага, не перезапуская задачу: предыдущие шаги уже
+     * выполнены, а разрешение выдано конкретному действию, а не всей задаче.
      */
     suspend fun approveAndRun(pending: PendingBackgroundApproval): String? {
-        runCatching {
-            agentTaskRunner.get().cancelTask(
-                pending.agentTaskId,
-                "Повтор задачи после подтверждения"
-            )
+        val task = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == pending.scheduledTaskId }
         }
-        return runNow(
-            taskId = pending.scheduledTaskId,
-            approvalOverride = TaskApprovalPolicy(
-                com.pai.android.agent.runtime.ApprovalMode.FULL_AUTO
-            ),
-            deliver = true
+        if (task == null) {
+            runCatching {
+                agentTaskRunner.get().cancelTask(
+                    pending.agentTaskId,
+                    "Задача планировщика удалена до подтверждения"
+                )
+            }
+            return null
+        }
+        if (!runningTaskIds.add(task.id)) return "Задача уже выполняется"
+        val now = System.currentTimeMillis()
+        val started = task.copy(
+            lastRunAt = now,
+            lastStatus = "RUNNING",
+            lastResult = "",
+            nextRetryAt = 0L
         )
+        updateTask(task.id) { started }
+        return try {
+            val result = agentTaskRunner.get().resumeTask(
+                taskId = pending.agentTaskId,
+                approvedStepId = pending.requestId,
+                scheduledTaskId = pending.scheduledTaskId,
+                scheduledTaskName = pending.taskName,
+                approvalPolicy = TaskApprovalPolicy.fromStored(task.approvalMode)
+            )
+            handleAgentResult(started, now, result, deliver = true, allowRetry = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val error = e.message ?: e.javaClass.simpleName
+            // Часть шагов уже выполнена, поэтому автоматический перезапуск
+            // задачи с нуля недопустим: он повторил бы их побочные эффекты.
+            finishTask(started, System.currentTimeMillis(), "FAILED", error, allowRetry = false)
+            deliverResult(started, "❌ $error")
+            null
+        } finally {
+            runningTaskIds.remove(task.id)
+        }
     }
 
     suspend fun rejectApproval(pending: PendingBackgroundApproval): String? {

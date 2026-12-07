@@ -1,0 +1,19 @@
+package com.pai.android.agent.runtime
+
+import com.pai.android.data.repository.AgentTaskRepository
+import com.pai.android.data.repository.MemoryRepository
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/**
+ * Точка доступа к агентному рантайму для instrumented-тестов.
+ * Живёт только в debug-сборке и не попадает в release APK.
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface DebugAgentEntryPoint {
+    fun agentTaskRunner(): AgentTaskRunner
+    fun agentTaskRepository(): AgentTaskRepository
+    fun memoryRepository(): MemoryRepository
+}

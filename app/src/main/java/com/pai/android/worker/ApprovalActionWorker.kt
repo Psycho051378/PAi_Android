@@ -9,6 +9,7 @@ import com.pai.android.agent.TaskScheduler
 import com.pai.android.agent.runtime.BackgroundApprovalStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 
 /**
  * Обрабатывает решение пользователя по фоновому подтверждению.
@@ -30,13 +31,21 @@ class ApprovalActionWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val requestId = inputData.getString(KEY_REQUEST_ID) ?: return Result.success()
         val decision = inputData.getString(KEY_DECISION).orEmpty()
-        val pending = store.get(requestId) ?: return Result.success()
-        store.remove(requestId)
+        // Запрос остаётся в durable-очереди до успешной обработки: если процесс
+        // умрёт посреди resume, WorkManager повторит работу с того же шага.
+        val pending = store.claim(requestId) ?: return Result.success()
         notifier.cancelApproval(requestId)
 
         if (System.currentTimeMillis() > pending.expiresAt) {
             taskScheduler.expireApproval(pending)
+            store.complete(requestId)
             return Result.success()
+        }
+        // Работа истечения сработала раньше срока — повторим позже,
+        // а не будем трактовать это как отказ пользователя.
+        if (decision == "EXPIRE") {
+            store.release(requestId)
+            return Result.retry()
         }
 
         return try {
@@ -45,10 +54,16 @@ class ApprovalActionWorker @AssistedInject constructor(
             } else {
                 taskScheduler.rejectApproval(pending)
             }
+            store.complete(requestId)
             Result.success()
+        } catch (e: CancellationException) {
+            // Работа остановлена системой — вернём запрос в очередь.
+            store.release(requestId)
+            throw e
         } catch (e: Exception) {
             println("ApprovalActionWorker: ${e.message}")
-            Result.failure()
+            store.release(requestId)
+            Result.retry()
         }
     }
 }

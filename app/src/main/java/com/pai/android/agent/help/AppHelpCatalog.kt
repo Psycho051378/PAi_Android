@@ -641,7 +641,10 @@ object AppHelpCatalog {
                 • точные будильники зависят от разрешения Android и оптимизации батареи;
                 • при убитом процессе доставка может задержаться;
                 • WorkManager не гарантирует секундную точность;
-                • повторяющиеся задачи могут создать несколько записей — проверяй список.
+                • повторяющиеся задачи могут создать несколько записей — проверяй список;
+                • у задачи есть режим подтверждений: «Спрашивать», «Баланс» или «Автономно»;
+                • если действие требует подтверждения, приходит уведомление «Разрешить / Отклонить»;
+                • после «Разрешить» задача продолжается с ожидавшего шага, а не начинается заново.
             """.trimIndent(),
             bodyEn = """
                 The scheduler runs tasks by time and can repeat them.
@@ -659,7 +662,10 @@ object AppHelpCatalog {
                 • exact alarms depend on Android permission and battery optimization;
                 • delivery may be delayed if the process is killed;
                 • WorkManager does not guarantee second-level precision;
-                • repeating tasks can create multiple entries — check the list.
+                • repeating tasks can create multiple entries — check the list;
+                • each task has an approval mode: Ask, Balanced or Autonomous;
+                • if an action needs approval, a notification with Allow / Decline appears;
+                • after Allow the task resumes from the pending step instead of starting over.
             """.trimIndent()
         ),
         HelpArticle(

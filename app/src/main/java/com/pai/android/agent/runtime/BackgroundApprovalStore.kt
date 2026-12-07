@@ -48,6 +48,13 @@ class BackgroundApprovalStore @Inject constructor(
     @Volatile
     private var cache: List<PendingBackgroundApproval>? = null
 
+    /**
+     * Запросы, которые уже обрабатывает worker. Не даёт двум нажатиям
+     * на «Разрешить» запустить задачу дважды. При смерти процесса Set
+     * очищается, а запись в prefs остаётся — WorkManager повторит работу.
+     */
+    private val processing = mutableSetOf<String>()
+
     @Synchronized
     fun enqueue(
         agentTaskId: String,
@@ -93,12 +100,41 @@ class BackgroundApprovalStore @Inject constructor(
     fun get(requestId: String): PendingBackgroundApproval? =
         load().firstOrNull { it.requestId == requestId }
 
+    /**
+     * Атомарно забирает запрос в обработку. Повторный вызов для того же id
+     * вернёт null, пока не вызван [complete] или [release].
+     */
+    @Synchronized
+    fun claim(requestId: String): PendingBackgroundApproval? {
+        val found = load().firstOrNull { it.requestId == requestId } ?: return null
+        if (!processing.add(requestId)) return null
+        return found
+    }
+
+    /** Решение обработано: убираем запрос из очереди. */
+    @Synchronized
+    fun complete(requestId: String) {
+        processing.remove(requestId)
+        removeFromStore(requestId)
+    }
+
+    /** Обработка сорвалась: возвращаем запрос в очередь для повтора. */
+    @Synchronized
+    fun release(requestId: String) {
+        processing.remove(requestId)
+    }
+
     @Synchronized
     fun remove(requestId: String): PendingBackgroundApproval? {
+        processing.remove(requestId)
         val current = load()
         val found = current.firstOrNull { it.requestId == requestId } ?: return null
-        persist(current.filterNot { it.requestId == requestId })
+        removeFromStore(requestId)
         return found
+    }
+
+    private fun removeFromStore(requestId: String) {
+        persist(load().filterNot { it.requestId == requestId })
     }
 
     fun all(): List<PendingBackgroundApproval> = load()

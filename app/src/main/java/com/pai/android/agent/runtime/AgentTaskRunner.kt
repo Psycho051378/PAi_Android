@@ -249,7 +249,20 @@ class AgentTaskRunner @Inject constructor(
                 StepEffect.IRREVERSIBLE -> approvalSettings.autoApproveIrreversible
                 StepEffect.READ, StepEffect.LOCAL_WRITE -> false
             }
-            val needsApproval = policyNeedsApproval && !globalAutoApproves
+            // Точное разрешение из фонового уведомления: только этот шаг,
+            // только в этом запуске. Повторный шаг с новым id спросит снова.
+            val preApproved = stepEntity.id in request.approvedStepIds
+            val needsApproval = needsUserApproval(
+                policy = request.approvalPolicy,
+                decision = decision,
+                globalAutoApproved = globalAutoApproves,
+                stepExplicitlyApproved = preApproved
+            )
+            if (preApproved && policyNeedsApproval) {
+                println(
+                    "[agent:${currentTask.id}] step '${spec.skill}' resumed with explicit approval"
+                )
+            }
             if (needsApproval) {
                 val approvalRequest = ApprovalRequest(
                     id = stepEntity.id,
@@ -334,7 +347,8 @@ class AgentTaskRunner @Inject constructor(
             } else if (policyNeedsApproval) {
                 println(
                     "[agent:${currentTask.id}] auto-approved ${decision.effect}/${decision.group} step " +
-                        "'${spec.skill}' (task policy or global setting)"
+                        "'${spec.skill}' " +
+                        (if (preApproved) "(explicit approval)" else "(task policy or global setting)")
                 )
             }
 
@@ -650,6 +664,122 @@ class AgentTaskRunner @Inject constructor(
                 updatedAt = System.currentTimeMillis()
             )
         )
+    }
+
+    /**
+     * Продолжает именно тот план, который ждал подтверждения, с ожидающего
+     * шага. Повторно планировать задачу нельзя: пользователь разрешил
+     * конкретное действие, а не «перезапусти всё с полной автономностью».
+     */
+    suspend fun resumeTask(
+        taskId: String,
+        approvedStepId: String,
+        scheduledTaskId: String?,
+        scheduledTaskName: String?,
+        approvalPolicy: TaskApprovalPolicy
+    ): AgentRunResult = withContext(defaultDispatcher) {
+        val task = runCatching { repository.getTask(taskId) }.getOrNull()
+            ?: return@withContext AgentRunResult(
+                taskId = taskId,
+                success = false,
+                answer = "",
+                error = "Задача не найдена"
+            )
+        val steps = runCatching { repository.getSteps(taskId) }
+            .getOrDefault(emptyList())
+            .toMutableList()
+        val plan = task.planJson?.let { json ->
+            runCatching { gson.fromJson(json, TaskPlan::class.java) }.getOrNull()
+        }
+        if (plan == null || plan.steps.isEmpty() || steps.isEmpty()) {
+            return@withContext fail(
+                task,
+                "Не удалось восстановить план задачи для продолжения",
+                steps
+            )
+        }
+        if (task.status == AgentTaskStatus.COMPLETED.name) {
+            return@withContext AgentRunResult(
+                taskId = task.id,
+                success = true,
+                answer = task.answer.orEmpty()
+            )
+        }
+        val resumePoint = TaskResumePlanner.locate(
+            planStepCount = plan.steps.size,
+            steps = steps,
+            approvedStepId = approvedStepId
+        )
+        if (resumePoint == null) {
+            return@withContext fail(
+                task,
+                "Подтверждённый шаг не найден в журнале задачи",
+                steps
+            )
+        }
+        val approvedIndex = resumePoint.startIndex
+
+        // Ожидание снимаем только с шагов начиная с границы выполнения.
+        // Уже выполненные observation'ы восстановит executePlan.
+        resumePoint.stepsToReset.forEach { stepId ->
+            val index = steps.indexOfFirst { it.id == stepId }
+            if (index >= 0) {
+                val reset = steps[index].copy(status = AgentStepStatus.PENDING.name)
+                steps[index] = reset
+                repository.updateStep(reset)
+            }
+        }
+        val resumedTask = task.copy(
+            status = AgentTaskStatus.RUNNING.name,
+            updatedAt = System.currentTimeMillis()
+        )
+        repository.saveTask(resumedTask)
+        publish(resumedTask, steps)
+        println("[agent:${task.id}] resuming from approved step $approvedIndex")
+
+        val request = AgentRunRequest(
+            query = task.query,
+            context = task.context,
+            chatId = task.chatId,
+            interactiveApproval = false,
+            scheduledTask = true,
+            scheduledTaskId = scheduledTaskId,
+            scheduledTaskName = scheduledTaskName,
+            approvalPolicy = approvalPolicy,
+            approvedStepIds = setOf(approvedStepId)
+        )
+        try {
+            executePlan(
+                task = resumedTask,
+                plan = plan,
+                request = request,
+                steps = steps,
+                results = mutableMapOf(),
+                evidence = mutableListOf(),
+                startIndex = approvedIndex
+            )
+        } catch (e: CancellationException) {
+            val cancelled = resumedTask.copy(
+                status = AgentTaskStatus.CANCELLED.name,
+                error = "Отменено",
+                updatedAt = System.currentTimeMillis()
+            )
+            runCatching { repository.saveTask(cancelled) }
+            publish(cancelled, steps)
+            throw e
+        } catch (e: LinkageError) {
+            fail(
+                resumedTask,
+                "Ошибка инициализации компонента: ${e.message ?: e.javaClass.simpleName}",
+                steps
+            )
+        } catch (e: Exception) {
+            fail(
+                resumedTask,
+                e.message ?: e.javaClass.simpleName,
+                steps
+            )
+        }
     }
 
     fun approve(requestId: String): Boolean = approvalBroker.approve(requestId)
