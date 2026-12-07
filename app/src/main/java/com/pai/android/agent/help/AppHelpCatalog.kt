@@ -1031,11 +1031,11 @@ object AppHelpCatalog {
         HelpArticle(
             id = "security",
             category = HelpCategory.SECURITY,
-            route = null,
+            route = "audit_log",
             keywords = listOf(
                 "безопасн", "security", "приватн", "privacy", "токен", "token", "пароль",
                 "password", "шифр", "encrypt", "keystore", "секрет", "secret", "данн",
-                "data", "бэкап", "backup"
+                "data", "бэкап", "backup", "журнал", "audit", "подтвержд", "approval"
             ),
             titleRu = "Безопасность и приватность",
             titleEn = "Security and privacy",
@@ -1046,30 +1046,36 @@ object AppHelpCatalog {
                 • никогда не отправляй токены, пароли и API-ключи в чат, скриншоты или GitHub;
                 • для Yandex нужен только access token, client secret приложению не нужен;
                 • Yandex-токен хранится зашифрованным через Android Keystore;
-                • Xiaomi-токен хранится локально в конфигурации устройства — относись к нему
-                  как к паролю;
+                • Xiaomi-токен шифруется через Android Keystore и расшифровывается только
+                  в момент команды;
                 • API-ключи провайдеров хранятся локально;
                 • память и история хранятся на телефоне;
                 • облачные запросы уходят только выбранному AI-провайдеру;
-                • локальная модель LiteRT работает без отправки запроса в облако.
+                • локальная модель LiteRT работает без отправки запроса в облако;
+                • журнал действий хранит решения по опасным шагам (авто, подтверждено,
+                  отклонено, истекло), но не значения токенов и не текст сообщений.
 
                 Перед экспортом памяти или логов проверь, нет ли в них секретов.
                 При потере телефона смени пароли и перевыпусти токены.
+                Где смотреть журнал: Настройки → Журнал действий.
             """.trimIndent(),
             bodyEn = """
                 Rules:
                 • never send tokens, passwords or API keys to chat, screenshots or GitHub;
                 • Yandex needs only an access token; the app does not need a client secret;
                 • the Yandex token is encrypted with Android Keystore;
-                • the Xiaomi token is stored locally in the device config — treat it like a
-                  password;
+                • the Xiaomi token is encrypted with Android Keystore and decrypted only
+                  when a command is sent;
                 • provider API keys are stored locally;
                 • memory and history are stored on the phone;
                 • cloud requests go only to the selected AI provider;
-                • the local LiteRT model works without sending the request to the cloud.
+                • the local LiteRT model works without sending the request to the cloud;
+                • the action log stores decisions on dangerous steps (auto, approved,
+                  rejected, expired) but not token values or message text.
 
                 Before exporting memory or logs, check for secrets.
                 If the phone is lost, change passwords and reissue tokens.
+                Where to find the log: Settings → Action log.
             """.trimIndent()
         )
     )

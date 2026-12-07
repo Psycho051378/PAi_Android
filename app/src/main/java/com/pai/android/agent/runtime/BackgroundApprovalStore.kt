@@ -21,7 +21,11 @@ data class PendingBackgroundApproval(
     val risk: String,
     val effect: String,
     val createdAt: Long,
-    val expiresAt: Long
+    val expiresAt: Long,
+    /** Навык шага — для журнала действий; null в старых записях. */
+    val skill: String? = null,
+    /** Группа действия — для журнала действий; null в старых записях. */
+    val group: String? = null
 )
 
 /**
@@ -61,6 +65,8 @@ class BackgroundApprovalStore @Inject constructor(
         scheduledTaskId: String,
         taskName: String,
         approval: ApprovalRequest,
+        skill: String? = null,
+        group: String? = null,
         now: Long = System.currentTimeMillis()
     ): PendingBackgroundApproval {
         val pending = PendingBackgroundApproval(
@@ -73,7 +79,9 @@ class BackgroundApprovalStore @Inject constructor(
             risk = approval.risk.name,
             effect = approval.effect.name,
             createdAt = now,
-            expiresAt = now + TTL_MS
+            expiresAt = now + TTL_MS,
+            skill = skill,
+            group = group
         )
         val next = (load() + pending).takeLast(20)
         persist(next)

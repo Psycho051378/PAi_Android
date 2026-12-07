@@ -9,6 +9,7 @@ import com.google.accompanist.navigation.animation.rememberAnimatedNavController
 import com.google.accompanist.navigation.animation.composable
 import com.pai.android.ui.screens.AboutScreen
 import com.pai.android.ui.screens.AppHelpScreen
+import com.pai.android.ui.screens.AuditLogScreen
 import com.pai.android.ui.screens.LogTerminalScreen
 import com.pai.android.ui.screens.AgentTaskHistoryScreen
 import com.pai.android.ui.screens.AppearanceSettingsScreen
@@ -104,6 +105,7 @@ sealed class Screen(val route: String) {
     object Permissions : Screen("permissions")
     object PermissionsSettings : Screen("permissions_settings")
     object ApprovalSettings : Screen("approval_settings")
+    object AuditLog : Screen("audit_log")
 
 }
 
@@ -164,6 +166,16 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             ApprovalSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.AuditLog.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            AuditLogScreen(navController = navController)
         }
 
         // Настройки провайдеров - слайд горизонтально

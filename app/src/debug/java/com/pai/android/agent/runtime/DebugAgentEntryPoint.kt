@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.AgentTaskRepository
 import com.pai.android.data.repository.MemoryRepository
 import dagger.hilt.EntryPoint
@@ -16,4 +17,5 @@ interface DebugAgentEntryPoint {
     fun agentTaskRunner(): AgentTaskRunner
     fun agentTaskRepository(): AgentTaskRepository
     fun memoryRepository(): MemoryRepository
+    fun actionAuditRepository(): ActionAuditRepository
 }

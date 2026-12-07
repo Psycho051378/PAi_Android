@@ -52,6 +52,12 @@
 - **Context engine** — Circular buffer of recent events fed to AI for contextual awareness
 - **Notification system status** — Always included in AI context: listener active, proactive mode, forward-to-chat, buffer size
 
+### 🔐 Security & privacy
+- **Encrypted secrets** — Xiaomi MiIO and Yandex IoT tokens are encrypted with Android Keystore; legacy plaintext Xiaomi tokens are migrated on startup
+- **Scoped approvals** — Ask / Balanced / Autonomous policies per task, with Allow / Decline notifications for background work
+- **Action audit log** — Local log of auto-approved, confirmed, rejected and expired dangerous steps; secrets and message content are redacted
+- **Local data** — Memory, chats and the audit log stay on the device; cloud requests go only to the configured AI provider
+
 ### 💾 Memory System
 - **Long-term memory** — Persistent storage of facts with confidence scoring
 - **Daily memory** — Automatic daily notes and summaries

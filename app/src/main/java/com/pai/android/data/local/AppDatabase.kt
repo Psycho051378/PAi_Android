@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.pai.android.data.model.ActionAuditEntity
 import com.pai.android.data.model.AgentStepEntity
 import com.pai.android.data.model.AgentTaskEntity
 import com.pai.android.data.model.Attachment
@@ -58,9 +59,10 @@ import com.pai.android.data.model.SmartHomeNetwork
         GraphAlias::class,
         GraphRelation::class,
         GraphAttribute::class,
-        GraphQueryPlanCache::class
+        GraphQueryPlanCache::class,
+        ActionAuditEntity::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -93,6 +95,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun memorySupportDao(): MemorySupportDao
 
     abstract fun memoryGraphDao(): MemoryGraphDao
+
+    abstract fun actionAuditDao(): ActionAuditDao
 
     companion object {
         const val DATABASE_NAME = "pai_database"
@@ -679,6 +683,34 @@ internal val MIGRATION_27_28 = object : Migration(27, 28) {
         """)
 
         println("✅ MIGRATION_27_28: Граф памяти создан")
+    }
+}
+
+// Миграция 28 → 29: локальный журнал решений по действиям агента
+internal val MIGRATION_28_29 = object : Migration(28, 29) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        println("🔄 MIGRATION_28_29: Создаём журнал действий")
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `action_audit` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `taskId` TEXT NOT NULL,
+                `taskName` TEXT NOT NULL,
+                `stepId` TEXT,
+                `stepTitle` TEXT NOT NULL,
+                `skill` TEXT NOT NULL,
+                `effect` TEXT NOT NULL,
+                `risk` TEXT NOT NULL,
+                `group` TEXT NOT NULL,
+                `decision` TEXT NOT NULL,
+                `reason` TEXT NOT NULL,
+                `paramsPreview` TEXT NOT NULL
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_action_audit_createdAt` ON `action_audit` (`createdAt`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_action_audit_taskId` ON `action_audit` (`taskId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_action_audit_decision` ON `action_audit` (`decision`)")
+        println("✅ MIGRATION_28_29: Журнал действий создан")
     }
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Extension
@@ -147,6 +148,14 @@ fun SettingsScreen(
             icon = Icons.Default.Security,
             route = Screen.ApprovalSettings.route,
             color = Color(0xFFFF7A7A)
+        ),
+        SettingsItem(
+            id = "audit_log",
+            title = stringResource(R.string.settings_audit_log),
+            description = stringResource(R.string.settings_audit_log_desc),
+            icon = Icons.Default.History,
+            route = Screen.AuditLog.route,
+            color = Color(0xFF90A4AE)
         ),
         SettingsItem(
             id = "ai_providers",
@@ -339,6 +348,7 @@ fun SettingsScreen(
                                 Screen.AppearanceSettings.route,
                                 Screen.PermissionsSettings.route,
                                 Screen.ApprovalSettings.route,
+                                Screen.AuditLog.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
                                 Screen.Projects.route,

@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.pai.android.data.local.AppDatabase
+import com.pai.android.data.local.ActionAuditDao
 import com.pai.android.data.local.AttachmentDao
 import com.pai.android.data.local.MIGRATION_19_20
 import com.pai.android.data.local.MIGRATION_20_21
@@ -14,6 +15,7 @@ import com.pai.android.data.local.MIGRATION_24_25
 import com.pai.android.data.local.MIGRATION_25_26
 import com.pai.android.data.local.MIGRATION_26_27
 import com.pai.android.data.local.MIGRATION_27_28
+import com.pai.android.data.local.MIGRATION_28_29
 import com.pai.android.data.local.ManufacturerAuthDao
 import com.pai.android.data.local.SmartHomeDao
 import com.pai.android.data.repository.SmartHomeRepository
@@ -594,7 +596,7 @@ object AppModule {
             AppDatabase::class.java,
             "pai_database"
         )
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28) // Явные миграции 1→22, 24→28 (v23 destructive fallback)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29) // Явные миграции 1→22, 24→29 (v23 destructive fallback)
         .fallbackToDestructiveMigration() // Уничтожает БД при несовпадении схемы (резерв)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -691,6 +693,12 @@ object AppModule {
     @Singleton
     fun provideMemoryGraphDao(database: AppDatabase): com.pai.android.data.local.MemoryGraphDao {
         return database.memoryGraphDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideActionAuditDao(database: AppDatabase): ActionAuditDao {
+        return database.actionAuditDao()
     }
 
     @Provides

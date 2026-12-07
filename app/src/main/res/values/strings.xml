@@ -156,6 +156,8 @@
     <!-- Approvals -->
     <string name="settings_approvals">Подтверждения</string>
     <string name="settings_approvals_desc">Голосовой режим без диалогов подтверждения</string>
+    <string name="settings_audit_log">Журнал действий</string>
+    <string name="settings_audit_log_desc">Какие действия агент выполнил автоматически или с подтверждением</string>
     <string name="approval_title">Подтверждения действий</string>
     <string name="approval_warning">Автоподтверждение ускоряет голосовые команды, но снижает контроль. Включай только если понимаешь последствия.</string>
     <string name="approval_external">Не спрашивать для внешних команд</string>
@@ -163,6 +165,22 @@
     <string name="approval_irreversible">Не спрашивать для необратимых действий</string>
     <string name="approval_irreversible_desc">Удаление памяти, файлов, устройств и приложений без диалога. Отменить это нельзя.</string>
     <string name="approval_note">По умолчанию агент спрашивает перед внешними и необратимыми действиями. Оба переключателя вместе отключают все подтверждения — это удобно для голоса, но требует доверия к агенту.</string>
+    <string name="audit_title">Журнал действий</string>
+    <string name="audit_empty">Пока нет записей. Здесь появятся действия, которые агент выполнил автоматически или после подтверждения.</string>
+    <string name="audit_clear">Очистить журнал</string>
+    <string name="audit_clear_confirm">Удалить все записи журнала? Это не отменит уже выполненные действия.</string>
+    <string name="audit_filter_all">Все</string>
+    <string name="audit_filter_auto">Авто</string>
+    <string name="audit_filter_approved">Подтверждено</string>
+    <string name="audit_filter_rejected">Отклонено</string>
+    <string name="audit_decision_auto_policy">Авто по политике</string>
+    <string name="audit_decision_auto_global">Авто по настройке</string>
+    <string name="audit_decision_queued">Ждёт подтверждения</string>
+    <string name="audit_decision_user_approved">Подтверждено</string>
+    <string name="audit_decision_user_rejected">Отклонено</string>
+    <string name="audit_decision_expired">Истекло</string>
+    <string name="audit_decision_blocked">Заблокировано</string>
+    <string name="audit_task_chat">Чат</string>
 
     <!-- Permissions -->
     <string name="settings_permissions">Разрешения</string>

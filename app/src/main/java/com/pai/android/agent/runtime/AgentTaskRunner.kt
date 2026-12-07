@@ -11,6 +11,8 @@ import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
 import com.pai.android.data.model.AgentStepEntity
 import com.pai.android.data.model.AgentTaskEntity
+import com.pai.android.data.model.AuditDecision
+import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.AgentTaskRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -43,6 +45,7 @@ private const val MAX_REPLANS = 2
 class AgentTaskRunner @Inject constructor(
     private val planner: AgentPlanner,
     private val repository: AgentTaskRepository,
+    private val actionAudit: ActionAuditRepository,
     private val planFactory: AgentPlanFactory,
     private val validator: AgentPlanValidator,
     private val executor: AgentStepExecutor,
@@ -282,9 +285,20 @@ class AgentTaskRunner @Inject constructor(
                             scheduledTaskId = scheduledTaskId,
                             taskName = request.scheduledTaskName
                                 ?: request.query.take(60),
-                            approval = approvalRequest
+                            approval = approvalRequest,
+                            skill = spec.skill,
+                            group = decision.group.name
                         )
                         schedulerNotifier.postApproval(pending)
+                        auditStep(
+                            currentTask,
+                            request,
+                            stepEntity,
+                            spec,
+                            decision,
+                            AuditDecision.APPROVAL_QUEUED,
+                            "Ожидает подтверждения в уведомлении"
+                        )
                         stepEntity = stepEntity.copy(
                             status = AgentStepStatus.AWAITING_APPROVAL.name
                         )
@@ -311,6 +325,15 @@ class AgentTaskRunner @Inject constructor(
                     )
                     steps[index] = stepEntity
                     repository.updateStep(stepEntity)
+                    auditStep(
+                        currentTask,
+                        request,
+                        stepEntity,
+                        spec,
+                        decision,
+                        AuditDecision.BLOCKED,
+                        "Фоновый запуск без возможности подтверждения"
+                    )
                     return fail(
                         currentTask,
                         "Шаг ${spec.index + 1} требует подтверждения; включите автоподтверждение для голосового режима",
@@ -337,8 +360,26 @@ class AgentTaskRunner @Inject constructor(
                     )
                     steps[index] = stepEntity
                     repository.updateStep(stepEntity)
+                    auditStep(
+                        currentTask,
+                        request,
+                        stepEntity,
+                        spec,
+                        decision,
+                        AuditDecision.USER_REJECTED,
+                        "Отклонено пользователем"
+                    )
                     return fail(currentTask, "Шаг ${spec.index + 1} отклонён пользователем", steps)
                 }
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    AuditDecision.USER_APPROVED,
+                    "Подтверждено пользователем"
+                )
                 currentTask = currentTask.copy(
                     status = AgentTaskStatus.RUNNING.name,
                     updatedAt = System.currentTimeMillis()
@@ -349,6 +390,31 @@ class AgentTaskRunner @Inject constructor(
                     "[agent:${currentTask.id}] auto-approved ${decision.effect}/${decision.group} step " +
                         "'${spec.skill}' " +
                         (if (preApproved) "(explicit approval)" else "(task policy or global setting)")
+                )
+            }
+
+            // Журнал авто-решений: подтверждение не спрашивали, но действие
+            // изменяющее. Чтение сюда не пишем, чтобы журнал не разрастался.
+            val autoOutcome = when {
+                needsApproval -> null
+                preApproved -> AuditDecision.USER_APPROVED
+                policyNeedsApproval && globalAutoApproves -> AuditDecision.AUTO_APPROVED_GLOBAL
+                decision.effect != StepEffect.READ -> AuditDecision.AUTO_APPROVED_POLICY
+                else -> null
+            }
+            if (autoOutcome != null) {
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    autoOutcome,
+                    when (autoOutcome) {
+                        AuditDecision.USER_APPROVED -> "Подтверждено ранее в уведомлении"
+                        AuditDecision.AUTO_APPROVED_GLOBAL -> "Глобальное автоподтверждение"
+                        else -> "Политика задачи: ${request.approvalPolicy.mode.name}"
+                    }
                 )
             }
 
@@ -923,6 +989,31 @@ class AgentTaskRunner @Inject constructor(
             }
         }
         return "${step.skill}: ${safeParams.entries.joinToString(", ") { "${it.key}=${it.value}" }}"
+    }
+
+    /** Пишет решение по шагу в локальный журнал; сбой журнала задачу не ломает. */
+    private suspend fun auditStep(
+        task: AgentTaskEntity,
+        request: AgentRunRequest,
+        step: AgentStepEntity,
+        spec: TaskStepSpec,
+        decision: ActionDecision,
+        outcome: AuditDecision,
+        reason: String
+    ) {
+        actionAudit.record(
+            taskId = task.id,
+            taskName = request.scheduledTaskName.orEmpty(),
+            stepId = step.id,
+            stepTitle = spec.title,
+            skill = spec.skill,
+            effect = decision.effect.name,
+            risk = decision.risk.name,
+            group = decision.group.name,
+            decision = outcome,
+            reason = reason,
+            params = spec.params
+        )
     }
 
     private fun publish(task: AgentTaskEntity, steps: List<AgentStepEntity>) {

@@ -776,6 +776,8 @@
     <!-- Approvals -->
     <string name="settings_approvals">Approvals</string>
     <string name="settings_approvals_desc">Voice mode without confirmation dialogs</string>
+    <string name="settings_audit_log">Action log</string>
+    <string name="settings_audit_log_desc">Which actions the agent ran automatically or with your approval</string>
     <string name="approval_title">Action approvals</string>
     <string name="approval_warning">Auto-approval speeds up voice commands but reduces control. Enable it only if you understand the consequences.</string>
     <string name="approval_external">Don\'t ask for external commands</string>
@@ -783,6 +785,22 @@
     <string name="approval_irreversible">Don\'t ask for irreversible actions</string>
     <string name="approval_irreversible_desc">Deleting memory, files, devices and apps without a dialog. This cannot be undone.</string>
     <string name="approval_note">By default the agent asks before external and irreversible actions. Both switches together disable all confirmations — convenient for voice, but only if you trust the agent.</string>
+    <string name="audit_title">Action log</string>
+    <string name="audit_empty">No entries yet. Actions the agent runs automatically or after approval will appear here.</string>
+    <string name="audit_clear">Clear log</string>
+    <string name="audit_clear_confirm">Delete all log entries? This will not undo actions that already ran.</string>
+    <string name="audit_filter_all">All</string>
+    <string name="audit_filter_auto">Auto</string>
+    <string name="audit_filter_approved">Approved</string>
+    <string name="audit_filter_rejected">Rejected</string>
+    <string name="audit_decision_auto_policy">Auto by policy</string>
+    <string name="audit_decision_auto_global">Auto by setting</string>
+    <string name="audit_decision_queued">Awaiting approval</string>
+    <string name="audit_decision_user_approved">Approved</string>
+    <string name="audit_decision_user_rejected">Rejected</string>
+    <string name="audit_decision_expired">Expired</string>
+    <string name="audit_decision_blocked">Blocked</string>
+    <string name="audit_task_chat">Chat</string>
 
     <!-- Permissions screen -->
     <string name="settings_permissions">Permissions</string>

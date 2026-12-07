@@ -6,6 +6,8 @@ import com.pai.android.agent.runtime.AgentRunResult
 import com.pai.android.agent.runtime.AgentTaskRunner
 import com.pai.android.agent.runtime.PendingBackgroundApproval
 import com.pai.android.agent.runtime.TaskApprovalPolicy
+import com.pai.android.data.model.AuditDecision
+import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.MemoryRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +50,8 @@ class TaskScheduler @Inject constructor(
     private val resultStore: SchedulerResultStore,
     private val notifier: SchedulerNotifier,
     private val alarmScheduler: SchedulerAlarmScheduler,
-    private val runHistory: SchedulerRunHistory
+    private val runHistory: SchedulerRunHistory,
+    private val actionAudit: ActionAuditRepository
 ) {
     private val _tasks = MutableStateFlow(ScheduledTask.DEFAULT_TASKS)
     val tasks: StateFlow<List<ScheduledTask>> = _tasks.asStateFlow()
@@ -483,6 +486,7 @@ class TaskScheduler @Inject constructor(
     }
 
     suspend fun rejectApproval(pending: PendingBackgroundApproval): String? {
+        auditPending(pending, AuditDecision.USER_REJECTED, "Отклонено из уведомления")
         runCatching {
             agentTaskRunner.get().cancelTask(pending.agentTaskId, "Отклонено пользователем")
         }
@@ -496,6 +500,7 @@ class TaskScheduler @Inject constructor(
     }
 
     suspend fun expireApproval(pending: PendingBackgroundApproval): String? {
+        auditPending(pending, AuditDecision.EXPIRED, "Подтверждение не получено")
         runCatching {
             agentTaskRunner.get().cancelTask(pending.agentTaskId, "Подтверждение истекло")
         }
@@ -506,6 +511,25 @@ class TaskScheduler @Inject constructor(
         finishTask(task, System.currentTimeMillis(), "EXPIRED", error)
         deliverResult(task, "❌ $error")
         return null
+    }
+
+    private suspend fun auditPending(
+        pending: PendingBackgroundApproval,
+        outcome: AuditDecision,
+        reason: String
+    ) {
+        actionAudit.record(
+            taskId = pending.agentTaskId,
+            taskName = pending.taskName,
+            stepId = pending.requestId,
+            stepTitle = pending.title,
+            skill = pending.skill.orEmpty(),
+            effect = pending.effect,
+            risk = pending.risk,
+            group = pending.group.orEmpty(),
+            decision = outcome,
+            reason = reason
+        )
     }
 
     fun addTask(task: ScheduledTask) {
