@@ -830,6 +830,8 @@
     <string name="rag_indexed_file">Indexed: %1$s, chunks: %2$d</string>
     <string name="rag_indexed_folder">Files: %1$d, chunks: %2$d</string>
     <string name="rag_indexed_memory">Memory indexed: %1$d chunks</string>
+    <string name="rag_auto_title">Search documents automatically</string>
+    <string name="rag_auto_desc">When a query mentions words from indexed files, include the retrieved fragments in the answer context.</string>
     <string name="rag_deleted">Removed from the index</string>
     <string name="rag_cleared">Index cleared</string>
     <string name="rag_nothing_indexed">No files to index</string>

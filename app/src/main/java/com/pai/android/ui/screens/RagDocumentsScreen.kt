@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -77,6 +78,7 @@ fun RagDocumentsScreen(navController: NavController) {
     val viewModel: RagDocumentsViewModel = hiltViewModel()
     val documents by viewModel.documents.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val autoEnabled by viewModel.autoEnabled.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var folder by remember { mutableStateOf("documents") }
     var query by remember { mutableStateOf("") }
@@ -140,6 +142,13 @@ fun RagDocumentsScreen(navController: NavController) {
                     RagIntroCard(
                         documents = documents.size,
                         chunks = documents.sumOf { it.chunkCount }
+                    )
+                }
+
+                item {
+                    RagAutoCard(
+                        enabled = autoEnabled,
+                        onEnabledChange = viewModel::setAutoEnabled
                     )
                 }
 
@@ -303,6 +312,37 @@ private fun RagIntroCard(documents: Int, chunks: Int) {
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
+        }
+    }
+}
+
+@Composable
+private fun RagAutoCard(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit
+) {
+    Card {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.rag_auto_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.rag_auto_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(checked = enabled, onCheckedChange = onEnabledChange)
         }
     }
 }

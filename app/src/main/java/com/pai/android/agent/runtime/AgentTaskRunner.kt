@@ -9,11 +9,14 @@ import com.pai.android.agent.PlannerStep
 import com.pai.android.agent.SchedulerNotifier
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
+import com.pai.android.agent.rag.RagContextBuilder
+import com.pai.android.agent.rag.RagSettings
 import com.pai.android.data.model.AgentStepEntity
 import com.pai.android.data.model.AgentTaskEntity
 import com.pai.android.data.model.AuditDecision
 import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.AgentTaskRepository
+import com.pai.android.data.repository.RagRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,8 @@ class AgentTaskRunner @Inject constructor(
     private val planner: AgentPlanner,
     private val repository: AgentTaskRepository,
     private val actionAudit: ActionAuditRepository,
+    private val ragRepository: RagRepository,
+    private val ragSettings: RagSettings,
     private val planFactory: AgentPlanFactory,
     private val validator: AgentPlanValidator,
     private val executor: AgentStepExecutor,
@@ -75,11 +80,14 @@ class AgentTaskRunner @Inject constructor(
     suspend fun run(incomingRequest: AgentRunRequest): AgentRunResult = withContext(defaultDispatcher) {
         // У запланированной задачи свой chatId и свой смысл: не трактуем
         // новый запуск как «повтори прошлую задачу».
-        val request = if (incomingRequest.scheduledTask) {
+        var request = if (incomingRequest.scheduledTask) {
             incomingRequest
         } else {
             resolveRetryRequest(incomingRequest)
         }
+        // Если в запросе встречаются термины из проиндексированных документов,
+        // добавляем найденные фрагменты в контекст до планирования.
+        request = withRagContext(request)
         val now = System.currentTimeMillis()
         val taskId = UUID.randomUUID().toString()
         var task = AgentTaskEntity(
@@ -192,6 +200,40 @@ class AgentTaskRunner @Inject constructor(
             println("[agent:$taskId] fatal: ${e.message}")
             val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())
             fail(task, e.message ?: e.javaClass.simpleName, steps)
+        }
+    }
+
+    /**
+     * Автоматический локальный RAG: если запрос пересекается с индексом
+     * документов, кладём лучшие фрагменты в контекст. Сами документы никуда
+     * не уходят, пока модель не готовит ответ.
+     */
+    private suspend fun withRagContext(request: AgentRunRequest): AgentRunRequest {
+        if (request.scheduledTask) return request
+        if (!ragSettings.autoContextEnabled) return request
+        if (request.query.length < 6) return request
+        return try {
+            if (!ragRepository.hasDocuments()) return request
+            val hits = ragRepository.search(request.query, limit = RagContextBuilder.MAX_HITS)
+            if (!RagContextBuilder.shouldInject(request.query, hits)) return request
+            val block = RagContextBuilder.format(request.query, hits)
+            if (block.isBlank()) return request
+            println(
+                "[agent] auto-rag: ${hits.size} fragment(s), best=" +
+                    String.format(java.util.Locale.ROOT, "%.2f", hits.first().score)
+            )
+            request.copy(
+                context = buildString {
+                    appendLine(block)
+                    appendLine()
+                    append(request.context)
+                }.take(12_000)
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("[agent] auto-rag error: ${e.message}")
+            request
         }
     }
 

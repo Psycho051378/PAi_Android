@@ -52,4 +52,7 @@ interface RagDao {
 
     @Query("SELECT COUNT(*) FROM rag_documents")
     suspend fun documentCount(): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM rag_documents)")
+    suspend fun hasDocuments(): Boolean
 }

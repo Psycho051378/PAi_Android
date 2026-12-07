@@ -210,6 +210,8 @@
     <string name="rag_indexed_file">Проиндексировано: %1$s, фрагментов: %2$d</string>
     <string name="rag_indexed_folder">Файлов: %1$d, фрагментов: %2$d</string>
     <string name="rag_indexed_memory">Память проиндексирована: фрагментов %1$d</string>
+    <string name="rag_auto_title">Искать в документах автоматически</string>
+    <string name="rag_auto_desc">Если запрос содержит слова из проиндексированных файлов, добавлять найденные фрагменты в контекст ответа.</string>
     <string name="rag_deleted">Удалено из индекса</string>
     <string name="rag_cleared">Индекс очищен</string>
     <string name="rag_nothing_indexed">Нет файлов для индексации</string>

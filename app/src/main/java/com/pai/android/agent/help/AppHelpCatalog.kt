@@ -635,7 +635,11 @@ object AppHelpCatalog {
                 • «Индексировать папку» — папка внутри workspace: documents, projects,
                   reports или data;
                 • спроси агента «найди в документах…» или «что сказано про…» — он вызовет
-                  навык rag и ответит по найденным фрагментам.
+                  навык rag и ответит по найденным фрагментам;
+                • автопоиск включён по умолчанию: если запрос содержит слова из
+                  проиндексированных файлов, лучшие фрагменты добавляются в контекст
+                  ответа; переключатель «Искать в документах автоматически» находится
+                  на экране RAG.
 
                 Форматы: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
                 Лимит одного файла — 2 МБ. PDF и DOCX пока не индексируются.
@@ -657,7 +661,10 @@ object AppHelpCatalog {
                 • "Index folder" — a folder inside the workspace: documents, projects,
                   reports or data;
                 • ask the agent "find in my documents…" or "what is said about…" — it calls
-                  the rag skill and answers from the retrieved fragments.
+                  the rag skill and answers from the retrieved fragments;
+                • automatic retrieval is on by default: when a query mentions words from
+                  indexed files, the best fragments are added to the answer context;
+                  the "Search documents automatically" switch is on the RAG screen.
 
                 Formats: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
                 One file is limited to 2 MB. PDF and DOCX are not indexed yet.

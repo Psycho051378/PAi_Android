@@ -46,6 +46,8 @@ class RagRepository @Inject constructor(
 
     suspend fun stats(): Pair<Int, Int> = dao.documentCount() to dao.chunkCount()
 
+    suspend fun hasDocuments(): Boolean = dao.hasDocuments()
+
     suspend fun indexText(
         sourceKey: String,
         title: String,

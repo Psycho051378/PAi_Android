@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pai.android.R
 import com.pai.android.agent.rag.RagIndexer
+import com.pai.android.agent.rag.RagSettings
 import com.pai.android.data.model.RagDocumentEntity
 import com.pai.android.data.model.RagHit
 import com.pai.android.data.repository.RagRepository
@@ -36,7 +37,8 @@ data class RagUiState(
 class RagDocumentsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: RagRepository,
-    private val indexer: RagIndexer
+    private val indexer: RagIndexer,
+    private val settings: RagSettings
 ) : ViewModel() {
 
     val documents: StateFlow<List<RagDocumentEntity>> =
@@ -48,6 +50,14 @@ class RagDocumentsViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(RagUiState())
     val state: StateFlow<RagUiState> = _state.asStateFlow()
+
+    private val _autoEnabled = MutableStateFlow(settings.autoContextEnabled)
+    val autoEnabled: StateFlow<Boolean> = _autoEnabled.asStateFlow()
+
+    fun setAutoEnabled(enabled: Boolean) {
+        settings.autoContextEnabled = enabled
+        _autoEnabled.value = enabled
+    }
 
     fun indexMemory() {
         if (_state.value.busy) return
