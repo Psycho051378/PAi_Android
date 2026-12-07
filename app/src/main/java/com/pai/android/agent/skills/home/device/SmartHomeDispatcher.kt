@@ -3,6 +3,7 @@ package com.pai.android.agent.skills.home.device
 import com.pai.android.data.model.DeviceProtocol
 import com.pai.android.data.model.DeviceType
 import com.pai.android.data.model.SmartHomeDevice
+import com.pai.android.agent.skills.home.security.SecretCipher
 import com.pai.android.data.repository.SmartHomeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -27,7 +28,8 @@ import javax.inject.Singleton
 @Singleton
 class SmartHomeDispatcher @Inject constructor(
     private val repository: SmartHomeRepository,
-    private val router: DeviceControllerRouter
+    private val router: DeviceControllerRouter,
+    private val secretCipher: SecretCipher
 ) {
 
     companion object {
@@ -634,6 +636,8 @@ class SmartHomeDispatcher @Inject constructor(
         return try {
             val json = JSONObject(deviceConfig)
             json.optString("miio_token", null)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { secretCipher.decrypt(it) }
         } catch (e: Exception) {
             null
         }

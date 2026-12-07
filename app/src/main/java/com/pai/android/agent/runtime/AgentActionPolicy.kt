@@ -56,7 +56,7 @@ class AgentActionPolicy @Inject constructor() {
                     RiskLevel.CRITICAL,
                     true,
                     "запуск сгенерированного кода проекта"
-                )
+                ).copy(group = ActionGroup.CODE)
 
             // Legacy-движок непрозрачен: внутри он может вызвать навык,
             // который делает внешнее действие. Поэтому не считаем его READ.
@@ -170,7 +170,12 @@ class AgentActionPolicy @Inject constructor() {
             }
 
             "python", "skill_forge" ->
-                decision(StepEffect.IRREVERSIBLE, RiskLevel.CRITICAL, true, "исполнение сгенерированного кода")
+                decision(
+                    StepEffect.IRREVERSIBLE,
+                    RiskLevel.CRITICAL,
+                    true,
+                    "исполнение сгенерированного кода"
+                ).copy(group = ActionGroup.CODE)
 
             else -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "неизвестный навык — подтверждение")
         }

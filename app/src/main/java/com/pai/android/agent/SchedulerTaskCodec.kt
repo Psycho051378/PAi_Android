@@ -24,7 +24,8 @@ object SchedulerTaskCodec {
         val createdAt: Long = 0L,
         val lastStatus: String? = null,
         val lastResult: String? = null,
-        val lastNotifiedAt: Long = 0L
+        val lastNotifiedAt: Long = 0L,
+        val approvalMode: String? = null
     )
 
     private val gson = Gson()
@@ -42,7 +43,8 @@ object SchedulerTaskCodec {
                 createdAt = it.createdAt,
                 lastStatus = it.lastStatus,
                 lastResult = it.lastResult,
-                lastNotifiedAt = it.lastNotifiedAt
+                lastNotifiedAt = it.lastNotifiedAt,
+                approvalMode = it.approvalMode
             )
         })
         return gson.toJson(snapshot)
@@ -75,7 +77,11 @@ object SchedulerTaskCodec {
                 createdAt = created,
                 lastStatus = if (status == "RUNNING") "FAILED" else status,
                 lastResult = dto.lastResult.orEmpty(),
-                lastNotifiedAt = dto.lastNotifiedAt.coerceAtLeast(0)
+                lastNotifiedAt = dto.lastNotifiedAt.coerceAtLeast(0),
+                approvalMode = dto.approvalMode
+                    ?.uppercase()
+                    ?.takeIf { it in setOf("ASK_EVERY", "BALANCED", "FULL_AUTO") }
+                    ?: "BALANCED"
             )
         }
     }

@@ -173,7 +173,7 @@ fun SchedulerTasksScreen(navController: NavHostController) {
     if (showEditDialog) {
         TaskEditDialog(
             task = editingTask,
-            onSave = { name, prompt, cron, interval ->
+            onSave = { name, prompt, cron, interval, approvalMode ->
                 val scheduler = taskScheduler ?: return@TaskEditDialog
                 val existing = editingTask
                 val id = existing?.id
@@ -188,7 +188,8 @@ fun SchedulerTasksScreen(navController: NavHostController) {
                     prompt = prompt,
                     cronExpression = if (interval > 0) "" else cron,
                     intervalMinutes = interval,
-                    enabled = existing?.enabled ?: true
+                    enabled = existing?.enabled ?: true,
+                    approvalMode = approvalMode
                 )
                 scheduler.addTask(newTask)
                 showEditDialog = false
@@ -294,7 +295,7 @@ private fun TaskCard(
 @Composable
 private fun TaskEditDialog(
     task: ScheduledTask?,
-    onSave: (name: String, prompt: String, cron: String, interval: Int) -> Unit,
+    onSave: (name: String, prompt: String, cron: String, interval: Int, approvalMode: String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var name by remember(task) { mutableStateOf(task?.name ?: "") }
@@ -302,6 +303,14 @@ private fun TaskEditDialog(
     var intervalMinutes by remember(task) { mutableStateOf(task?.intervalMinutes?.takeIf { it > 0 } ?: 5) }
     var useInterval by remember(task) { mutableStateOf(task?.isInterval ?: false) }
     var scheduleDirty by remember(task) { mutableStateOf(false) }
+    var approvalMode by remember(task) {
+        mutableStateOf(
+            task?.approvalMode
+                ?.uppercase()
+                ?.takeIf { it in setOf("ASK_EVERY", "BALANCED", "FULL_AUTO") }
+                ?: "BALANCED"
+        )
+    }
 
     val originalCron = task?.cronExpression.orEmpty()
     val cron = task?.cronExpression ?: "09:00"
@@ -410,6 +419,33 @@ private fun TaskEditDialog(
                     }
                 }
 
+                Text(
+                    stringResource(R.string.scheduler_approval_label),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                PaiChipRow(contentPadding = PaddingValues(0.dp)) {
+                    listOf(
+                        "ASK_EVERY" to stringResource(R.string.scheduler_approval_ask),
+                        "BALANCED" to stringResource(R.string.scheduler_approval_balanced),
+                        "FULL_AUTO" to stringResource(R.string.scheduler_approval_full)
+                    ).forEach { (mode, label) ->
+                        PaiFilterChip(
+                            selected = approvalMode == mode,
+                            label = label,
+                            onClick = { approvalMode = mode }
+                        )
+                    }
+                }
+                Text(
+                    text = when (approvalMode) {
+                        "ASK_EVERY" -> stringResource(R.string.scheduler_approval_ask_desc)
+                        "FULL_AUTO" -> stringResource(R.string.scheduler_approval_full_desc)
+                        else -> stringResource(R.string.scheduler_approval_balanced_desc)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.scheduler_at), style = MaterialTheme.typography.bodyMedium)
                     OutlinedButton(onClick = { showTimePicker = true }) {
@@ -467,7 +503,8 @@ private fun TaskEditDialog(
                             name,
                             prompt,
                             effective,
-                            if (useInterval) intervalMinutes else 0
+                            if (useInterval) intervalMinutes else 0,
+                            approvalMode
                         )
                     }
                 }

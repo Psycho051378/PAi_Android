@@ -2,6 +2,7 @@ package com.pai.android.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pai.android.agent.skills.home.security.SecretCipher
 import com.pai.android.agent.skills.home.yandex.YandexAuthRepository
 import com.pai.android.agent.skills.home.yandex.YandexSyncManager
 import com.pai.android.data.local.SmartHomeDao
@@ -21,7 +22,8 @@ import javax.inject.Inject
 
 data class MiioDeviceEntry(
     val device: SmartHomeDevice,
-    val token: String = ""
+    val token: String = "",
+    val savedToken: String = ""
 )
 
 data class TpLinkCredentials(
@@ -52,7 +54,8 @@ class ManufacturerSettingsViewModel @Inject constructor(
     private val smartHomeDao: SmartHomeDao,
     private val manufacturerRepository: ManufacturerRepository,
     private val yandexAuthRepository: YandexAuthRepository,
-    private val yandexSyncManager: YandexSyncManager
+    private val yandexSyncManager: YandexSyncManager,
+    private val secretCipher: SecretCipher
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ManufacturerUiState())
@@ -86,7 +89,8 @@ class ManufacturerSettingsViewModel @Inject constructor(
                     }
 
                 val entries = miioDevices.map { device ->
-                    MiioDeviceEntry(device = device, token = storedToken(device))
+                    val token = storedToken(device)
+                    MiioDeviceEntry(device = device, token = token, savedToken = token)
                 }
 
                 _state.value = _state.value.copy(devices = entries)
@@ -298,7 +302,12 @@ class ManufacturerSettingsViewModel @Inject constructor(
                     JSONObject(target.deviceConfig)
                 } catch (e: Exception) { JSONObject() }
 
-                config.put("miio_token", token)
+                val encrypted = secretCipher.encrypt(token)
+                if (encrypted == null) {
+                    println("ManufacturerSettingsVM: не удалось зашифровать MiIO-токен")
+                    return@map target
+                }
+                config.put("miio_token", encrypted)
                 target.copy(
                     protocol = resolveMiioProtocol(target),
                     deviceConfig = config.toString()
@@ -356,7 +365,8 @@ class ManufacturerSettingsViewModel @Inject constructor(
 
     private fun storedToken(device: SmartHomeDevice): String {
         return try {
-            JSONObject(device.deviceConfig).optString("miio_token", "")
+            val raw = JSONObject(device.deviceConfig).optString("miio_token", "")
+            secretCipher.decrypt(raw)
         } catch (e: Exception) { "" }
     }
 }

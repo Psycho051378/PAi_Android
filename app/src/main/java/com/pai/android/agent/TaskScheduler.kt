@@ -3,6 +3,7 @@ package com.pai.android.agent
 import com.pai.android.PaiApplication
 import com.pai.android.agent.runtime.AgentRunRequest
 import com.pai.android.agent.runtime.AgentTaskRunner
+import com.pai.android.agent.runtime.TaskApprovalPolicy
 import com.pai.android.data.repository.MemoryRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -232,7 +233,8 @@ class TaskScheduler @Inject constructor(
                             context = context,
                             chatId = "scheduler_${task.id}",
                             interactiveApproval = false,
-                            scheduledTask = true
+                            scheduledTask = true,
+                            approvalPolicy = TaskApprovalPolicy.fromStored(task.approvalMode)
                         )
                     )
                     if (result.success) {

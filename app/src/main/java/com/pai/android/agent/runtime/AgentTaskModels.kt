@@ -140,12 +140,69 @@ data class TaskPlan(
     val riskLevel: RiskLevel = RiskLevel.LOW
 )
 
+/**
+ * Группа действий для политики подтверждений. Она шире, чем StepEffect:
+ * позволяет отдельно разрешать чтение, локальную запись, внешние действия,
+ * удаление и исполнение кода.
+ */
+enum class ActionGroup {
+    READ,
+    LOCAL_WRITE,
+    EXTERNAL,
+    DESTRUCTIVE,
+    CODE
+}
+
 data class ActionDecision(
     val effect: StepEffect,
     val risk: RiskLevel,
     val requiresApproval: Boolean,
-    val reason: String
+    val reason: String,
+    val group: ActionGroup = defaultGroup(effect)
 )
+
+private fun defaultGroup(effect: StepEffect): ActionGroup = when (effect) {
+    StepEffect.READ -> ActionGroup.READ
+    StepEffect.LOCAL_WRITE -> ActionGroup.LOCAL_WRITE
+    StepEffect.EXTERNAL -> ActionGroup.EXTERNAL
+    StepEffect.IRREVERSIBLE -> ActionGroup.DESTRUCTIVE
+}
+
+/**
+ * Политика подтверждений на конкретную задачу.
+ *
+ * ASK_EVERY — спрашивать перед любым изменяющим действием.
+ * BALANCED — чтение и локальная запись автоматически, внешние/удаление/код — с подтверждением.
+ * FULL_AUTO — полная автономность в рамках этой задачи (осознанный выбор пользователя).
+ */
+enum class ApprovalMode {
+    ASK_EVERY,
+    BALANCED,
+    FULL_AUTO
+}
+
+data class TaskApprovalPolicy(
+    val mode: ApprovalMode = ApprovalMode.BALANCED,
+    val allowedGroups: Set<ActionGroup> = setOf(ActionGroup.READ, ActionGroup.LOCAL_WRITE)
+) {
+    fun requiresApproval(decision: ActionDecision): Boolean {
+        if (decision.group == ActionGroup.READ) return false
+        return when (mode) {
+            ApprovalMode.ASK_EVERY -> true
+            ApprovalMode.BALANCED -> decision.group !in allowedGroups
+            ApprovalMode.FULL_AUTO -> false
+        }
+    }
+
+    companion object {
+        fun fromStored(value: String?): TaskApprovalPolicy {
+            val mode = runCatching {
+                ApprovalMode.valueOf(value.orEmpty().uppercase())
+            }.getOrDefault(ApprovalMode.BALANCED)
+            return TaskApprovalPolicy(mode)
+        }
+    }
+}
 
 data class PlanValidation(
     val valid: Boolean,
@@ -182,7 +239,9 @@ data class AgentRunRequest(
      * true для запуска из планировщика: это уже выполнение задачи,
      * а не новый чат-запрос. Отключает retry-эвристики и «тривиальный» путь.
      */
-    val scheduledTask: Boolean = false
+    val scheduledTask: Boolean = false,
+    /** Политика подтверждений, выбранная для этой задачи. */
+    val approvalPolicy: TaskApprovalPolicy = TaskApprovalPolicy()
 )
 
 data class AgentRunResult(

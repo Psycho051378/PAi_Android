@@ -363,6 +363,13 @@
     <string name="scheduler_interval_minutes_label">Интервал в минутах</string>
     <string name="scheduler_every_n_min">Каждые %d мин</string>
     <string name="scheduler_recurrence_label">Повторение</string>
+    <string name="scheduler_approval_label">Подтверждения</string>
+    <string name="scheduler_approval_ask">Спрашивать</string>
+    <string name="scheduler_approval_balanced">Баланс</string>
+    <string name="scheduler_approval_full">Автономно</string>
+    <string name="scheduler_approval_ask_desc">Перед любым изменяющим действием агент запросит подтверждение.</string>
+    <string name="scheduler_approval_balanced_desc">Чтение и локальная запись выполняются сразу; отправка, удаление и код требуют подтверждения.</string>
+    <string name="scheduler_approval_full_desc">Полная автономность в рамках этой задачи. Используй осознанно: внешние и необратимые действия тоже выполнятся без вопросов.</string>
     <string name="scheduler_daily">Ежедневно</string>
     <string name="scheduler_weekly">Еженедельно</string>
     <string name="scheduler_monthly">Ежемесячно</string>

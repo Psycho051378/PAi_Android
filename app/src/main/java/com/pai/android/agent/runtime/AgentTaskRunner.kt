@@ -240,7 +240,14 @@ class AgentTaskRunner @Inject constructor(
             }
 
             var decision = policy.classify(spec.skill, spec.params)
-            if (decision.requiresApproval && !approvalSettings.canAutoApprove(decision)) {
+            val policyNeedsApproval = request.approvalPolicy.requiresApproval(decision)
+            val globalAutoApproves = when (decision.effect) {
+                StepEffect.EXTERNAL -> approvalSettings.autoApproveExternal
+                StepEffect.IRREVERSIBLE -> approvalSettings.autoApproveIrreversible
+                StepEffect.READ, StepEffect.LOCAL_WRITE -> false
+            }
+            val needsApproval = policyNeedsApproval && !globalAutoApproves
+            if (needsApproval) {
                 if (!request.interactiveApproval) {
                     stepEntity = stepEntity.copy(
                         status = AgentStepStatus.FAILED.name,
@@ -292,10 +299,10 @@ class AgentTaskRunner @Inject constructor(
                     updatedAt = System.currentTimeMillis()
                 )
                 repository.saveTask(currentTask)
-            } else if (decision.requiresApproval) {
+            } else if (policyNeedsApproval) {
                 println(
-                    "[agent:${currentTask.id}] auto-approved ${decision.effect} step " +
-                        "'${spec.skill}' (voice/approval setting)"
+                    "[agent:${currentTask.id}] auto-approved ${decision.effect}/${decision.group} step " +
+                        "'${spec.skill}' (task policy or global setting)"
                 )
             }
 

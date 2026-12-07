@@ -36,6 +36,7 @@ class TaskSchedulerTool @Inject constructor(
         - task_time: time in HH:MM format (for add). Optional if interval/delay is set.
         - delay_minutes: run once after N minutes (for add). Use for "через 3 минуты", "in 10 minutes".
         - interval: repeat every N minutes (for add). Use only for recurring "каждые N минут"/"every N minutes".
+        - approval_mode: ASK_EVERY | BALANCED | FULL_AUTO (for add). FULL_AUTO is explicit autonomy for this task.
           Example: interval=5, task_prompt="watch:from=user@mail.com" checks email every 5 min.
     """.trimIndent()
 
@@ -67,6 +68,11 @@ class TaskSchedulerTool @Inject constructor(
                 "delay_minutes": {
                     "type": "integer",
                     "description": "Выполнить ОДИН раз через N минут (для add). Используй для «через 3 минуты», «in 10 minutes». Не путай с interval (повтор)."
+                },
+                "approval_mode": {
+                    "type": "string",
+                    "enum": ["ASK_EVERY", "BALANCED", "FULL_AUTO"],
+                    "description": "Политика подтверждений для задачи: ASK_EVERY — спрашивать перед изменениями, BALANCED — чтение/локальная запись авто, FULL_AUTO — полная автономность."
                 },
                 "task_cron": {
                     "type": "string",
@@ -160,6 +166,11 @@ class TaskSchedulerTool @Inject constructor(
     private fun executeAdd(params: Map<String, Any>): ToolResult {
         val name = params["task_name"] as? String ?: return ToolResult.Error("Укажите название задачи (task_name)")
         val prompt = params["task_prompt"] as? String ?: name  // если нет промпта, используем название
+        val approvalMode = (params["approval_mode"] as? String)
+            ?.trim()
+            ?.uppercase()
+            ?.takeIf { it in setOf("ASK_EVERY", "BALANCED", "FULL_AUTO") }
+            ?: "BALANCED"
         
         // Интервальная задача (email watch) — каждые N минут
         fun intParam(vararg keys: String): Int? {
@@ -187,7 +198,8 @@ class TaskSchedulerTool @Inject constructor(
                 name = name,
                 prompt = prompt,
                 cronExpression = cron,
-                intervalMinutes = 0
+                intervalMinutes = 0,
+                approvalMode = approvalMode
             )
             taskScheduler.addTask(task)
             val whenLabel = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(runAt))
@@ -208,11 +220,12 @@ class TaskSchedulerTool @Inject constructor(
                 else -> prompt
             }
             val task = ScheduledTask(
-                id = id, 
-                name = name, 
-                prompt = watchPrompt, 
-                cronExpression = "", 
-                intervalMinutes = interval
+                id = id,
+                name = name,
+                prompt = watchPrompt,
+                cronExpression = "",
+                intervalMinutes = interval,
+                approvalMode = approvalMode
             )
             taskScheduler.addTask(task)
             return ToolResult.Success(
@@ -242,7 +255,13 @@ class TaskSchedulerTool @Inject constructor(
         }
 
         val id = "task_${System.currentTimeMillis()}_${name.filter { it.isLetterOrDigit() }.take(20)}"
-        val task = ScheduledTask(id = id, name = name, prompt = prompt, cronExpression = cron)
+        val task = ScheduledTask(
+            id = id,
+            name = name,
+            prompt = prompt,
+            cronExpression = cron,
+            approvalMode = approvalMode
+        )
         taskScheduler.addTask(task)
 
         return ToolResult.Success(

@@ -311,6 +311,13 @@
     <string name="scheduler_interval_minutes_label">Interval in minutes</string>
     <string name="scheduler_every_n_min">Every %d min</string>
     <string name="scheduler_recurrence_label">Recurrence</string>
+    <string name="scheduler_approval_label">Approvals</string>
+    <string name="scheduler_approval_ask">Ask</string>
+    <string name="scheduler_approval_balanced">Balanced</string>
+    <string name="scheduler_approval_full">Autonomous</string>
+    <string name="scheduler_approval_ask_desc">Ask before every changing action.</string>
+    <string name="scheduler_approval_balanced_desc">Reads and local writes run immediately; sends, deletes and code require approval.</string>
+    <string name="scheduler_approval_full_desc">Full autonomy for this task. Use deliberately: external and irreversible actions also run without questions.</string>
     <string name="scheduler_daily">Daily</string>
     <string name="scheduler_weekly">Weekly</string>
     <string name="scheduler_monthly">Monthly</string>

@@ -26,7 +26,9 @@ data class ScheduledTask(
     val lastStatus: String = "IDLE",
     val lastResult: String = "",
     /** Чтобы WorkManager не показывал одно и то же напоминание каждые 15 минут. */
-    val lastNotifiedAt: Long = 0L
+    val lastNotifiedAt: Long = 0L,
+    /** ASK_EVERY / BALANCED / FULL_AUTO — политика подтверждений для этой задачи. */
+    val approvalMode: String = "BALANCED"
 ) {
     val isInterval: Boolean get() = intervalMinutes > 0
 
