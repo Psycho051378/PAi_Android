@@ -87,7 +87,9 @@ class AgentTaskRunner @Inject constructor(
         }
         // Если в запросе встречаются термины из проиндексированных документов,
         // добавляем найденные фрагменты в контекст до планирования.
-        request = withRagContext(request)
+        val rag = withRagContext(request)
+        request = rag.request
+        val ragContextInjected = rag.injected
         val now = System.currentTimeMillis()
         val taskId = UUID.randomUUID().toString()
         var task = AgentTaskEntity(
@@ -161,6 +163,15 @@ class AgentTaskRunner @Inject constructor(
                 }
             }
 
+            // Локальный RAG уже нашёл ответ — незачем ждать веб-поиск.
+            if (ragContextInjected) {
+                val localPlan = RagContextBuilder.localOnlyPlan(request.query, plan)
+                if (localPlan != null && validator.validate(localPlan, availableSkills()).valid) {
+                    println("[agent:$taskId] local RAG available: replacing web plan with ai_chat")
+                    plan = localPlan
+                }
+            }
+
             task = task.copy(
                 status = AgentTaskStatus.RUNNING.name,
                 planJson = gson.toJson(plan),
@@ -208,34 +219,46 @@ class AgentTaskRunner @Inject constructor(
      * документов, кладём лучшие фрагменты в контекст. Сами документы никуда
      * не уходят, пока модель не готовит ответ.
      */
-    private suspend fun withRagContext(request: AgentRunRequest): AgentRunRequest {
-        if (request.scheduledTask) return request
-        if (!ragSettings.autoContextEnabled) return request
-        if (request.query.length < 6) return request
+    private suspend fun withRagContext(request: AgentRunRequest): RagAugmentedRequest {
+        if (request.scheduledTask) return RagAugmentedRequest(request, false)
+        if (!ragSettings.autoContextEnabled) return RagAugmentedRequest(request, false)
+        if (request.query.length < 6) return RagAugmentedRequest(request, false)
         return try {
-            if (!ragRepository.hasDocuments()) return request
-            val hits = ragRepository.search(request.query, limit = RagContextBuilder.MAX_HITS)
-            if (!RagContextBuilder.shouldInject(request.query, hits)) return request
+            if (!ragRepository.hasDocuments()) return RagAugmentedRequest(request, false)
+            // Follow-up «а как его установить?» ищем вместе с предыдущим диалогом.
+            val retrievalQuery = RagContextBuilder.expandQuery(request.query, request.context)
+            val hits = ragRepository.search(retrievalQuery, limit = RagContextBuilder.MAX_HITS)
+            if (!RagContextBuilder.shouldInject(request.query, hits, retrievalQuery)) {
+                return RagAugmentedRequest(request, false)
+            }
             val block = RagContextBuilder.format(request.query, hits)
-            if (block.isBlank()) return request
+            if (block.isBlank()) return RagAugmentedRequest(request, false)
             println(
                 "[agent] auto-rag: ${hits.size} fragment(s), best=" +
                     String.format(java.util.Locale.ROOT, "%.2f", hits.first().score)
             )
-            request.copy(
-                context = buildString {
-                    appendLine(block)
-                    appendLine()
-                    append(request.context)
-                }.take(12_000)
+            RagAugmentedRequest(
+                request = request.copy(
+                    context = buildString {
+                        appendLine(block)
+                        appendLine()
+                        append(request.context)
+                    }.take(12_000)
+                ),
+                injected = true
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             println("[agent] auto-rag error: ${e.message}")
-            request
+            RagAugmentedRequest(request, false)
         }
     }
+
+    private data class RagAugmentedRequest(
+        val request: AgentRunRequest,
+        val injected: Boolean
+    )
 
     private suspend fun executePlan(
         task: AgentTaskEntity,

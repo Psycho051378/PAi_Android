@@ -127,4 +127,60 @@ class RagRepositoryInstrumentedTest {
             if (doc != null) rag.deleteDocument(doc.id)
         }
     }
+
+    @Test
+    fun linuxFollowUpUsesDialogueAndFindsInstructions() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<PaiApplication>()
+        val entry = EntryPointAccessors.fromApplication(app, DebugAgentEntryPoint::class.java)
+        val rag = entry.ragRepository()
+        val tasks = entry.agentTaskRepository()
+        val runner = entry.agentTaskRunner()
+        val marker = "linux${System.currentTimeMillis()}"
+        val documentMarker = "PAIRAG_DOC_$marker"
+        val sourceKey = "test:linux:$marker"
+        val chatId = "auto-rag-linux-$marker"
+        var taskId: String? = null
+
+        try {
+            val result = rag.indexText(
+                sourceKey = sourceKey,
+                title = "PAiRAG — установка на Linux",
+                kind = RagDocumentKind.NOTE,
+                mimeType = "text/markdown",
+                text = "## Установка на Linux\n" +
+                    "Распакуйте архив, выполните chmod +x install.sh и ./install.sh.\n" +
+                    "Проверка: docker compose exec bot python scripts/preflight.py.\n" +
+                    "Маркер: $documentMarker"
+            )
+            assertTrue(result.error ?: "", result.success)
+
+            val dialogue = """
+                [ПОСЛЕДНИЙ ДИАЛОГ]
+                Пользователь: что ты знаешь про rag and voice?
+                Ассистент: Это бот с базой знаний для Telegram и MAX.
+                Не утверждай, что задачи не было.
+            """.trimIndent()
+
+            runner.run(
+                AgentRunRequest(
+                    query = "а как его установить на линукс?",
+                    context = dialogue,
+                    chatId = chatId,
+                    interactiveApproval = false
+                )
+            )
+
+            val task = tasks.getLatestForChat(chatId)
+            assertNotNull(task)
+            taskId = task?.id
+            assertTrue(
+                "Follow-up должен подтянуть инструкцию из RAG",
+                task!!.context.contains(documentMarker)
+            )
+        } finally {
+            taskId?.let { tasks.deleteTask(it) }
+            val doc = rag.documentBySource(sourceKey)
+            if (doc != null) rag.deleteDocument(doc.id)
+        }
+    }
 }

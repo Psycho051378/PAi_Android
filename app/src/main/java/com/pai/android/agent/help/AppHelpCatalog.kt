@@ -639,7 +639,11 @@ object AppHelpCatalog {
                 • автопоиск включён по умолчанию: если запрос содержит слова из
                   проиндексированных файлов, лучшие фрагменты добавляются в контекст
                   ответа; переключатель «Искать в документах автоматически» находится
-                  на экране RAG.
+                  на экране RAG;
+                • follow-up вроде «а как его установить?» ищется вместе с предыдущим
+                  диалогом, чтобы понять, о чём речь;
+                • если локальные документы уже содержат ответ, агент отвечает по ним,
+                  а не уходит в веб-поиск.
 
                 Форматы: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
                 Лимит одного файла — 2 МБ. PDF и DOCX пока не индексируются.
@@ -664,7 +668,11 @@ object AppHelpCatalog {
                   the rag skill and answers from the retrieved fragments;
                 • automatic retrieval is on by default: when a query mentions words from
                   indexed files, the best fragments are added to the answer context;
-                  the "Search documents automatically" switch is on the RAG screen.
+                  the "Search documents automatically" switch is on the RAG screen;
+                • follow-ups like "how do I install it?" are searched together with the
+                  previous dialogue so the subject is clear;
+                • when local documents already contain the answer, the agent answers
+                  from them instead of going to web search.
 
                 Formats: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
                 One file is limited to 2 MB. PDF and DOCX are not indexed yet.

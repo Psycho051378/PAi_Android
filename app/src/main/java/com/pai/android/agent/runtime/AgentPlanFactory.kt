@@ -31,6 +31,7 @@ class AgentPlanFactory @Inject constructor(
                 timeoutMs = when {
                     step.skillName in setOf("project_build", "project_fix", "project_test") ->
                         600_000L
+                    step.skillName in setOf("web_search", "web_fetch") -> 45_000L
                     decision.effect == StepEffect.READ -> 90_000L
                     else -> 120_000L
                 },
@@ -142,8 +143,8 @@ class AgentPlanFactory @Inject constructor(
                 risk = RiskLevel.LOW,
                 verification = VerificationSpec.nonEmpty(),
                 expectation = "Непустая выдача поиска",
-                timeoutMs = 90_000L,
-                maxAttempts = 2,
+                timeoutMs = 45_000L,
+                maxAttempts = 1,
                 expectedOutput = OutputKind.TEXT
             )
         }

@@ -39,6 +39,11 @@ class WebFetchTool : BaseAgentTool() {
                     "type": "integer",
                     "description": "Максимум символов (500-50000)",
                     "default": 10000
+                },
+                "timeout_ms": {
+                    "type": "integer",
+                    "description": "Таймаут чтения страницы в миллисекундах (3000-30000)",
+                    "default": 20000
                 }
             },
             "required": ["url"]
@@ -56,11 +61,15 @@ class WebFetchTool : BaseAgentTool() {
                 return ToolResult.Error("Некорректный URL. Должен начинаться с http:// или https://")
 
             val maxChars = (params["max_chars"] as? Number)?.toInt()?.coerceIn(500, 50000) ?: 10000
+            val readTimeoutMs = (params["timeout_ms"] as? Number)
+                ?.toInt()
+                ?.coerceIn(3_000, 30_000)
+                ?: 20_000
 
             val url = URL(urlStr)
             val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 0
+            conn.connectTimeout = minOf(10_000, readTimeoutMs)
+            conn.readTimeout = readTimeoutMs
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.230 Mobile Safari/537.36")
             conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
             conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -74,7 +83,18 @@ class WebFetchTool : BaseAgentTool() {
                 return ToolResult.Error("Страница недоступна (HTTP ${conn.responseCode})")
             }
 
-            val html = conn.inputStream.bufferedReader().readText()
+            val html = conn.inputStream.bufferedReader().use { reader ->
+                val out = StringBuilder()
+                val buffer = CharArray(8 * 1024)
+                var total = 0
+                while (total < 2_000_000) {
+                    val read = reader.read(buffer)
+                    if (read <= 0) break
+                    out.append(buffer, 0, read)
+                    total += read
+                }
+                out.toString()
+            }
             conn.disconnect()
 
             val result = extractContent(html, maxChars)
