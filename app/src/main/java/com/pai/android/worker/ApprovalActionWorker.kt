@@ -36,23 +36,23 @@ class ApprovalActionWorker @AssistedInject constructor(
         val pending = store.claim(requestId) ?: return Result.success()
         notifier.cancelApproval(requestId)
 
-        if (System.currentTimeMillis() > pending.expiresAt) {
-            taskScheduler.expireApproval(pending)
-            store.complete(requestId)
-            return Result.success()
-        }
-        // Работа истечения сработала раньше срока — повторим позже,
-        // а не будем трактовать это как отказ пользователя.
-        if (decision == "EXPIRE") {
-            store.release(requestId)
-            return Result.retry()
-        }
-
         return try {
-            if (decision == "APPROVE") {
-                taskScheduler.approveAndRun(pending)
-            } else {
-                taskScheduler.rejectApproval(pending)
+            when {
+                System.currentTimeMillis() > pending.expiresAt -> {
+                    taskScheduler.expireApproval(pending)
+                }
+                // Работа истечения сработала раньше срока — повторим позже,
+                // а не будем трактовать это как отказ пользователя.
+                decision == "EXPIRE" -> {
+                    store.release(requestId)
+                    return Result.retry()
+                }
+                decision == "APPROVE" -> {
+                    taskScheduler.approveAndRun(pending)
+                }
+                else -> {
+                    taskScheduler.rejectApproval(pending)
+                }
             }
             store.complete(requestId)
             Result.success()
