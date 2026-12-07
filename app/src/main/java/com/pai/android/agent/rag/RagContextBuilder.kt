@@ -155,7 +155,8 @@ object RagContextBuilder {
                 val text = hit.text.trim().take(MAX_TEXT_PER_HIT)
                 if (used + text.length > MAX_TOTAL_TEXT) return@forEachIndexed
                 appendLine()
-                appendLine("[${index + 1}] «${hit.documentTitle}», фрагмент ${hit.chunkIndex + 1}")
+                val location = hit.location?.let { " · $it" }.orEmpty()
+                appendLine("[${index + 1}] «${hit.documentTitle}»$location, фрагмент ${hit.chunkIndex + 1}")
                 appendLine(text)
                 used += text.length
             }

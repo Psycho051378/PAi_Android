@@ -35,6 +35,8 @@ class RagRepository @Inject constructor(
         const val MAX_CHUNKS_PER_DOCUMENT = 500
         const val MAX_SEARCH_CHUNKS = 6000
         const val MAX_DOCUMENTS = 200
+
+        private val LOCATION = Regex("\\[(стр\\.\\s*\\d+|лист:\\s*[^]]+)]")
     }
 
     fun observeDocuments(): Flow<List<RagDocumentEntity>> = dao.observeDocuments()
@@ -134,7 +136,9 @@ class RagRepository @Inject constructor(
                 sourceKey = ranked.chunk.sourceKey,
                 chunkIndex = ranked.chunk.chunkIndex,
                 text = ranked.chunk.text,
-                score = ranked.score
+                score = ranked.score,
+                location = LOCATION.find(ranked.chunk.text)
+                    ?.groupValues?.get(1)?.trim()
             )
         }
     }

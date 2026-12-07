@@ -162,6 +162,9 @@ fun RagDocumentsScreen(navController: NavController) {
                                     "application/json",
                                     "application/xml",
                                     "application/yaml",
+                                    "application/pdf",
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                     "application/octet-stream"
                                 )
                             )
@@ -311,6 +314,12 @@ private fun RagIntroCard(documents: Int, chunks: Int) {
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = stringResource(R.string.rag_formats_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
     }
@@ -467,7 +476,11 @@ private fun RagHitCard(hit: RagHit) {
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = "${hit.documentTitle} · ${hit.chunkIndex + 1}",
+                text = buildString {
+                    append(hit.documentTitle)
+                    hit.location?.let { append(" · ").append(it) }
+                    append(" · ").append(hit.chunkIndex + 1)
+                },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )

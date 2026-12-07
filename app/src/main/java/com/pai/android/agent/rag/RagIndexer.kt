@@ -10,6 +10,8 @@ import com.pai.android.data.repository.RagIndexResult
 import com.pai.android.data.repository.RagRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.FileOutputStream
+import java.io.Reader
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,28 +23,33 @@ data class RagFolderResult(
 )
 
 /**
- * Читает поддерживаемые текстовые материалы и передаёт их в [RagRepository].
+ * Читает поддерживаемые документы и передаёт их в [RagRepository].
  *
- * PDF/DOCX пока не индексируются: для них нужен Python-экстрактор, а
- * текстовые заметки, Markdown, CSV, JSON и память работают офлайн.
+ * Текстовые форматы читаются напрямую; PDF/DOCX/XLSX извлекаются встроенным
+ * Python (PyPDF2, python-docx, openpyxl). Файлы ограничены по размеру, чтобы
+ * индексация не подвешивала приложение.
  */
 @Singleton
 class RagIndexer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val fileManager: FileManager,
     private val memoryRepository: MemoryRepository,
-    private val repository: RagRepository
+    private val repository: RagRepository,
+    private val extractor: RagDocumentExtractor
 ) {
     companion object {
         const val MAX_FILE_BYTES = 2L * 1024 * 1024
+        const val MAX_BINARY_FILE_BYTES = 15L * 1024 * 1024
         val TEXT_EXTENSIONS = setOf(
             "txt", "md", "markdown", "csv", "json", "xml", "log", "yml", "yaml", "html", "htm"
         )
+        val BINARY_EXTENSIONS = setOf("pdf", "docx", "xlsx", "xlsm")
+        val SUPPORTED_EXTENSIONS = TEXT_EXTENSIONS + BINARY_EXTENSIONS
     }
 
     fun isSupported(name: String, mimeType: String? = null): Boolean {
         val ext = name.substringAfterLast('.', "").lowercase()
-        if (ext in TEXT_EXTENSIONS) return true
+        if (ext in SUPPORTED_EXTENSIONS) return true
         return mimeType?.startsWith("text/") == true
     }
 
@@ -50,25 +57,30 @@ class RagIndexer @Inject constructor(
         val file = fileManager.getFullFile(relativePath)
             ?: return RagIndexResult(null, 0, "Файл не найден в workspace: $relativePath")
         if (!file.isFile) return RagIndexResult(null, 0, "Это не файл: $relativePath")
+        val ext = file.extension.lowercase()
         if (!isSupported(file.name)) {
             return RagIndexResult(
                 null,
                 0,
                 "Формат не поддерживается: ${file.extension}. " +
-                    "Доступны: ${TEXT_EXTENSIONS.sorted().joinToString(", ")}"
+                    "Доступны: ${SUPPORTED_EXTENSIONS.sorted().joinToString(", ")}"
             )
         }
-        if (file.length() > MAX_FILE_BYTES) {
-            return RagIndexResult(null, 0, "Файл больше 2 МБ — уменьшите его или разбейте на части")
+        return if (ext in BINARY_EXTENSIONS) {
+            indexBinaryFile(file)
+        } else {
+            if (file.length() > MAX_FILE_BYTES) {
+                return RagIndexResult(null, 0, "Текстовый файл больше 2 МБ — уменьшите его или разбейте на части")
+            }
+            val text = readText(file) ?: return RagIndexResult(null, 0, "Не удалось прочитать файл")
+            repository.indexText(
+                sourceKey = "file:${file.relativeTo(fileManager.workspaceRoot).path}",
+                title = file.name,
+                kind = RagDocumentKind.FILE,
+                mimeType = mimeTypeFor(file.name),
+                text = text
+            )
         }
-        val text = readText(file) ?: return RagIndexResult(null, 0, "Не удалось прочитать файл")
-        return repository.indexText(
-            sourceKey = "file:${file.relativeTo(fileManager.workspaceRoot).path}",
-            title = file.name,
-            kind = RagDocumentKind.FILE,
-            mimeType = mimeTypeFor(file.name),
-            text = text
-        )
     }
 
     suspend fun indexFolder(
@@ -79,33 +91,22 @@ class RagIndexer @Inject constructor(
         val folder = normalizeFolder(relativePath)
         val files = fileManager.listFiles(folder, recursive)
             .filter { !it.isDirectory }
-            .filter { isSupported(it.name) && it.size <= MAX_FILE_BYTES }
+            .filter { isSupported(it.name) && it.size <= sizeLimitFor(it.name) }
             .take(maxFiles.coerceIn(1, 200))
         if (files.isEmpty()) {
-            return RagFolderResult(0, 0, 0, listOf("В папке нет поддерживаемых текстовых файлов"))
+            return RagFolderResult(0, 0, 0, listOf("В папке нет поддерживаемых файлов"))
         }
         var indexed = 0
         var chunks = 0
         var skipped = 0
         val errors = mutableListOf<String>()
         files.forEach { info ->
-            val file = fileManager.getFullFile(info.path)
-            val text = if (file != null && file.isFile) readText(file) else null
-            if (text == null) {
-                skipped++
-                return@forEach
-            }
-            val result = repository.indexText(
-                sourceKey = "file:${info.path}",
-                title = info.name,
-                kind = RagDocumentKind.FILE,
-                mimeType = mimeTypeFor(info.name),
-                text = text
-            )
+            val result = indexFile(info.path)
             if (result.success) {
                 indexed++
                 chunks += result.chunks
             } else {
+                skipped++
                 errors += "${info.name}: ${result.error}"
             }
         }
@@ -132,31 +133,62 @@ class RagIndexer @Inject constructor(
 
     suspend fun indexUri(uri: Uri): RagIndexResult {
         val info = queryFileInfo(uri)
-        val name = info.first
+        val rawName = info.first
         val mime = info.second
-        if (!isSupported(name, mime)) {
+        val ext = extensionFor(rawName, mime)
+        val name = rawName?.takeIf { it.isNotBlank() }
+            ?: "file_${System.currentTimeMillis()}.${ext.ifBlank { "txt" }}"
+        if (!isSupported(name, mime) && ext !in BINARY_EXTENSIONS) {
             return RagIndexResult(
                 null,
                 0,
                 "Формат не поддерживается: ${name.substringAfterLast('.', "файл")}. " +
-                    "Доступны текстовые файлы: ${TEXT_EXTENSIONS.sorted().joinToString(", ")}"
+                    "Доступны: ${SUPPORTED_EXTENSIONS.sorted().joinToString(", ")}"
             )
         }
-        val text = try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                input.bufferedReader().use { it.readText() }
+        if (ext in BINARY_EXTENSIONS) {
+            val temp = copyUriToTemp(uri, ext)
+                ?: return RagIndexResult(
+                    null,
+                    0,
+                    "Не удалось прочитать файл или он больше 15 МБ"
+                )
+            return try {
+                indexBinaryFile(temp, displayName = name, sourceKey = "file:$name")
+            } finally {
+                temp.delete()
             }
-        } catch (e: Exception) {
-            null
-        } ?: return RagIndexResult(null, 0, "Не удалось прочитать выбранный файл")
-        if (text.length > MAX_FILE_BYTES) {
-            return RagIndexResult(null, 0, "Файл слишком большой для индексации (лимит 2 МБ)")
         }
+        val text = readUriText(uri)
+            ?: return RagIndexResult(null, 0, "Не удалось прочитать выбранный файл или он больше 2 МБ")
         return repository.indexText(
             sourceKey = "file:$name",
             title = name,
             kind = RagDocumentKind.FILE,
-            mimeType = mime,
+            mimeType = mime ?: mimeTypeFor(name),
+            text = text
+        )
+    }
+
+    private suspend fun indexBinaryFile(
+        file: File,
+        displayName: String = file.name,
+        sourceKey: String? = null
+    ): RagIndexResult {
+        if (file.length() > MAX_BINARY_FILE_BYTES) {
+            return RagIndexResult(null, 0, "Файл больше 15 МБ — уменьшите его или разбейте на части")
+        }
+        val extraction = extractor.extract(file)
+        if (!extraction.success) {
+            return RagIndexResult(null, 0, extraction.error ?: "Не удалось извлечь текст")
+        }
+        val text = extraction.text.orEmpty()
+        return repository.indexText(
+            sourceKey = sourceKey
+                ?: "file:${file.relativeTo(fileManager.workspaceRoot).path}",
+            title = displayName,
+            kind = RagDocumentKind.FILE,
+            mimeType = mimeTypeFor(displayName),
             text = text
         )
     }
@@ -165,6 +197,92 @@ class RagIndexer @Inject constructor(
         file.readText(Charsets.UTF_8)
     } catch (e: Exception) {
         null
+    }
+
+    private fun readUriText(uri: Uri): String? {
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                input.bufferedReader().use { reader ->
+                    val max = MAX_FILE_BYTES.toInt()
+                    val text = readLimited(reader, max + 1)
+                    if (text.length > max) null else text
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun readLimited(reader: Reader, maxChars: Int): String {
+        val out = StringBuilder()
+        val buffer = CharArray(8192)
+        while (out.length < maxChars) {
+            val read = reader.read(buffer)
+            if (read <= 0) break
+            out.append(buffer, 0, minOf(read, maxChars - out.length))
+        }
+        return out.toString()
+    }
+
+    private fun copyUriToTemp(uri: Uri, ext: String): File? {
+        val temp = File(context.cacheDir, "rag_upload_${System.currentTimeMillis()}.$ext")
+        return try {
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { source ->
+                FileOutputStream(temp).use { target ->
+                    val buffer = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val read = source.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > MAX_BINARY_FILE_BYTES) {
+                            temp.delete()
+                            return null
+                        }
+                        target.write(buffer, 0, read)
+                    }
+                }
+            }
+            temp
+        } catch (e: Exception) {
+            temp.delete()
+            null
+        }
+    }
+
+    private fun queryFileInfo(uri: Uri): Pair<String?, String?> {
+        var name: String? = null
+        runCatching {
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) name = cursor.getString(index)
+                }
+            }
+        }
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        return name to mime
+    }
+
+    private fun extensionFor(name: String?, mime: String?): String {
+        val fromMime = extensionFromMime(mime)
+        if (fromMime in BINARY_EXTENSIONS) return fromMime
+        val fromName = name?.substringAfterLast('.', "")?.lowercase().orEmpty()
+        if (fromName.isNotBlank()) return fromName
+        return fromMime
+    }
+
+    private fun extensionFromMime(mime: String?): String = when {
+        mime == "application/pdf" -> "pdf"
+        mime?.contains("wordprocessingml") == true -> "docx"
+        mime?.contains("spreadsheetml") == true -> "xlsx"
+        else -> ""
+    }
+
+    private fun sizeLimitFor(name: String): Long {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return if (ext in BINARY_EXTENSIONS) MAX_BINARY_FILE_BYTES else MAX_FILE_BYTES
     }
 
     private fun normalizeFolder(raw: String): String {
@@ -178,20 +296,6 @@ class RagIndexer @Inject constructor(
         }
     }
 
-    private fun queryFileInfo(uri: Uri): Pair<String, String?> {
-        var name: String? = null
-        runCatching {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index >= 0) name = cursor.getString(index)
-                }
-            }
-        }
-        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
-        return (name ?: "file_${System.currentTimeMillis()}.txt") to mime
-    }
-
     private fun mimeTypeFor(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
         "md", "markdown" -> "text/markdown"
         "csv" -> "text/csv"
@@ -199,6 +303,9 @@ class RagIndexer @Inject constructor(
         "xml" -> "application/xml"
         "html", "htm" -> "text/html"
         "yml", "yaml" -> "application/yaml"
+        "pdf" -> "application/pdf"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xlsx", "xlsm" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         else -> "text/plain"
     }
 }

@@ -23,6 +23,7 @@ class RagSkill @Inject constructor(
 
     override val description: String =
         "Поиск по проиндексированным документам и заметкам (RAG). " +
+            "Поддерживаются текст, PDF, DOCX и XLSX. " +
             "Команды: rag_search — найти фрагменты; rag_index_file — проиндексировать файл из workspace; " +
             "rag_index_folder — проиндексировать папку; rag_index_memory — проиндексировать память и дневник; " +
             "rag_list / rag_status — список и статистика; rag_remove / rag_clear — удалить из индекса."
@@ -121,8 +122,9 @@ class RagSkill @Inject constructor(
             appendLine("📚 Найдено фрагментов: ${hits.size}")
             hits.forEachIndexed { index, hit ->
                 appendLine()
+                val location = hit.location?.let { " · $it" }.orEmpty()
                 appendLine(
-                    "[${index + 1}] ${hit.documentTitle} · фрагмент ${hit.chunkIndex + 1} · " +
+                    "[${index + 1}] ${hit.documentTitle}$location · фрагмент ${hit.chunkIndex + 1} · " +
                         "релевантность ${"%.2f".format(hit.score)}"
                 )
                 appendLine(hit.text.take(1000).trim())
@@ -136,6 +138,7 @@ class RagSkill @Inject constructor(
                         "document_id" to it.documentId,
                         "title" to it.documentTitle,
                         "chunk" to it.chunkIndex,
+                        "location" to (it.location ?: ""),
                         "score" to it.score,
                         "text" to it.text
                     )

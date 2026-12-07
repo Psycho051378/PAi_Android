@@ -808,6 +808,7 @@
     <string name="rag_title">Documents &amp; notes</string>
     <string name="rag_intro">A local index for searching files and memory. Indexing and ranking run on the phone; retrieved fragments go to the selected AI provider only when it prepares an answer.</string>
     <string name="rag_stats">Documents: %1$d · Chunks: %2$d</string>
+    <string name="rag_formats_hint">Text, PDF, DOCX and XLSX are supported. Limits: 2 MB for text, 15 MB for documents.</string>
     <string name="rag_add_file">Add file</string>
     <string name="rag_index_memory">Index memory</string>
     <string name="rag_folder_label">Workspace folder</string>

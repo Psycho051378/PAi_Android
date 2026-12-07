@@ -645,8 +645,10 @@ object AppHelpCatalog {
                 • если локальные документы уже содержат ответ, агент отвечает по ним,
                   а не уходит в веб-поиск.
 
-                Форматы: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
-                Лимит одного файла — 2 МБ. PDF и DOCX пока не индексируются.
+                Форматы: txt, md, markdown, csv, json, xml, log, yml, yaml, html,
+                pdf, docx, xlsx. Текстовые файлы — до 2 МБ, PDF/DOCX/XLSX — до 15 МБ.
+                Во фрагментах PDF сохраняется номер страницы («стр. N»), у XLSX —
+                название листа.
 
                 Приватность:
                 • индекс и ранжирование работают на телефоне;
@@ -674,8 +676,9 @@ object AppHelpCatalog {
                 • when local documents already contain the answer, the agent answers
                   from them instead of going to web search.
 
-                Formats: txt, md, markdown, csv, json, xml, log, yml, yaml, html.
-                One file is limited to 2 MB. PDF and DOCX are not indexed yet.
+                Formats: txt, md, markdown, csv, json, xml, log, yml, yaml, html,
+                pdf, docx, xlsx. Text files up to 2 MB, PDF/DOCX/XLSX up to 15 MB.
+                PDF fragments keep the page number ("page N"), XLSX keeps the sheet name.
 
                 Privacy:
                 • indexing and ranking run on the phone;

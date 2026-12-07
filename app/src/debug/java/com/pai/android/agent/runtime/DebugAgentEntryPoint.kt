@@ -4,6 +4,8 @@ import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.AgentTaskRepository
 import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.data.repository.RagRepository
+import com.pai.android.agent.FileManager
+import com.pai.android.agent.rag.RagIndexer
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -20,4 +22,6 @@ interface DebugAgentEntryPoint {
     fun memoryRepository(): MemoryRepository
     fun actionAuditRepository(): ActionAuditRepository
     fun ragRepository(): RagRepository
+    fun ragIndexer(): RagIndexer
+    fun fileManager(): FileManager
 }

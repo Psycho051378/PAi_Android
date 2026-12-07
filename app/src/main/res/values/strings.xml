@@ -188,6 +188,7 @@
     <string name="rag_title">Документы и заметки</string>
     <string name="rag_intro">Локальный индекс для поиска по файлам и памяти. Индекс и ранжирование работают на телефоне; найденные фрагменты уходят выбранному AI-провайдеру только при подготовке ответа.</string>
     <string name="rag_stats">Документов: %1$d · Фрагментов: %2$d</string>
+    <string name="rag_formats_hint">Поддерживаются текст, PDF, DOCX и XLSX. Лимиты: 2 МБ для текста, 15 МБ для документов.</string>
     <string name="rag_add_file">Добавить файл</string>
     <string name="rag_index_memory">Индексировать память</string>
     <string name="rag_folder_label">Папка в workspace</string>

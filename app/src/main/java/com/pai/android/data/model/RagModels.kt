@@ -67,5 +67,7 @@ data class RagHit(
     val sourceKey: String,
     val chunkIndex: Int,
     val text: String,
-    val score: Double
+    val score: Double,
+    /** «стр. 12» или «лист: Продажи» — если удалось определить. */
+    val location: String? = null
 )
