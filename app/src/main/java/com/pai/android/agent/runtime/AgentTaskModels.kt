@@ -240,6 +240,10 @@ data class AgentRunRequest(
      * а не новый чат-запрос. Отключает retry-эвристики и «тривиальный» путь.
      */
     val scheduledTask: Boolean = false,
+    /** ID задачи планировщика, если запуск пришёл из него. */
+    val scheduledTaskId: String? = null,
+    /** Человекочитаемое имя задачи планировщика для уведомлений. */
+    val scheduledTaskName: String? = null,
     /** Политика подтверждений, выбранная для этой задачи. */
     val approvalPolicy: TaskApprovalPolicy = TaskApprovalPolicy()
 )
@@ -249,7 +253,9 @@ data class AgentRunResult(
     val success: Boolean,
     val answer: String,
     val error: String? = null,
-    val evidence: List<AgentEvidence> = emptyList()
+    val evidence: List<AgentEvidence> = emptyList(),
+    /** Задача остановлена на шаге, который ждёт фонового подтверждения. */
+    val awaitingApproval: Boolean = false
 )
 
 data class AgentStepSnapshot(

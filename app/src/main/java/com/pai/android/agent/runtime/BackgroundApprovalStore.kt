@@ -1,0 +1,124 @@
+package com.pai.android.agent.runtime
+
+import android.content.Context
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.google.gson.Gson
+import com.pai.android.worker.ApprovalActionWorker
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class PendingBackgroundApproval(
+    val requestId: String,
+    val agentTaskId: String,
+    val scheduledTaskId: String,
+    val taskName: String,
+    val title: String,
+    val description: String,
+    val risk: String,
+    val effect: String,
+    val createdAt: Long,
+    val expiresAt: Long
+)
+
+/**
+ * Durable-очередь подтверждений для фоновых задач.
+ *
+ * Раньше фоновый запуск при необходимости подтверждения просто падал.
+ * Теперь запрос сохраняется, показывается уведомление, а решение
+ * пользователя обрабатывает worker.
+ */
+@Singleton
+class BackgroundApprovalStore @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    companion object {
+        private const val PREFS = "background_approvals"
+        private const val KEY = "pending"
+        private const val TTL_MS = 30 * 60_000L
+    }
+
+    private data class Snapshot(val items: List<PendingBackgroundApproval>? = null)
+
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val gson = Gson()
+    @Volatile
+    private var cache: List<PendingBackgroundApproval>? = null
+
+    @Synchronized
+    fun enqueue(
+        agentTaskId: String,
+        scheduledTaskId: String,
+        taskName: String,
+        approval: ApprovalRequest,
+        now: Long = System.currentTimeMillis()
+    ): PendingBackgroundApproval {
+        val pending = PendingBackgroundApproval(
+            requestId = approval.id,
+            agentTaskId = agentTaskId,
+            scheduledTaskId = scheduledTaskId,
+            taskName = taskName,
+            title = approval.title,
+            description = approval.description,
+            risk = approval.risk.name,
+            effect = approval.effect.name,
+            createdAt = now,
+            expiresAt = now + TTL_MS
+        )
+        val next = (load() + pending).takeLast(20)
+        persist(next)
+        scheduleExpiry(pending)
+        return pending
+    }
+
+    private fun scheduleExpiry(pending: PendingBackgroundApproval) {
+        runCatching {
+            val request = OneTimeWorkRequestBuilder<ApprovalActionWorker>()
+                .setInitialDelay(TTL_MS, TimeUnit.MILLISECONDS)
+                .setInputData(
+                    Data.Builder()
+                        .putString(ApprovalActionWorker.KEY_REQUEST_ID, pending.requestId)
+                        .putString(ApprovalActionWorker.KEY_DECISION, "EXPIRE")
+                        .build()
+                )
+                .build()
+            WorkManager.getInstance(context).enqueue(request)
+        }
+    }
+
+    @Synchronized
+    fun get(requestId: String): PendingBackgroundApproval? =
+        load().firstOrNull { it.requestId == requestId }
+
+    @Synchronized
+    fun remove(requestId: String): PendingBackgroundApproval? {
+        val current = load()
+        val found = current.firstOrNull { it.requestId == requestId } ?: return null
+        persist(current.filterNot { it.requestId == requestId })
+        return found
+    }
+
+    fun all(): List<PendingBackgroundApproval> = load()
+
+    private fun load(): List<PendingBackgroundApproval> {
+        cache?.let { return it }
+        val raw = prefs.getString(KEY, null)
+        val parsed = if (raw.isNullOrBlank()) {
+            emptyList()
+        } else {
+            runCatching {
+                gson.fromJson(raw, Snapshot::class.java)?.items.orEmpty()
+            }.getOrDefault(emptyList())
+        }
+        cache = parsed
+        return parsed
+    }
+
+    private fun persist(items: List<PendingBackgroundApproval>) {
+        cache = items
+        prefs.edit().putString(KEY, gson.toJson(Snapshot(items))).apply()
+    }
+}

@@ -69,7 +69,8 @@ object SchedulerTaskCodec {
                 ?: dto.lastRunAt.takeIf { it > 0 }
                 ?: now
             val status = when (dto.lastStatus?.uppercase()) {
-                "SUCCESS", "FAILED", "RUNNING", "IDLE", "RETRY" -> dto.lastStatus!!.uppercase()
+                "SUCCESS", "FAILED", "RUNNING", "IDLE", "RETRY",
+                "AWAITING_APPROVAL", "REJECTED", "EXPIRED" -> dto.lastStatus!!.uppercase()
                 else -> "IDLE"
             }
             ScheduledTask(

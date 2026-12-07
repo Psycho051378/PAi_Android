@@ -120,6 +120,8 @@ object ScheduleCalculator {
         zone: TimeZone = TimeZone.getDefault()
     ): Boolean {
         if (!task.enabled) return false
+        // Пока висит фоновое подтверждение, не запускаем задачу ещё раз.
+        if (task.lastStatus == "AWAITING_APPROVAL") return false
         val next = nextRunAt(task, now, zone) ?: return false
         return next <= now
     }

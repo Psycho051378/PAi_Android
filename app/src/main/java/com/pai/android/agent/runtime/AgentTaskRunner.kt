@@ -6,6 +6,7 @@ import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentPlanner
 import com.pai.android.agent.ApprovalSettings
 import com.pai.android.agent.PlannerStep
+import com.pai.android.agent.SchedulerNotifier
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
 import com.pai.android.data.model.AgentStepEntity
@@ -56,6 +57,8 @@ class AgentTaskRunner @Inject constructor(
     private val stepRepairPlanner: StepRepairPlanner,
     private val replanPlanner: ReplanPlanner,
     private val retryIntentResolver: RetryIntentResolver,
+    private val backgroundApprovals: BackgroundApprovalStore,
+    private val schedulerNotifier: SchedulerNotifier,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
 
@@ -248,7 +251,46 @@ class AgentTaskRunner @Inject constructor(
             }
             val needsApproval = policyNeedsApproval && !globalAutoApproves
             if (needsApproval) {
+                val approvalRequest = ApprovalRequest(
+                    id = stepEntity.id,
+                    taskId = currentTask.id,
+                    stepId = stepEntity.id,
+                    title = spec.title,
+                    description = describe(spec),
+                    risk = decision.risk,
+                    effect = decision.effect
+                )
                 if (!request.interactiveApproval) {
+                    val scheduledTaskId = request.scheduledTaskId
+                    if (!scheduledTaskId.isNullOrBlank()) {
+                        // Фоновая задача: не падаем, а ставим в очередь подтверждений.
+                        val pending = backgroundApprovals.enqueue(
+                            agentTaskId = currentTask.id,
+                            scheduledTaskId = scheduledTaskId,
+                            taskName = request.scheduledTaskName
+                                ?: request.query.take(60),
+                            approval = approvalRequest
+                        )
+                        schedulerNotifier.postApproval(pending)
+                        stepEntity = stepEntity.copy(
+                            status = AgentStepStatus.AWAITING_APPROVAL.name
+                        )
+                        steps[index] = stepEntity
+                        repository.updateStep(stepEntity)
+                        currentTask = currentTask.copy(
+                            status = AgentTaskStatus.AWAITING_APPROVAL.name,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        repository.saveTask(currentTask)
+                        publish(currentTask, steps)
+                        return AgentRunResult(
+                            taskId = currentTask.id,
+                            success = false,
+                            answer = "",
+                            error = "Ожидает подтверждения",
+                            awaitingApproval = true
+                        )
+                    }
                     stepEntity = stepEntity.copy(
                         status = AgentStepStatus.FAILED.name,
                         error = "Требуется подтверждение, но приложение работает в фоне",
@@ -273,17 +315,7 @@ class AgentTaskRunner @Inject constructor(
                 publish(currentTask, steps)
                 AgentMetrics.approvalRequested()
 
-                val approved = approvalBroker.awaitApproval(
-                    ApprovalRequest(
-                        id = stepEntity.id,
-                        taskId = currentTask.id,
-                        stepId = stepEntity.id,
-                        title = spec.title,
-                        description = describe(spec),
-                        risk = decision.risk,
-                        effect = decision.effect
-                    )
-                )
+                val approved = approvalBroker.awaitApproval(approvalRequest)
                 if (!approved) {
                     stepEntity = stepEntity.copy(
                         status = AgentStepStatus.FAILED.name,
@@ -585,6 +617,39 @@ class AgentTaskRunner @Inject constructor(
             resumed++
         }
         resumed
+    }
+
+    /**
+     * Помечает фоновую задачу отменённой, чтобы после approve/reject/expiry
+     * в журнале не оставалась вечная AWAITING_APPROVAL.
+     */
+    suspend fun cancelTask(taskId: String, reason: String) {
+        val task = runCatching { repository.getTask(taskId) }.getOrNull() ?: return
+        if (task.status == AgentTaskStatus.COMPLETED.name ||
+            task.status == AgentTaskStatus.CANCELLED.name
+        ) return
+        val steps = runCatching { repository.getSteps(taskId) }.getOrDefault(emptyList())
+        steps.forEach { step ->
+            if (step.status == AgentStepStatus.AWAITING_APPROVAL.name ||
+                step.status == AgentStepStatus.PENDING.name ||
+                step.status == AgentStepStatus.RUNNING.name
+            ) {
+                repository.updateStep(
+                    step.copy(
+                        status = AgentStepStatus.FAILED.name,
+                        error = reason,
+                        finishedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+        repository.saveTask(
+            task.copy(
+                status = AgentTaskStatus.CANCELLED.name,
+                error = reason,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
     }
 
     fun approve(requestId: String): Boolean = approvalBroker.approve(requestId)

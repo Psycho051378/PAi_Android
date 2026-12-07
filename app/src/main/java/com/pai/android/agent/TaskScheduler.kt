@@ -3,6 +3,7 @@ package com.pai.android.agent
 import com.pai.android.PaiApplication
 import com.pai.android.agent.runtime.AgentRunRequest
 import com.pai.android.agent.runtime.AgentTaskRunner
+import com.pai.android.agent.runtime.PendingBackgroundApproval
 import com.pai.android.agent.runtime.TaskApprovalPolicy
 import com.pai.android.data.repository.MemoryRepository
 import kotlinx.coroutines.CancellationException
@@ -142,7 +143,9 @@ class TaskScheduler @Inject constructor(
         // висеть включённой без следующего запуска.
         val expired = synchronized(tasksLock) {
             _tasks.value.filter {
-                it.enabled && ScheduleCalculator.isExpiredOneTime(it, now)
+                it.enabled &&
+                    it.lastStatus != "AWAITING_APPROVAL" &&
+                    ScheduleCalculator.isExpiredOneTime(it, now)
             }
         }
         expired.forEach { task ->
@@ -198,7 +201,8 @@ class TaskScheduler @Inject constructor(
     private suspend fun executeTask(
         task: ScheduledTask,
         nowMs: Long,
-        deliver: Boolean
+        deliver: Boolean,
+        approvalOverride: TaskApprovalPolicy? = null
     ): String? {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(nowMs))
         val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
@@ -235,9 +239,16 @@ class TaskScheduler @Inject constructor(
                             chatId = "scheduler_${task.id}",
                             interactiveApproval = false,
                             scheduledTask = true,
-                            approvalPolicy = TaskApprovalPolicy.fromStored(task.approvalMode)
+                            scheduledTaskId = task.id,
+                            scheduledTaskName = task.name,
+                            approvalPolicy = approvalOverride
+                                ?: TaskApprovalPolicy.fromStored(task.approvalMode)
                         )
                     )
+                    if (result.awaitingApproval) {
+                        markAwaitingApproval(task, nowMs)
+                        return null
+                    }
                     if (result.success) {
                         val answer = AssistantOutputSanitizer.sanitize(result.answer).trim()
                         if (answer.isNotBlank()) {
@@ -374,17 +385,84 @@ class TaskScheduler @Inject constructor(
      * Немедленный запуск из UI/инструмента. Результат возвращается вызывающему,
      * в чат повторно не дублируется.
      */
-    suspend fun runNow(taskId: String): String? {
+    suspend fun runNow(
+        taskId: String,
+        approvalOverride: TaskApprovalPolicy? = null,
+        deliver: Boolean = false
+    ): String? {
         val task = synchronized(tasksLock) { _tasks.value.firstOrNull { it.id == taskId } } ?: return null
         if (!runningTaskIds.add(task.id)) return "Задача уже выполняется"
         val now = System.currentTimeMillis()
         val started = task.copy(lastRunAt = now, lastStatus = "RUNNING", lastResult = "")
         updateTask(task.id) { started }
         return try {
-            executeTask(started, now, deliver = false)
+            executeTask(
+                started,
+                now,
+                deliver = deliver,
+                approvalOverride = approvalOverride
+            )
         } finally {
             runningTaskIds.remove(task.id)
         }
+    }
+
+    private fun markAwaitingApproval(task: ScheduledTask, nowMs: Long) {
+        updateTask(task.id) {
+            it.copy(
+                lastRunAt = nowMs,
+                lastStatus = "AWAITING_APPROVAL",
+                lastResult = "Ожидает подтверждения действия",
+                nextRetryAt = 0L
+            )
+        }
+    }
+
+    /**
+     * Пользователь разрешил действие в уведомлении. Повторяем задачу
+     * с разовым FULL_AUTO: предыдущие шаги были чтением/локальной записью,
+     * а ожидающий шаг — первым внешним/необратимым.
+     */
+    suspend fun approveAndRun(pending: PendingBackgroundApproval): String? {
+        runCatching {
+            agentTaskRunner.get().cancelTask(
+                pending.agentTaskId,
+                "Повтор задачи после подтверждения"
+            )
+        }
+        return runNow(
+            taskId = pending.scheduledTaskId,
+            approvalOverride = TaskApprovalPolicy(
+                com.pai.android.agent.runtime.ApprovalMode.FULL_AUTO
+            ),
+            deliver = true
+        )
+    }
+
+    suspend fun rejectApproval(pending: PendingBackgroundApproval): String? {
+        runCatching {
+            agentTaskRunner.get().cancelTask(pending.agentTaskId, "Отклонено пользователем")
+        }
+        val task = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == pending.scheduledTaskId }
+        } ?: return null
+        val error = "Действие отклонено пользователем"
+        finishTask(task, System.currentTimeMillis(), "REJECTED", error)
+        deliverResult(task, "❌ $error")
+        return null
+    }
+
+    suspend fun expireApproval(pending: PendingBackgroundApproval): String? {
+        runCatching {
+            agentTaskRunner.get().cancelTask(pending.agentTaskId, "Подтверждение истекло")
+        }
+        val task = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == pending.scheduledTaskId }
+        } ?: return null
+        val error = "Подтверждение не получено, задача отменена"
+        finishTask(task, System.currentTimeMillis(), "EXPIRED", error)
+        deliverResult(task, "❌ $error")
+        return null
     }
 
     fun addTask(task: ScheduledTask) {
