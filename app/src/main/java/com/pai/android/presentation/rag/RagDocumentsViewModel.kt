@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.pai.android.R
 import com.pai.android.agent.rag.RagIndexer
 import com.pai.android.agent.rag.RagSettings
+import com.pai.android.agent.tools.LocaleManager
 import com.pai.android.data.model.RagDocumentEntity
 import com.pai.android.data.model.RagHit
 import com.pai.android.data.repository.RagRepository
@@ -50,6 +51,7 @@ class RagDocumentsViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(RagUiState())
     val state: StateFlow<RagUiState> = _state.asStateFlow()
+    private val strings = LocaleManager(context).applyLocale(context)
 
     private val _autoEnabled = MutableStateFlow(settings.autoContextEnabled)
     val autoEnabled: StateFlow<Boolean> = _autoEnabled.asStateFlow()
@@ -68,7 +70,7 @@ class RagDocumentsViewModel @Inject constructor(
                 it.copy(
                     busy = false,
                     message = if (result.success) {
-                        context.getString(R.string.rag_indexed_memory, result.chunks)
+                        strings.getString(R.string.rag_indexed_memory, result.chunks)
                     } else null,
                     error = if (result.success) null else result.error
                 )
@@ -86,13 +88,13 @@ class RagDocumentsViewModel @Inject constructor(
                 it.copy(
                     busy = false,
                     message = if (result.indexed > 0) {
-                        context.getString(R.string.rag_indexed_folder, result.indexed, result.chunks)
+                        strings.getString(R.string.rag_indexed_folder, result.indexed, result.chunks)
                     } else null,
                     error = if (result.indexed > 0) {
                         result.errors.firstOrNull()
                     } else {
                         result.errors.firstOrNull()
-                            ?: context.getString(R.string.rag_nothing_indexed)
+                            ?: strings.getString(R.string.rag_nothing_indexed)
                     }
                 )
             }
@@ -108,7 +110,7 @@ class RagDocumentsViewModel @Inject constructor(
                 it.copy(
                     busy = false,
                     message = if (result.success) {
-                        context.getString(
+                        strings.getString(
                             R.string.rag_indexed_file,
                             result.document?.title.orEmpty(),
                             result.chunks
@@ -141,7 +143,7 @@ class RagDocumentsViewModel @Inject constructor(
     fun deleteDocument(id: String) {
         viewModelScope.launch {
             repository.deleteDocument(id)
-            _state.update { it.copy(message = context.getString(R.string.rag_deleted)) }
+            _state.update { it.copy(message = strings.getString(R.string.rag_deleted)) }
         }
     }
 
@@ -150,7 +152,7 @@ class RagDocumentsViewModel @Inject constructor(
             repository.clear()
             _state.update {
                 it.copy(
-                    message = context.getString(R.string.rag_cleared),
+                    message = strings.getString(R.string.rag_cleared),
                     results = emptyList(),
                     searched = false
                 )

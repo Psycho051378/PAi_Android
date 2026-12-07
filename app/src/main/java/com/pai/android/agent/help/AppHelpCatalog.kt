@@ -560,6 +560,71 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "mcp",
+            category = HelpCategory.AI,
+            route = "mcp_servers",
+            keywords = listOf(
+                "mcp", "model context protocol", "сервер инструмент", "tools server",
+                "внешние инструменты", "external tools", "streamable http"
+            ),
+            titleRu = "MCP-серверы",
+            titleEn = "MCP servers",
+            summaryRu = "Подключение внешних инструментов по Model Context Protocol.",
+            summaryEn = "Connect external tools via the Model Context Protocol.",
+            bodyRu = """
+                MCP — протокол, по которому агент получает инструменты с внешнего сервера.
+
+                Как подключить:
+                • Настройки → MCP-серверы → «Добавить сервер»;
+                • укажите название, URL вида https://example.com/mcp;
+                • при необходимости задайте заголовок авторизации (обычно Authorization)
+                  и значение (например, Bearer … или API-ключ);
+                • сохраните — приложение подключится, вызовет tools/list и покажет инструменты;
+                • кнопка «Обновить» перечитывает список инструментов.
+
+                Поддерживается Streamable HTTP: JSON-ответы и text/event-stream.
+                Локальные stdio-серверы на Android не запускаются.
+
+                Безопасность:
+                • токен хранится зашифрованным через Android Keystore;
+                • не вставляйте токен в URL — используйте заголовок авторизации;
+                • используйте HTTPS; HTTP допустим только в доверенной локальной сети;
+                • MCP-инструменты считаются внешними действиями и требуют подтверждения,
+                  если политика задачи или глобальные настройки не разрешают их автоматически.
+
+                Ограничения:
+                • сервер должен поддерживать Streamable HTTP;
+                • текстовые результаты показываются агенту; изображения отмечаются, но не анализируются;
+                • при ошибке 401/403 проверьте заголовок и токен.
+            """.trimIndent(),
+            bodyEn = """
+                MCP is a protocol that gives the agent tools from an external server.
+
+                How to connect:
+                • Settings → MCP servers → "Add server";
+                • enter a name and a URL such as https://example.com/mcp;
+                • optionally set the authorization header (usually Authorization) and its value
+                  (for example, Bearer … or an API key);
+                • save — the app connects, calls tools/list and shows the discovered tools;
+                • "Refresh" reloads the tool list.
+
+                Streamable HTTP is supported: JSON responses and text/event-stream.
+                Local stdio servers cannot be launched on Android.
+
+                Security:
+                • the token is stored encrypted with Android Keystore;
+                • do not put the token in the URL — use an authorization header;
+                • use HTTPS; plain HTTP only on a trusted local network;
+                • MCP tools are treated as external actions and require approval unless the
+                  task policy or global settings allow them automatically.
+
+                Limits:
+                • the server must support Streamable HTTP;
+                • text results are shown to the agent; images are noted but not analyzed;
+                • on 401/403 check the header and token.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "memory",
             category = HelpCategory.DATA,
             route = "memory_management",
@@ -1223,6 +1288,7 @@ object AppHelpCatalog {
         """
         КАРТА ПРИЛОЖЕНИЯ PAI (используй для вопросов о настройке; точные шаги — app_help):
         • AI: Настройки → AI провайдеры; локальные модели, Smart Router, роли.
+        • MCP: Настройки → MCP-серверы; внешние инструменты по Streamable HTTP.
         • Дом: Настройки → Дом → сканирование, комнаты, группы ламп, источники.
         • Авторизация производителей: Дом → шестерёнка «Настройки сети» → вниз.
         • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
@@ -1240,6 +1306,7 @@ object AppHelpCatalog {
         """
         PAI APP MAP (use for setup questions; exact steps live in app_help):
         • AI: Settings → AI providers; local models, Smart Router, roles.
+        • MCP: Settings → MCP servers; external tools over Streamable HTTP.
         • Home: Settings → Home → scan, rooms, lamp groups, sources.
         • Manufacturer auth: Home → gear "Network settings" → scroll down.
         • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.

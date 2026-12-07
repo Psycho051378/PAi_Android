@@ -1,0 +1,477 @@
+package com.pai.android.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import com.pai.android.R
+import com.pai.android.agent.mcp.McpServerConfig
+import com.pai.android.agent.mcp.McpServerView
+import com.pai.android.agent.mcp.McpToolInfo
+import com.pai.android.presentation.mcp.McpServersViewModel
+import com.pai.android.ui.theme.PaiAmbientBackground
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun McpServersScreen(navController: NavController) {
+    val viewModel: McpServersViewModel = hiltViewModel()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var editorConfig by remember { mutableStateOf<McpServerConfig?>(null) }
+    var editorOpen by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<McpServerView?>(null) }
+    val dateFormat = remember { SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()) }
+
+    LaunchedEffect(state.message, state.error) {
+        val text = state.error ?: state.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(text)
+        viewModel.consumeNotice()
+    }
+
+    PaiAmbientBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.mcp_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = viewModel::refreshAll,
+                            enabled = state.servers.isNotEmpty() && !state.busy
+                        ) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.mcp_refresh_all)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                    )
+                )
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.mcp_intro),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+
+                item {
+                    Column {
+                        if (state.busy) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        Button(
+                            onClick = {
+                                editorConfig = null
+                                editorOpen = true
+                            },
+                            enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.mcp_add))
+                        }
+                    }
+                }
+
+                if (state.servers.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.mcp_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    items(state.servers, key = { it.config.id }) { server ->
+                        McpServerCard(
+                            server = server,
+                            busy = state.busy,
+                            dateFormat = dateFormat,
+                            onEnabledChange = { viewModel.setEnabled(server.config.id, it) },
+                            onRefresh = { viewModel.refresh(server.config.id) },
+                            onEdit = {
+                                editorConfig = server.config
+                                editorOpen = true
+                            },
+                            onDelete = { deleteTarget = server }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (editorOpen) {
+        McpServerEditorDialog(
+            config = editorConfig,
+            busy = state.busy,
+            onDismiss = { if (!state.busy) editorOpen = false },
+            onSave = { name, url, header, token, enabled ->
+                viewModel.save(
+                    id = editorConfig?.id,
+                    name = name,
+                    url = url,
+                    authHeader = header,
+                    authValue = token,
+                    enabled = enabled,
+                    onSuccess = { editorOpen = false }
+                )
+            }
+        )
+    }
+
+    deleteTarget?.let { server ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.mcp_delete_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.mcp_delete_confirm, server.config.name)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete(server.config.id)
+                        deleteTarget = null
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun McpServerCard(
+    server: McpServerView,
+    busy: Boolean,
+    dateFormat: SimpleDateFormat,
+    onEnabledChange: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Extension,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = server.config.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = server.config.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(
+                    checked = server.config.enabled,
+                    onCheckedChange = onEnabledChange,
+                    enabled = !busy
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            val syncText = if (server.config.lastSyncAt > 0) {
+                stringResource(
+                    R.string.mcp_last_sync,
+                    dateFormat.format(Date(server.config.lastSyncAt))
+                )
+            } else {
+                stringResource(R.string.mcp_never_synced)
+            }
+            Text(
+                text = stringResource(R.string.mcp_tools_count, server.tools.size) +
+                    " · " + syncText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            server.config.lastError?.takeIf { it.isNotBlank() }?.let { error ->
+                Text(
+                    text = stringResource(R.string.mcp_error, error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            if (server.tools.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                server.tools.take(4).forEach { tool ->
+                    McpToolLine(tool)
+                }
+                if (server.tools.size > 4) {
+                    Text(
+                        text = "+${server.tools.size - 4}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = onRefresh,
+                    enabled = !busy && server.config.enabled
+                ) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.height(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.mcp_refresh))
+                }
+                TextButton(onClick = onEdit, enabled = !busy) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.height(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.mcp_edit))
+                }
+                TextButton(onClick = onDelete, enabled = !busy) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.height(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun McpToolLine(tool: McpToolInfo) {
+    Text(
+        text = "• ${tool.name}" +
+            if (tool.description.isNotBlank()) " — ${tool.description.take(80)}" else "",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun McpServerEditorDialog(
+    config: McpServerConfig?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (name: String, url: String, header: String, token: String?, enabled: Boolean) -> Unit
+) {
+    var name by remember(config?.id) { mutableStateOf(config?.name.orEmpty()) }
+    var url by remember(config?.id) { mutableStateOf(config?.url.orEmpty()) }
+    var header by remember(config?.id) {
+        mutableStateOf(config?.authHeader?.ifBlank { "Authorization" } ?: "Authorization")
+    }
+    var token by remember(config?.id) { mutableStateOf("") }
+    var enabled by remember(config?.id) { mutableStateOf(config?.enabled ?: true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (config == null) stringResource(R.string.mcp_add)
+                else stringResource(R.string.mcp_edit)
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.mcp_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(R.string.mcp_url)) },
+                    placeholder = { Text(stringResource(R.string.mcp_url_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = header,
+                    onValueChange = { header = it },
+                    label = { Text(stringResource(R.string.mcp_auth_header)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    label = { Text(stringResource(R.string.mcp_auth_value)) },
+                    placeholder = { Text(stringResource(R.string.mcp_auth_value_hint)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (config != null) {
+                    Text(
+                        text = stringResource(R.string.mcp_auth_keep),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.mcp_enabled),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val targetToken = if (config != null && token.isBlank()) null else token
+                    onSave(name, url, header, targetToken, enabled)
+                },
+                enabled = !busy && name.isNotBlank() &&
+                    (url.startsWith("https://") || url.startsWith("http://"))
+            ) {
+                Text(stringResource(R.string.mcp_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}

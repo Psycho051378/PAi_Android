@@ -1296,6 +1296,7 @@ object AppModule {
         externalSkillRepository: com.pai.android.agent.skills.ExternalSkillRepository,
         agentPlanner: AgentPlanner,
         reactAgent: ReActAgent,
+        mcpClientManager: com.pai.android.agent.mcp.McpClientManager,
         pythonSkill: PythonSkill,
         skillForgeSkill: com.pai.android.agent.skills.SkillForgeSkill,
         emailSkill: EmailSkill,
@@ -1368,6 +1369,9 @@ object AppModule {
         skillRegistry.register(com.pai.android.agent.skills.GeoSkill(context, geoTaskRepository, locationService))
         skillRegistry.register(ToolSkillAdapter(deviceSensorTool))
         println("🔧 HomeSkill registered: enabled=" + com.pai.android.agent.skills.HomeSkill.enabled)
+
+        // MCP-инструменты из кеша + фоновое обновление серверов.
+        mcpClientManager.attach()
         
         // Load installed external skills from persistence
         CoroutineScope(Dispatchers.IO).launch {

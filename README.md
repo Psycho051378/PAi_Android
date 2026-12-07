@@ -70,6 +70,10 @@
 - **Yandex Smart Home** — official IoT API: Stations, lights, sockets, appliances, groups and scenarios; OAuth token is stored encrypted and devices appear as a separate cloud source in the Home screen
 - **Offline fallback** — local devices and the deterministic command parser keep working without internet; Yandex cloud devices require a connection
 
+### 🔌 Integrations
+- **MCP client** — Connect remote MCP servers over Streamable HTTP (JSON or SSE responses); tools are discovered and exposed to the agent, auth tokens are encrypted, and calls follow the approval policy
+- **No stdio servers** — Android cannot launch local stdio MCP processes; use a remote HTTP/SSE endpoint
+
 ### 🛠 Extras
 - **Voice control** — Vosk offline speech recognition + TTS
 - **Appearance customization** — Material You dynamic colors, light/dark/system themes

@@ -1,0 +1,46 @@
+package com.pai.android.agent.mcp
+
+import java.util.UUID
+
+/**
+ * Настройка удалённого MCP-сервера.
+ *
+ * Токен хранится только в зашифрованном виде ([authValueEncrypted]);
+ * расшифровка — через Android Keystore.
+ */
+data class McpServerConfig(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String = "",
+    val url: String = "",
+    val enabled: Boolean = true,
+    val authHeader: String = "Authorization",
+    val authValueEncrypted: String = "",
+    val lastError: String? = null,
+    val lastSyncAt: Long = 0L,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    val hasAuth: Boolean get() = authValueEncrypted.isNotBlank()
+}
+
+/** Инструмент, обнаруженный на MCP-сервере. */
+data class McpToolInfo(
+    val serverId: String,
+    val serverName: String,
+    /** Исходное имя инструмента на сервере. */
+    val remoteName: String,
+    /** Безопасное имя для ToolRegistry [A-Za-z0-9_-]{1,64}. */
+    val name: String,
+    val description: String = "",
+    val inputSchema: String = """{"type":"object","properties":{}}""",
+    val discoveredAt: Long = System.currentTimeMillis()
+)
+
+/** Состояние сервера для UI. */
+data class McpServerView(
+    val config: McpServerConfig,
+    val tools: List<McpToolInfo> = emptyList(),
+    val busy: Boolean = false
+)
+
+class McpConfigException(message: String) : Exception(message)

@@ -1,0 +1,100 @@
+package com.pai.android.agent.mcp
+
+import okio.BufferedSource
+import org.json.JSONObject
+
+/**
+ * Чистые части MCP-протокола: SSE-разбор, форматирование результата
+ * и безопасные имена инструментов. Вынесены для unit-тестов.
+ */
+object McpProtocol {
+
+    fun parseSse(source: BufferedSource, expectedId: Long?, maxEvents: Int = 200): JSONObject {
+        val data = StringBuilder()
+        var eventCount = 0
+        while (eventCount < maxEvents) {
+            val line = source.readUtf8Line() ?: break
+            when {
+                line.startsWith("data:") -> {
+                    if (data.isNotEmpty()) data.append('\n')
+                    data.append(line.removePrefix("data:").trimStart())
+                }
+                line.isBlank() -> {
+                    if (data.isNotEmpty()) {
+                        eventCount++
+                        val parsed = runCatching { JSONObject(data.toString()) }.getOrNull()
+                        data.setLength(0)
+                        if (parsed != null && matchesResponse(parsed, expectedId)) {
+                            return parsed
+                        }
+                    }
+                }
+            }
+        }
+        throw McpException("MCP SSE завершился без ответа")
+    }
+
+    fun matchesResponse(json: JSONObject, expectedId: Long?): Boolean {
+        if (!json.has("result") && !json.has("error")) return false
+        if (expectedId == null) return true
+        return json.optLong("id", Long.MIN_VALUE) == expectedId
+    }
+
+    fun formatCallResult(result: JSONObject): String {
+        val parts = mutableListOf<String>()
+        val content = result.optJSONArray("content")
+        if (content != null) {
+            for (index in 0 until content.length()) {
+                val item = content.optJSONObject(index) ?: continue
+                when (item.optString("type")) {
+                    "text" -> item.optString("text").trim().takeIf { it.isNotBlank() }?.let(parts::add)
+                    "image" -> parts.add(
+                        "[изображение: ${item.optString("mimeType").ifBlank { "image" }}]"
+                    )
+                    "resource" -> {
+                        val resource = item.optJSONObject("resource")
+                        val text = resource?.optString("text").orEmpty()
+                        val uri = resource?.optString("uri").orEmpty()
+                        parts.add(if (text.isNotBlank()) text else "[ресурс: $uri]")
+                    }
+                    else -> item.toString().take(1000).takeIf { it.isNotBlank() }?.let(parts::add)
+                }
+            }
+        }
+        if (parts.isEmpty()) {
+            result.optJSONObject("structuredContent")?.let { parts.add(it.toString()) }
+        }
+        return parts.joinToString("\n\n").trim().take(20_000)
+    }
+
+    fun sanitizeToolName(
+        serverName: String,
+        remoteName: String,
+        used: MutableSet<String>,
+        serverKey: String? = null
+    ): String {
+        val nameSlug = serverName.lowercase()
+            .replace(Regex("[^a-z0-9]+"), "_")
+            .trim('_')
+            .ifBlank { "srv" }
+            .take(14)
+        val keySlug = serverKey?.lowercase()
+            ?.replace(Regex("[^a-z0-9]+"), "")
+            ?.take(6)
+            .orEmpty()
+        val serverSlug = if (keySlug.isNotBlank()) "${nameSlug}_$keySlug" else nameSlug
+        val toolSlug = remoteName.lowercase()
+            .replace(Regex("[^a-z0-9_-]+"), "_")
+            .trim('_')
+            .ifBlank { "tool" }
+        val base = "mcp_${serverSlug}_$toolSlug".take(60).trimEnd('_')
+        var candidate = base
+        var counter = 2
+        while (!used.add(candidate)) {
+            val suffix = "_$counter"
+            candidate = base.take(64 - suffix.length) + suffix
+            counter++
+        }
+        return candidate
+    }
+}

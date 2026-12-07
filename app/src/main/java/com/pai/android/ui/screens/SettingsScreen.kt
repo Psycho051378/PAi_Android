@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Memory
@@ -173,6 +174,14 @@ fun SettingsScreen(
             icon = Icons.Default.SettingsApplications,
             route = Screen.ProviderSettings.route,
             color = Color(0xFF9B7BFF) // Material Purple 700
+        ),
+        SettingsItem(
+            id = "mcp_servers",
+            title = stringResource(R.string.settings_mcp),
+            description = stringResource(R.string.settings_mcp_desc),
+            icon = Icons.Default.Hub,
+            route = Screen.McpServers.route,
+            color = Color(0xFF6FCF97)
         ),
         SettingsItem(
             id = "ai_roles",
@@ -328,6 +337,7 @@ fun SettingsScreen(
                             when (item.route) {
                                 Screen.HomeDashboard.route,
                                 Screen.ProviderSettings.route,
+                                Screen.McpServers.route,
                                 Screen.RoleList.route,
                                 Screen.WebSearchSettings.route,
                                 Screen.AppearanceSettings.route,
