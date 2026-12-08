@@ -97,6 +97,10 @@ data class VerificationSpec(
         fun fileExists(path: String): VerificationSpec =
             VerificationSpec(TYPE_FILE_EXISTS, target = path, description = "Файл существует: $path")
 
+        /** Путь берётся из data["path"] или data["file"] результата шага. */
+        fun fileCreated(): VerificationSpec =
+            VerificationSpec(TYPE_FILE_EXISTS, description = "Файл создан")
+
         fun dataKey(key: String): VerificationSpec =
             VerificationSpec(TYPE_DATA_KEY, target = key, description = "Поле $key заполнено")
 

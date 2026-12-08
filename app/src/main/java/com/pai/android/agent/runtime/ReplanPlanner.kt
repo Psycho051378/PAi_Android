@@ -68,6 +68,9 @@ class ReplanPlanner @Inject constructor(
             appendLine("- file_system: только list_files, read_file, write_file, append_file, create_folder,")
             appendLine("  delete, move, rename, copy, get_file_info, edit_file;")
             appendLine("- memory: только save_fact, search_facts, get_fact, update_fact, delete_fact;")
+            appendLine("- office: query=<полный запрос с данными>, path=<путь>; для создания query обязателен;")
+            appendLine("- email: command=email_send, to, subject, body, file_path=<вложение>; не используй action;")
+            appendLine("  Вложение созданного файла — ровно {r${replanNumber}_N.path} из office-шага, не выдумывай имя;")
             appendLine("- для путей используй точные значения из результатов или {имя.path};")
             appendLine("- заверши план шагом synthesis, который собирает ответ пользователю;")
             appendLine("- если не хватает данных/подтверждения, synthesis должен прямо спросить пользователя;")
@@ -95,7 +98,9 @@ class ReplanPlanner @Inject constructor(
             localAvailable = localAvailable
         ) ?: return null
 
-        val idMap = parsed.steps.associate { it.id to "r${replanNumber}_${it.id}" }
+        val idMap = parsed.steps.associate { draft ->
+            draft.id to ReplanIds.ensurePrefixed(draft.id, replanNumber)
+        }
         val prefixed = parsed.copy(
             steps = parsed.steps.map { draft ->
                 draft.copy(

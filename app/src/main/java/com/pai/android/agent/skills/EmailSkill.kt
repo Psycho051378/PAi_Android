@@ -83,8 +83,7 @@ class EmailSkill @Inject constructor(
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
         try {
-            val command = params["command"]?.toString() ?: "check"
-            val accountId = params["account"]?.toString() ?: ""
+            val command = EmailCommands.from(params)
             // Always use the first configured account (ignore wrong account names)
             val allAccounts = getAccounts()
             val account = allAccounts.firstOrNull()
@@ -96,11 +95,10 @@ class EmailSkill @Inject constructor(
             }
 
             when (command) {
-                "check", "email_check" -> checkEmail(account, params)
-                "list", "email_list" -> listEmails(account, params)
-                "read", "email_read" -> readEmail(account, params)
-                "send", "email_send" -> sendEmail(account, params)
-                "search", "email_search" -> listEmails(account, params)
+                EmailCommands.CHECK -> checkEmail(account, params)
+                EmailCommands.LIST -> listEmails(account, params)
+                EmailCommands.READ -> readEmail(account, params)
+                EmailCommands.SEND -> sendEmail(account, params)
                 else -> SkillResult.Error(message = "Unknown email command: $command")
             }
         } catch (e: Exception) {
@@ -372,6 +370,23 @@ class EmailSkill @Inject constructor(
             } catch (_: Exception) { body }
         } else body
 
+        // Вложения проверяем ДО отправки: письмо без обещанного файла хуже ошибки.
+        val attachmentPaths = params["file_path"]?.toString()
+            ?: params["attachment_paths"]?.toString()
+            ?: params["attachments"]?.toString()
+            ?: ""
+        val requestedAttachments = attachmentPaths
+            .split(",", ";", "\n")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+        val resolvedAttachments = requestedAttachments.map { path ->
+            resolveFilePath(path)
+                ?: return SkillResult.Error(
+                    message = "Вложение не найдено: $path",
+                    details = "Письмо не отправлено, чтобы не отправить его без файла."
+                )
+        }
+
         val props = Properties().apply {
             put("mail.smtp.host", account.smtpServer)
             put("mail.smtp.port", account.smtpPort.toString())
@@ -397,43 +412,33 @@ class EmailSkill @Inject constructor(
             setSubject(subject, "UTF-8")
             sentDate = java.util.Date()
             
-            // Проверяем, есть ли вложения
-            val attachmentPaths = params["file_path"]?.toString()
-                ?: params["attachment_paths"]?.toString()
-                ?: params["attachments"]?.toString()
-                ?: ""
-            val paths = attachmentPaths.split(",", ";", "\n").map { it.trim() }.filter { it.isNotBlank() }
-            
-            if (paths.isEmpty()) {
+            if (resolvedAttachments.isEmpty()) {
                 // Без вложений — простой текст
                 setText(body, "UTF-8")
             } else {
                 // С вложениями — multipart/mixed
                 val multipart = MimeMultipart("mixed")
-                
-                // Текстовый body part
+
                 val bodyPart = MimeBodyPart()
                 bodyPart.setText(body, "UTF-8")
                 multipart.addBodyPart(bodyPart)
-                
-                // Файловые вложения
-                for (filePath in paths) {
+
+                for (resolved in resolvedAttachments) {
                     try {
-                        val resolved = resolveFilePath(filePath)
-                        if (resolved != null) {
-                            val attachPart = MimeBodyPart()
-                            attachPart.attachFile(resolved)
-                            attachPart.fileName = resolved.name
-                            multipart.addBodyPart(attachPart)
-                            Log.d("EMAIL_ATTACH", "Attached: ${resolved.absolutePath}")
-                        } else {
-                            Log.w("EMAIL_ATTACH", "File not found: $filePath")
-                        }
+                        val attachPart = MimeBodyPart()
+                        attachPart.attachFile(resolved)
+                        attachPart.fileName = resolved.name
+                        multipart.addBodyPart(attachPart)
+                        Log.d("EMAIL_ATTACH", "Attached: ${resolved.absolutePath}")
                     } catch (e: Exception) {
-                        Log.e("EMAIL_ATTACH", "Failed to attach $filePath: ${e.message}")
+                        Log.e("EMAIL_ATTACH", "Failed to attach ${resolved.absolutePath}: ${e.message}")
+                        return SkillResult.Error(
+                            message = "Не удалось прикрепить файл: ${resolved.name}",
+                            details = e.message
+                        )
                     }
                 }
-                
+
                 setContent(multipart)
             }
         }
@@ -447,10 +452,20 @@ class EmailSkill @Inject constructor(
             return SkillResult.Error(message = errMsg)
         }
 
-        val attachInfo = params["file_path"]?.toString() ?: params["attachment_paths"]?.toString() ?: params["attachments"]?.toString() ?: ""
-        val attachMsg = if (attachInfo.isNotBlank()) "\n📎 Вложение: $attachInfo" else ""
+        val attachMsg = if (resolvedAttachments.isEmpty()) {
+            ""
+        } else {
+            "\n📎 Вложений: ${resolvedAttachments.size} — " +
+                resolvedAttachments.joinToString(", ") { it.name }
+        }
         return SkillResult.Success(
             message = "✅ Письмо отправлено на $to\n📌 Тема: $subject$attachMsg",
+            data = mapOf(
+                "sent" to true,
+                "to" to to,
+                "subject" to subject,
+                "attachments" to resolvedAttachments.joinToString(",") { it.absolutePath }
+            ),
             responseType = ResponseType.TEXT
         )
     }

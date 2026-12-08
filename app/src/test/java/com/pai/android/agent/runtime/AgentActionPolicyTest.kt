@@ -32,6 +32,24 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `email action alias and recipient imply sending`() {
+        val byAction = policy.classify("email", mapOf("action" to "email_send"))
+        assertEquals(StepEffect.EXTERNAL, byAction.effect)
+        assertTrue(byAction.requiresApproval)
+
+        val byRecipient = policy.classify(
+            "email",
+            mapOf("to" to "user@example.com", "subject" to "Report")
+        )
+        assertEquals(StepEffect.EXTERNAL, byRecipient.effect)
+        assertTrue(byRecipient.requiresApproval)
+
+        val check = policy.classify("email", mapOf("action" to "email_check"))
+        assertEquals(StepEffect.READ, check.effect)
+        assertFalse(check.requiresApproval)
+    }
+
+    @Test
     fun `deleting a file is irreversible and requires approval`() {
         val decision = policy.classify("file_system", mapOf("command" to "delete", "path" to "a.txt"))
         assertEquals(StepEffect.IRREVERSIBLE, decision.effect)

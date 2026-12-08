@@ -153,7 +153,9 @@ class AgentActionPolicy @Inject constructor() {
             "geo" -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "гео-задача")
 
             "email" -> when {
-                command in setOf("email_send", "send", "email_forward", "forward") ->
+                // Учитываем action=send и случай, когда есть только to:
+                // EmailSkill в обоих случаях отправит письмо.
+                com.pai.android.agent.skills.EmailCommands.isSend(params) ->
                     decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "отправка письма")
                 else -> decision(StepEffect.READ, RiskLevel.LOW, false, "чтение почты")
             }

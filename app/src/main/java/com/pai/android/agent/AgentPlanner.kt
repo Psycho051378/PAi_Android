@@ -215,8 +215,8 @@ RULES:
 4. For web_search: command=web_search, query (search string)
 5. For web_fetch: command=web_fetch, url (target URL), maxChars (max chars, optional)
 6. For file_system: command=list_files|read_file|write_file|append_file|create_folder|delete|move|edit_file|get_file_info, path (file path), recursive=true|false
-7. For email: command=email_send|email_check|email_list|email_read, to (recipient), subject, body, file_path (attachment)
-8. For office: action=word_create|excel_create|pptx_create, path (output path)
+7. For email: command=email_send|email_check|email_list|email_read, to (recipient), subject, body, file_path (attachment). For sending ALWAYS use command=email_send, never action=send. If the file was created by a previous office step, use its result variable path (for example {created_file.path}); do not invent a filename.
+8. For office: query = the user's full request including the data/content for the document (required when creating), path (optional output path; relative paths go to the workspace), action=word_create|excel_create|pptx_create|word_read|excel_read (optional; omit it and the skill infers from query).
 9. For contacts: command=contacts_search|contacts_add|contacts_update|contacts_delete. Search uses query. Add uses name + phone/email. Update/delete identify the target with contact_id or contact_name/query; update accepts new_name/new_phone/new_email. Search returns structured contacts with contact_id, names, numbers and emails. Delete is destructive; never use it unless the user explicitly asks to delete a contact.
 10. For sms: command=sms_send, text (message body), and either phone/number or contact_name. If the user names a person, pass contact_name (for example "мама") instead of inventing a number; the skill resolves it locally.
 11. For call: command=call_call with phone/number or contact_name; use call_dial when the user asks to open the dialer without placing the call. If several contacts match, the skill asks for clarification.

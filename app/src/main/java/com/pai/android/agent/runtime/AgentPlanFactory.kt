@@ -256,7 +256,25 @@ class AgentPlanFactory @Inject constructor(
         decision: ActionDecision
     ): VerificationSpec {
         val path = step.params["path"]?.toString()?.takeIf { it.isNotBlank() }
+        val skill = step.skillName.trim().lowercase().removePrefix("tool_")
+        val normalized = ToolCommandAliases.normalize(step.skillName, step.params)
+        val command = (normalized["command"] ?: normalized["action"] ?: normalized["operation"] ?: "")
+            .toString().trim().lowercase()
+        val query = (normalized["query"] ?: normalized["q"] ?: "").toString().lowercase()
+        val officeRead = command.startsWith("read") || command.contains("get") ||
+            query.contains("прочитай") || query.contains("открой") ||
+            query.contains("open") || query.startsWith("read")
         return when {
+            // Проверяем факт отправки, а не непустой текст (раньше check-письма
+            // могли сойти за успешную отправку).
+            skill == "email" && command in setOf(
+                "email_send", "send", "email_forward", "forward"
+            ) -> VerificationSpec.dataKey("sent")
+
+            // Создание документа подтверждается реальным файлом на диске.
+            skill == "office" && !officeRead ->
+                path?.let { VerificationSpec.fileExists(it) } ?: VerificationSpec.fileCreated()
+
             decision.effect == StepEffect.READ -> VerificationSpec.nonEmpty()
             decision.effect == StepEffect.EXTERNAL || decision.effect == StepEffect.IRREVERSIBLE ->
                 VerificationSpec.always("Внешнее действие выполнено после подтверждения")

@@ -88,6 +88,12 @@ class HybridPlanFactory @Inject constructor(
             appendLine("Доступные навыки и инструменты:")
             appendLine(availableTools.ifBlank { "- (нет)" })
             appendLine()
+            appendLine("Контракты параметров для tool-шагов:")
+            appendLine("- office: query=<полный запрос пользователя с данными для документа>; path=<необязательный путь>; action необязателен.")
+            appendLine("- email: command=email_send (для отправки), to, subject, body, file_path=<вложение>.")
+            appendLine("  Для созданного файла бери путь из office-шага: file_path={sN.path}, не выдумывай имя.")
+            appendLine("- file_system: command=list_files|read_file|write_file|append_file|create_folder|delete|move|rename|copy|get_file_info|edit_file, path, content.")
+            appendLine()
             appendLine("Профиль локальной модели: доступна=${profile.available}, max_output_tokens=${profile.maxOutputTokens}")
             appendLine()
             appendLine("Формат ответа:")
@@ -171,7 +177,7 @@ class HybridPlanFactory @Inject constructor(
             outputVariable = draft.id,
             effect = decision.effect,
             risk = decision.risk,
-            verification = VerificationSpec.nonEmpty(),
+            verification = verificationFor(executor, draft.skill.orEmpty(), params),
             expectation = draft.goal,
             timeoutMs = when {
                 draft.skill in setOf("project_build", "project_fix", "project_test") -> 600_000L
@@ -185,6 +191,31 @@ class HybridPlanFactory @Inject constructor(
             localOnly = draft.localOnly && localAvailable,
             expectedOutput = expectedOutputFor(draft, executor)
         )
+    }
+
+    private fun verificationFor(
+        executor: StepExecutor,
+        skillName: String,
+        params: Map<String, Any>
+    ): VerificationSpec {
+        if (executor != StepExecutor.TOOL) return VerificationSpec.nonEmpty()
+        val skill = skillName.trim().lowercase().removePrefix("tool_")
+        val normalized = ToolCommandAliases.normalize(skill, params)
+        val command = (normalized["command"] ?: normalized["action"] ?: normalized["operation"] ?: "")
+            .toString().trim().lowercase()
+        val query = (normalized["query"] ?: normalized["q"] ?: "").toString().lowercase()
+        val officeRead = command.startsWith("read") || command.contains("get") ||
+            query.contains("прочитай") || query.contains("открой") ||
+            query.contains("open") || query.startsWith("read")
+        return when {
+            skill == "email" && command in setOf(
+                "email_send", "send", "email_forward", "forward"
+            ) -> VerificationSpec.dataKey("sent")
+            skill == "office" && !officeRead -> VerificationSpec.fileCreated()
+            skill == "file_system" && command in setOf("write_file", "append_file") ->
+                VerificationSpec.fileCreated()
+            else -> VerificationSpec.nonEmpty()
+        }
     }
 
     private fun expectedOutputFor(

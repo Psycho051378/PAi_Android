@@ -328,60 +328,115 @@ class OfficeSkill @Inject constructor(
 
 
     private suspend fun buildCommand(params: Map<String, Any>): JSONObject? {
-        val query = params["query"] as? String ?: params["q"] as? String ?: return null
-        val lower = query.lowercase()
-        val cmd = JSONObject()
-        val action = when {
-            lower.contains("word") || lower.contains("документ") || lower.contains("docx") -> "word_create"
-            lower.contains("excel") || lower.contains("xlsx") || lower.contains("таблиц") -> "excel_create"
-            lower.contains("презентац") || lower.contains("pptx") || lower.contains("powerpoint") -> "pptx_create"
-            lower.contains("прочитай") || lower.contains("открой") -> {
-                when {
-                    lower.contains("docx") -> "word_read"
-                    lower.contains("xlsx") -> "excel_read"
-                    else -> "word_read"
-                }
-            }
-            else -> "word_create"
+        val query = firstString(params, "query", "q", "raw_query", "description", "goal", "prompt")
+        val rawAction = firstString(params, "action", "operation")
+        val requestedPath = firstString(params, "path", "output_path", "file_path", "filename")
+        if (query == null && rawAction == null && requestedPath == null) return null
+
+        val action = if (rawAction != null) {
+            OfficeRequests.normalizeAction(rawAction)
+                ?: throw IllegalArgumentException("Неизвестное действие office: $rawAction")
+        } else {
+            OfficeRequests.inferAction(query.orEmpty())
         }
+        val creating = action in OfficeRequests.CREATE_ACTIONS
+        if (creating && query.isNullOrBlank()) {
+            throw IllegalArgumentException(
+                "Для создания документа нужен query с содержимым запроса"
+            )
+        }
+        if (!creating && requestedPath == null) {
+            throw IllegalArgumentException("Для чтения документа нужен path")
+        }
+
+        val lower = query.orEmpty().lowercase()
+        val cmd = JSONObject()
         cmd.put("action", action)
         val data = JSONObject()
-        data.put("raw_query", query)
+        data.put("path", resolveOfficePath(requestedPath, action, query.orEmpty(), creating))
+        if (!query.isNullOrBlank()) data.put("raw_query", query)
 
-        val pathMatch = Regex("""([a-zA-Z]:[/\\][^\s,;]+)""").find(query)
-        if (pathMatch != null) {
-            data.put("path", pathMatch.value)
-        } else {
-            val docsDir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS), "Office")
-            if (!docsDir.exists()) docsDir.mkdirs()
-            val ext = when (action) {
-                "word_create", "word_read" -> "docx"
-                "excel_create", "excel_read" -> "xlsx"
-                "pptx_create" -> "pptx"
-                else -> "docx"
-            }
-            val timestamp = System.currentTimeMillis() / 1000
-            val filename = generateFilename(query, action) + "_$timestamp.$ext"
-            data.put("path", File(docsDir, filename).absolutePath)
-        }
-
-        val titleMatch = Regex("""(?:(?:с заголовком|под названием|на тему)\s*[""]?)?([А-Яа-яA-Za-z\s]{2,50})[""]?(?:\s|,|\.|$)""").find(query)
-        if (titleMatch != null) data.put("title", titleMatch.groupValues[1].trim())
+        val explicitTitle = firstString(params, "title")
+        val titleMatch = Regex("""(?:(?:с заголовком|под названием|на тему)\s*[""]?)?([А-Яа-яA-Za-z\s]{2,50})[""]?(?:\s|,|\.|$)""").find(query.orEmpty())
+        val title = explicitTitle ?: titleMatch?.groupValues?.getOrNull(1)?.trim()
+        if (!title.isNullOrBlank()) data.put("title", title)
 
         if (action == "pptx_create") {
-            val slideCount = Regex("""(\d+)\s*слайд""", RegexOption.IGNORE_CASE).find(lower)
-            data.put("slideCount", slideCount?.groupValues?.getOrNull(1)?.toInt() ?: 3)
+            val slideCount = firstInt(params, "slideCount", "slides", "slide_count")
+                ?: Regex("""(\d+)\s*слайд""", RegexOption.IGNORE_CASE)
+                    .find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            data.put("slideCount", slideCount ?: 3)
         }
 
-        if (action in listOf("word_create", "excel_create")) {
-            val tableSize = Regex("""таблиц[еей]?\s*(\d+)\s*[xх×]\s*(\d+)""", RegexOption.IGNORE_CASE).find(lower)
-            if (tableSize != null) {
-                data.put("tableRows", tableSize.groupValues[1].toInt())
-                data.put("tableCols", tableSize.groupValues[2].toInt())
+        if (action in setOf("word_create", "excel_create")) {
+            val rows = firstInt(params, "tableRows", "rows")
+            val cols = firstInt(params, "tableCols", "cols", "columns")
+            if (rows != null && cols != null) {
+                data.put("tableRows", rows)
+                data.put("tableCols", cols)
+            } else {
+                val tableSize = Regex("""таблиц[еей]?\s*(\d+)\s*[xх×]\s*(\d+)""", RegexOption.IGNORE_CASE).find(lower)
+                if (tableSize != null) {
+                    data.put("tableRows", tableSize.groupValues[1].toInt())
+                    data.put("tableCols", tableSize.groupValues[2].toInt())
+                }
             }
         }
         cmd.put("data", data)
         return cmd
+    }
+
+    private fun firstString(params: Map<String, Any>, vararg keys: String): String? =
+        keys.firstNotNullOfOrNull { key ->
+            params[key]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        }
+
+    private fun firstInt(params: Map<String, Any>, vararg keys: String): Int? =
+        keys.firstNotNullOfOrNull { key ->
+            when (val value = params[key]) {
+                is Number -> value.toInt()
+                else -> value?.toString()?.trim()?.toIntOrNull()
+            }
+        }
+
+    private fun resolveOfficePath(
+        requested: String?,
+        action: String,
+        query: String,
+        creating: Boolean
+    ): String {
+        val extension = OfficeRequests.extensionFor(action)
+        if (requested != null && (requested.contains('{') || requested.contains('}'))) {
+            throw IllegalArgumentException("Путь не разрешён: $requested")
+        }
+        if (requested == null) {
+            val docsDir = File(
+                android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOCUMENTS
+                ),
+                "Office"
+            )
+            if (!docsDir.exists()) docsDir.mkdirs()
+            val timestamp = System.currentTimeMillis() / 1000
+            val filename = generateFilename(query, action) + "_$timestamp.$extension"
+            return File(docsDir, filename).absolutePath
+        }
+
+        var file = File(requested)
+        if (!file.isAbsolute) {
+            val external = context.getExternalFilesDir(null) ?: context.filesDir
+            file = File(
+                File(external, "workspace"),
+                OfficeRequests.sanitizeRelativePath(requested)
+            )
+        }
+        if (creating) {
+            file.parentFile?.mkdirs()
+            if (file.extension.isBlank()) {
+                file = File(file.parentFile, "${file.name}.$extension")
+            }
+        }
+        return file.absolutePath
     }
 
     private fun generateFilename(query: String, action: String): String {
@@ -563,6 +618,12 @@ IMPORTANT: Write actual content, NOT descriptions of formatting. 3-5 paragraphs,
      */
     private suspend fun generateExcelContentAsJson(rawQuery: String): JSONObject? {
         try {
+            val requestedRows = OfficeRequests.requestedRowCount(rawQuery)
+            val rowInstruction = if (requestedRows != null) {
+                "Include exactly $requestedRows data rows (excluding the header row)."
+            } else {
+                "Include 3-5 data rows per sheet."
+            }
             val prompt = """Generate an Excel spreadsheet in Russian based on this request: "$rawQuery"
 Return ONLY valid JSON object with this structure:
 {
@@ -577,7 +638,7 @@ Return ONLY valid JSON object with this structure:
     }
   ]
 }
-IMPORTANT: Write actual data. First row is headers. Include 3-5 data rows per sheet. Use Russian language. No markdown."""
+IMPORTANT: Write actual data. First row is headers. $rowInstruction Use Russian language. No markdown."""
             val msg = Message.createUserMessage("excelgen", prompt)
             val resp = aiRepository.sendMessage(
                 messages = listOf(msg),

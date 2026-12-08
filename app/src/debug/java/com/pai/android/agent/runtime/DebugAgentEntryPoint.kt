@@ -5,6 +5,7 @@ import com.pai.android.data.repository.AgentTaskRepository
 import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.data.repository.RagRepository
 import com.pai.android.agent.FileManager
+import com.pai.android.agent.skills.OfficeSkill
 import com.pai.android.agent.rag.RagIndexer
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -24,4 +25,5 @@ interface DebugAgentEntryPoint {
     fun ragRepository(): RagRepository
     fun ragIndexer(): RagIndexer
     fun fileManager(): FileManager
+    fun officeSkill(): OfficeSkill
 }
