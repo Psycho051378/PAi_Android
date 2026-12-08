@@ -17,6 +17,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,8 +34,10 @@ import androidx.compose.ui.unit.dp
 fun SaveFormatDialog(
     onDismissRequest: () -> Unit,
     onFormatSelected: (SaveFormat) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    availableFormats: List<SaveFormat> = SaveFormat.values().toList()
 ) {
+    var selected by remember { mutableStateOf(availableFormats.firstOrNull() ?: SaveFormat.SVG) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = {
@@ -45,15 +51,15 @@ fun SaveFormatDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SaveFormat.values().forEach { format ->
+                availableFormats.forEach { format ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Start
                     ) {
                         RadioButton(
-                            selected = format == SaveFormat.SVG, // По умолчанию SVG выбран
-                            onClick = { onFormatSelected(format) }
+                            selected = format == selected,
+                            onClick = { selected = format }
                         )
                         Icon(
                             imageVector = format.icon,
@@ -80,8 +86,7 @@ fun SaveFormatDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onFormatSelected(SaveFormat.SVG) // По умолчанию SVG
-                    onDismissRequest()
+                    onFormatSelected(selected)
                 }
             ) {
                 Text("Сохранить")

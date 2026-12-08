@@ -270,6 +270,11 @@ fun DiagramCard(
             if (showFormatDialog) {
                 SaveFormatDialog(
                     onDismissRequest = { showFormatDialog = false },
+                    availableFormats = if (diagramType == DiagramType.D2) {
+                        listOf(SaveFormat.SVG)
+                    } else {
+                        SaveFormat.values().toList()
+                    },
                     onFormatSelected = { format ->
                         showFormatDialog = false
                         selectedFormat = format

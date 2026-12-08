@@ -13,6 +13,9 @@ enum class DiagramType {
     /** PlantUML диаграммы (UML, последовательности и др.) */
     PLANTUML,
 
+    /** D2 диаграммы (https://d2lang.com/) */
+    D2,
+
     /** Неизвестный тип диаграммы */
     UNKNOWN;
 

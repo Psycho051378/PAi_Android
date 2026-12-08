@@ -10,6 +10,40 @@ import org.junit.Test
 class DiagramDetectorTest {
 
     @Test
+    fun detectsD2ByFenceLanguage() {
+        val text = """
+            ```d2
+            user -> agent: question
+            agent -> mcp: tool call
+            ```
+        """.trimIndent()
+
+        assertEquals(DiagramType.D2, DiagramDetector.detect(text)?.type)
+    }
+
+    @Test
+    fun returnsOffsetsThatRemoveOnlyTheDiagramBlock() {
+        val text = """
+            Вот схема:
+            ```mermaid
+            graph TD
+              A --> B
+            ```
+            После диаграммы.
+        """.trimIndent()
+
+        val diagram = DiagramDetector.detect(text)
+        assertNotNull(diagram)
+        val visible = text.removeRange(diagram!!.startIndex, diagram.endIndex).trim()
+
+        assertEquals(
+            "Вот схема:\n\nПосле диаграммы.",
+            visible
+        )
+        assertFalse(visible.contains("graph TD"))
+    }
+
+    @Test
     fun detectsMermaidByFenceLanguage() {
         val text = """
             Схема проекта:

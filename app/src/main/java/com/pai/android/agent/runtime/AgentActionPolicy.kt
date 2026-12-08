@@ -115,6 +115,13 @@ class AgentActionPolicy @Inject constructor() {
                 decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "создание документа")
             }
 
+            "diagram" -> when (command) {
+                "list", "validate", "check" ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "просмотр диаграмм")
+                else ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "создание диаграммы в workspace")
+            }
+
             "calendar" -> when {
                 command in setOf("delete", "delete_event", "remove") ->
                     decision(StepEffect.IRREVERSIBLE, RiskLevel.HIGH, true, "удаление события")

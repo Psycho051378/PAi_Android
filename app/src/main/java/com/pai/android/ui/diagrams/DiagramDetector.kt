@@ -2,17 +2,22 @@ package com.pai.android.ui.diagrams
 
 /**
  * Найденная в сообщении диаграмма.
+ *
+ * startIndex/endIndex указывают на весь блок вместе с открывающими и
+ * закрывающими ```, чтобы UI мог убрать его из текста и показать карточку.
  */
 data class DetectedDiagram(
     val code: String,
-    val type: DiagramType
+    val type: DiagramType,
+    val startIndex: Int,
+    val endIndex: Int
 )
 
 /**
  * Утилита для обнаружения диаграмм в тексте сообщения.
  *
  * Диаграммой считается только блок в тройных бэктиках с явным языком
- * (mermaid/plantuml/dot) или с явным DSL-маркером. Произвольный текст и
+ * (mermaid/plantuml/dot/d2) или с явным DSL-маркером. Произвольный текст и
  * блоки кода на Kotlin/Java диаграммами не считаются.
  */
 object DiagramDetector {
@@ -30,9 +35,13 @@ object DiagramDetector {
     fun detect(text: String): DetectedDiagram? {
         var inCodeBlock = false
         var language = ""
+        var blockStart = 0
+        var offset = 0
         val codeBuilder = StringBuilder()
 
-        for (line in text.lines()) {
+        for (line in text.split('\n')) {
+            val lineStart = offset
+            val lineEnd = offset + line.length
             val trimmed = line.trim()
             if (trimmed.startsWith("```")) {
                 if (!inCodeBlock) {
@@ -41,20 +50,25 @@ object DiagramDetector {
                         .trim()
                         .substringBefore(' ')
                         .lowercase()
+                    blockStart = lineStart
                     codeBuilder.clear()
                 } else {
                     inCodeBlock = false
                     val code = codeBuilder.toString().trim()
                     val type = typeFor(code, language)
                     if (type != DiagramType.UNKNOWN) {
-                        return DetectedDiagram(code, type)
+                        return DetectedDiagram(
+                            code = code,
+                            type = type,
+                            startIndex = blockStart,
+                            endIndex = lineEnd
+                        )
                     }
                 }
-                continue
-            }
-            if (inCodeBlock) {
+            } else if (inCodeBlock) {
                 codeBuilder.appendLine(line)
             }
+            offset = lineEnd + 1
         }
         return null
     }
@@ -96,6 +110,7 @@ object DiagramDetector {
             "mermaid" -> DiagramType.MERMAID
             "plantuml", "puml", "uml" -> DiagramType.PLANTUML
             "dot", "graphviz" -> DiagramType.GRAPHVIZ
+            "d2" -> DiagramType.D2
             else -> DiagramType.fromCode(code)
         }
     }

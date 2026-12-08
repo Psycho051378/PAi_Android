@@ -95,6 +95,7 @@ import com.pai.android.agent.tools.DeviceSensorTool
 import com.pai.android.agent.WeatherSkill
 import com.pai.android.agent.ContextEngine
 import com.pai.android.agent.skills.OfficeSkill
+import com.pai.android.agent.skills.DiagramSkill
 import com.pai.android.agent.skills.LocationSkill
 import com.pai.android.data.service.LocationService
 import com.pai.android.agent.WebFetchSkill
@@ -1256,6 +1257,15 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideDiagramSkill(
+        fileManager: FileManager,
+        aiRepository: com.pai.android.data.repository.AiRepository
+    ): DiagramSkill {
+        return DiagramSkill(fileManager, aiRepository)
+    }
+
+    @Provides
+    @Singleton
     fun provideDecisionEngine(
         @ApplicationContext context: Context,
 
@@ -1305,6 +1315,7 @@ object AppModule {
         alarmSkill: com.pai.android.agent.skills.AlarmSkill,
         ragSkill: com.pai.android.agent.rag.RagSkill,
         officeSkill: OfficeSkill,
+        diagramSkill: DiagramSkill,
         geoTaskRepository: GeoTaskRepository,
         taskQueue: TaskQueue,
         persistentContext: PersistentContext,
@@ -1350,6 +1361,7 @@ object AppModule {
         skillRegistry.register(skillForgeSkill)
         skillRegistry.register(emailSkill)
         skillRegistry.register(officeSkill)
+        skillRegistry.register(diagramSkill)
         skillRegistry.register(contactsSkill)
         skillRegistry.register(callSkill)
         skillRegistry.register(smsSkill)

@@ -9,8 +9,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import retrofit2.Call
 import retrofit2.Callback
@@ -24,11 +26,16 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Рендерер диаграмм через внешние API.
- * Поддерживает Mermaid и PlantUML.
+ * Mermaid и PlantUML идут в их родные сервисы, Graphviz и D2 — через Kroki.
  */
 class DiagramRenderer(private val context: Context) {
-    
+
     private val tag = "DiagramRenderer"
+
+    companion object {
+        private const val KROKI_BASE_URL = "https://kroki.io"
+        private val TEXT_PLAIN = "text/plain; charset=utf-8".toMediaType()
+    }
     
     // Кэш для загруженных изображений (код диаграммы -> путь к файлу)
     private val imageCache = mutableMapOf<String, String>()
@@ -99,39 +106,46 @@ class DiagramRenderer(private val context: Context) {
         
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val imageUrl = when (diagramType) {
-                    DiagramType.MERMAID -> DiagramApiService.createMermaidUrl(code, format)
-                    DiagramType.PLANTUML -> DiagramApiService.createPlantUmlUrl(code, format)
-                    DiagramType.GRAPHVIZ -> {
-                        // Graphviz пока не поддерживается через API
-                        onError("Graphviz рендеринг через API временно не поддерживается")
-                        return@launch
+                val request = when (diagramType) {
+                    DiagramType.MERMAID -> {
+                        val imageUrl = DiagramApiService.createMermaidUrl(code, format)
+                        Log.d(tag, "Загрузка диаграммы из: $imageUrl")
+                        Request.Builder().url(imageUrl).get().build()
+                    }
+                    DiagramType.PLANTUML -> {
+                        val imageUrl = DiagramApiService.createPlantUmlUrl(code, format)
+                        Log.d(tag, "Загрузка диаграммы из: $imageUrl")
+                        Request.Builder().url(imageUrl).get().build()
+                    }
+                    DiagramType.GRAPHVIZ, DiagramType.D2 -> {
+                        val krokiType = if (diagramType == DiagramType.D2) "d2" else "graphviz"
+                        val outputFormat = format.lowercase().ifBlank { "svg" }
+                        val accept = if (outputFormat == "png") "image/png" else "image/svg+xml"
+                        Log.d(tag, "Загрузка диаграммы из Kroki: $krokiType/$outputFormat")
+                        Request.Builder()
+                            .url("$KROKI_BASE_URL/$krokiType/$outputFormat")
+                            .post(code.toRequestBody(TEXT_PLAIN))
+                            .header("Accept", accept)
+                            .build()
                     }
                     DiagramType.UNKNOWN -> {
                         onError("Неизвестный тип диаграммы")
                         return@launch
                     }
                 }
-                
-                Log.d(tag, "Загрузка диаграммы из: $imageUrl")
-                
+
                 // Загружаем изображение с помощью общего OkHttpClient
-                val request = Request.Builder()
-                    .url(imageUrl)
-                    .get()
-                    .build()
-                
                 val response = okHttpClient.newCall(request).execute()
-                
+
                 if (response.isSuccessful) {
                     response.body?.let { body ->
                         // Сохраняем изображение во временный файл
                         val tempFile = createTempFile(context, code, format)
                         saveResponseToFile(body, tempFile)
-                        
+
                         // Сохраняем в кэш
                         imageCache[cacheKey] = tempFile.absolutePath
-                        
+
                         withContext(Dispatchers.Main) {
                             onSuccess(tempFile.absolutePath)
                         }
@@ -139,9 +153,12 @@ class DiagramRenderer(private val context: Context) {
                         onError("Пустой ответ от сервера")
                     }
                 } else {
-                    onError("Ошибка HTTP ${response.code}: ${response.message}")
+                    val errorBody = runCatching { response.body?.string().orEmpty() }
+                        .getOrDefault("")
+                    val message = errorBody.take(300).ifBlank { response.message }
+                    onError("Ошибка HTTP ${response.code}: $message")
                 }
-                
+
                 response.close()
             } catch (e: Exception) {
                 Log.e(tag, "Ошибка рендеринга диаграммы", e)

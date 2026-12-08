@@ -1023,21 +1023,27 @@ fun MessageItemWithActions(
                 
                 // Проверяем, содержит ли сообщение диаграмму
                 val diagram = DiagramDetector.detect(message.content)
+                val visibleText = if (diagram != null) {
+                    message.content.removeRange(diagram.startIndex, diagram.endIndex).trim()
+                } else {
+                    message.content
+                }
 
+                if (visibleText.isNotBlank()) {
+                    // Отображаем текст ответа; блок диаграммы из него уже убран
+                    RichMessageContent(
+                        text = visibleText,
+                        context = context1,
+                        onCopyCode = onCopyCode,
+                        onSaveCode = onSaveCode,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
                 if (diagram != null) {
                     // Отображаем карточку диаграммы
                     DiagramCard(
                         diagramCode = diagram.code,
                         diagramType = diagram.type,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                } else {
-                    // Отображаем обычное сообщение
-                    RichMessageContent(
-                        text = message.content,
-                        context = context1,
-                        onCopyCode = onCopyCode,
-                        onSaveCode = onSaveCode,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -1152,18 +1158,16 @@ fun MessageItem(
                 
                 // Проверяем, содержит ли сообщение диаграмму
                 val diagram = DiagramDetector.detect(message.content)
-
-                if (diagram != null) {
-                    // Отображаем карточку диаграммы
-                    DiagramCard(
-                        diagramCode = diagram.code,
-                        diagramType = diagram.type,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                val visibleText = if (diagram != null) {
+                    message.content.removeRange(diagram.startIndex, diagram.endIndex).trim()
                 } else {
-                    // Отображаем обычное сообщение
+                    message.content
+                }
+
+                if (visibleText.isNotBlank()) {
+                    // Отображаем текст ответа; блок диаграммы из него уже убран
                     RichMessageContent(
-                        text = message.content,
+                        text = visibleText,
                         context = context,
                         onCopyCode = { code ->
                             // Заглушка для копирования кода в MessageItem
@@ -1175,6 +1179,14 @@ fun MessageItem(
                             // Заглушка для сохранения кода в MessageItem
                             // Ничего не делаем, так как это предпросмотр
                         },
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                if (diagram != null) {
+                    // Отображаем карточку диаграммы
+                    DiagramCard(
+                        diagramCode = diagram.code,
+                        diagramType = diagram.type,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
