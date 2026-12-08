@@ -711,6 +711,74 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "research",
+            category = HelpCategory.AI,
+            route = "research",
+            keywords = listOf(
+                "research", "исследование", "исследуй", "глубокое исследование",
+                "deep research", "отчёт", "report", "обзор рынка", "market research",
+                "источники", "sources", "цитаты", "citations", "аналитика"
+            ),
+            titleRu = "Глубокие исследования",
+            titleEn = "Deep research",
+            summaryRu = "Многораундовый поиск, доказательства, цитаты и отчёт в MD/HTML/DOCX/PPTX/PDF/XLSX.",
+            summaryEn = "Multi-round search, evidence, citations and MD/HTML/DOCX/PPTX/PDF/XLSX reports.",
+            bodyRu = """
+                Глубокое исследование — отдельный фоновый процесс, а не один ответ модели.
+
+                Как запустить:
+                • Настройки → Исследования → «Новое исследование»;
+                • или попросите агента: «исследуй рынок … и подготовь отчёт»;
+                • выберите глубину: Быстро, Стандарт или Глубоко;
+                • отметьте форматы: MD, HTML, DOCX, PPTX, PDF, XLSX.
+
+                Что происходит:
+                1. Запрос разбивается на подвопросы.
+                2. Агент выполняет несколько раундов веб-поиска.
+                3. Страницы загружаются и сохраняются как источники.
+                4. Из источников извлекаются цитаты и утверждения.
+                5. Проверяется покрытие вопросов; при нехватке данных выполняются новые запросы.
+                6. Строится структура отчёта и черновик с номерами источников.
+                7. Файл перечитывается и экспортируется в выбранные форматы.
+
+                Во время работы можно закрыть экран: исследование продолжится в фоне.
+                На карточке видны этап, прогресс, число источников и доказательств.
+                Готовые отчёты открываются кнопками форматов.
+
+                Ограничения:
+                • качество зависит от доступных открытых источников и веб-поиска;
+                • платные и закрытые страницы могут не загрузиться;
+                • итоговый аналитический проход выполняется AI; без провайдера доступен резервный отчёт по цитатам.
+            """.trimIndent(),
+            bodyEn = """
+                Deep research is a separate background process, not a single model answer.
+
+                Start it:
+                • Settings → Research → "New research";
+                • or ask the agent: "research the market for … and prepare a report";
+                • choose depth: Quick, Standard or Deep;
+                • select formats: MD, HTML, DOCX, PPTX, PDF, XLSX.
+
+                What happens:
+                1. The request is split into subquestions.
+                2. The agent runs several web search rounds.
+                3. Pages are fetched and saved as sources.
+                4. Quotes and claims are extracted from the sources.
+                5. Coverage is checked; more queries run when data is missing.
+                6. An outline and a cited draft report are built.
+                7. The file is re-opened and exported to the selected formats.
+
+                You can close the screen: research continues in the background.
+                The card shows the stage, progress, source and evidence counts.
+                Finished reports open with the format buttons.
+
+                Limits:
+                • quality depends on available open sources and web search;
+                • paywalled/private pages may not load;
+                • the final analytical pass uses AI; without a provider a fallback cited report is generated.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "office",
             category = HelpCategory.DATA,
             route = null,
@@ -1438,6 +1506,7 @@ object AppHelpCatalog {
         • Дом: Настройки → Дом → сканирование, комнаты, группы ламп, источники.
         • MQTT: Дом → шестерёнка «Настройки сети» → MQTT; брокер, топики, привязки по IP.
         • Office: Excel/Word/PPTX через навык office; количество строк и слайдов проверяется после записи.
+        • Исследования: Настройки → Исследования; глубокий поиск, цитаты и отчёты MD/HTML/DOCX/PPTX/PDF/XLSX.
         • Авторизация производителей: Дом → шестерёнка «Настройки сети» → вниз.
         • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
         • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
@@ -1458,6 +1527,7 @@ object AppHelpCatalog {
         • Home: Settings → Home → scan, rooms, lamp groups, sources.
         • MQTT: Home → gear "Network settings" → MQTT; broker, topics, IP bindings.
         • Office: Excel/Word/PPTX through the office skill; row and slide counts are verified after writing.
+        • Research: Settings → Research; deep search, citations and MD/HTML/DOCX/PPTX/PDF/XLSX reports.
         • Manufacturer auth: Home → gear "Network settings" → scroll down.
         • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.
         • Xiaomi: 32-character MiIO token per device.

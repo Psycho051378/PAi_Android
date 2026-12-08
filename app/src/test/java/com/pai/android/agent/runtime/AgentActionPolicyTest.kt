@@ -32,6 +32,16 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `deep research is a read-only research action`() {
+        val decision = policy.classify(
+            "deep_research",
+            mapOf("action" to "start", "question" to "рынок")
+        )
+        assertEquals(StepEffect.READ, decision.effect)
+        assertFalse(decision.requiresApproval)
+    }
+
+    @Test
     fun `office document operation controls approval class`() {
         val read = policy.classify(
             "office",

@@ -102,6 +102,8 @@ class HybridPlanFactory @Inject constructor(
             appendLine("- email: command=email_send (для отправки), to, subject, body, file_path=<вложение>.")
             appendLine("  Для созданного файла бери путь из office-шага: file_path={sN.path}, не выдумывай имя.")
             appendLine("- file_system: command=list_files|read_file|write_file|append_file|create_folder|delete|move|rename|copy|get_file_info|edit_file, path, content.")
+            appendLine("- deep_research: action=start, question, depth=quick|standard|deep, formats=[md,html,docx].")
+            appendLine("  Не эмулируй глубокое исследование несколькими web_search: используй один шаг deep_research.")
             appendLine()
             appendLine("Профиль локальной модели: доступна=${profile.available}, max_output_tokens=${profile.maxOutputTokens}")
             appendLine()
@@ -189,6 +191,7 @@ class HybridPlanFactory @Inject constructor(
             verification = verificationFor(executor, draft.skill.orEmpty(), params),
             expectation = draft.goal,
             timeoutMs = when {
+                draft.skill == "deep_research" -> 2_400_000L
                 draft.skill in setOf("project_build", "project_fix", "project_test") -> 600_000L
                 executor == StepExecutor.LOCAL -> 90_000L
                 else -> 120_000L
@@ -224,6 +227,8 @@ class HybridPlanFactory @Inject constructor(
                 "email_send", "send", "email_forward", "forward"
             ) -> VerificationSpec.dataKey("sent")
             skill == "office" && !officeRead -> VerificationSpec.document()
+            skill == "deep_research" && command in setOf("start", "research", "run", "export", "", "deep_research") ->
+                VerificationSpec.document()
             skill == "file_system" && command in setOf("write_file", "append_file") ->
                 VerificationSpec.fileCreated()
             else -> VerificationSpec.nonEmpty()

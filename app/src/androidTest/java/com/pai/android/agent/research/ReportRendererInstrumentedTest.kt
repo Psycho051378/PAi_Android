@@ -1,0 +1,126 @@
+package com.pai.android.agent.research
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.pai.android.agent.runtime.DebugAgentEntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ReportRendererInstrumentedTest {
+
+    private val sessionId = "renderer-test-session"
+
+    private val repository: ResearchRepository by lazy {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        entry(context).researchRepository()
+    }
+
+    private val renderer: ReportRenderer by lazy {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        entry(context).reportRenderer()
+    }
+
+    private fun entry(context: Context): DebugAgentEntryPoint =
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            DebugAgentEntryPoint::class.java
+        )
+
+    @After
+    fun cleanup() {
+        repository.delete(sessionId)
+    }
+
+    private fun sampleSession(): ResearchSession {
+        val source = ResearchSource(
+            id = "S1",
+            url = "https://example.com/report",
+            canonicalUrl = "https://example.com/report",
+            title = "Example report",
+            site = "example.com"
+        )
+        return ResearchSession(
+            id = sessionId,
+            brief = ResearchBrief(
+                question = "Тестовый вопрос",
+                formats = listOf("md", "html")
+            ),
+            sources = listOf(source),
+            report = ReportDocument(
+                title = "Тестовый отчёт",
+                executiveSummary = "Краткое резюме.",
+                methodology = "Открытые источники.",
+                sections = listOf(
+                    ReportSection(
+                        heading = "Выводы",
+                        blocks = listOf(
+                            ReportBlock(
+                                type = "paragraph",
+                                text = "Подтверждённый факт.",
+                                citations = listOf(1)
+                            )
+                        )
+                    )
+                ),
+                conclusion = "Итог.",
+                language = "ru"
+            )
+        )
+    }
+
+    @Test
+    fun markdownAndHtmlContainCitationsAndSources() {
+        val session = sampleSession()
+        val sources = session.sources.mapIndexed { index, source ->
+            ReportRenderer.NumberedSource(index + 1, source)
+        }
+        val markdown = renderer.renderMarkdown(session.report!!, sources)
+        assertTrue(markdown.contains("# Тестовый отчёт"))
+        assertTrue(markdown.contains("Подтверждённый факт. [1]"))
+        assertTrue(markdown.contains("https://example.com/report"))
+
+        val html = renderer.renderHtml(session.report!!, sources)
+        assertTrue(html.contains("<!doctype html>"))
+        assertTrue(html.contains("href=\"#source-1\""))
+        assertTrue(html.contains("https://example.com/report"))
+    }
+
+    @Test
+    fun renderAllWritesDocxPptxAndPdf() = runBlocking {
+        val session = sampleSession().copy(
+            brief = ResearchBrief(
+                question = "Тестовый вопрос",
+                formats = listOf("docx", "pptx", "pdf", "xlsx")
+            )
+        )
+        val result = renderer.renderAll(session)
+        assertTrue("errors: ${result.errors}", result.errors.isEmpty())
+        assertTrue(result.reports.containsKey("docx"))
+        assertTrue(result.reports.containsKey("pptx"))
+        assertTrue(result.reports.containsKey("pdf"))
+        assertTrue(result.reports.containsKey("xlsx"))
+        result.reports.values.forEach { path ->
+            val file = repository.absoluteReportPath(path)
+            assertTrue("empty or missing $path", file.isFile && file.length() > 0)
+        }
+    }
+
+    @Test
+    fun renderAllWritesMdAndHtml() = runBlocking {
+        val session = sampleSession()
+        val result = renderer.renderAll(session)
+        assertTrue(result.errors.isEmpty())
+        assertTrue(result.reports.containsKey("md"))
+        assertTrue(result.reports.containsKey("html"))
+        result.reports.values.forEach { path ->
+            assertTrue(File(repository.absoluteReportPath(path).path).isFile)
+        }
+    }
+}

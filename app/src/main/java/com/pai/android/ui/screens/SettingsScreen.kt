@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -158,6 +159,14 @@ fun SettingsScreen(
             icon = Icons.Default.Description,
             route = Screen.RagDocuments.route,
             color = Color(0xFFAED581)
+        ),
+        SettingsItem(
+            id = "research",
+            title = stringResource(R.string.settings_research),
+            description = stringResource(R.string.settings_research_desc),
+            icon = Icons.Default.Science,
+            route = Screen.Research.route,
+            color = Color(0xFF4DB6AC)
         ),
         SettingsItem(
             id = "ai_providers",
@@ -340,6 +349,7 @@ fun SettingsScreen(
                                 Screen.AgentEval.route,
                                 Screen.Events.route,
                                 Screen.RagDocuments.route,
+                                Screen.Research.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
                                 Screen.SchedulerTasks.route,

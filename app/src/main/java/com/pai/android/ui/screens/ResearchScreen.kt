@@ -1,0 +1,539 @@
+package com.pai.android.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Science
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
+import com.pai.android.R
+import com.pai.android.agent.research.ResearchSession
+import com.pai.android.agent.research.ResearchStatus
+import com.pai.android.agent.research.ResearchSummary
+import com.pai.android.presentation.research.ResearchUiState
+import com.pai.android.presentation.research.ResearchViewModel
+import com.pai.android.ui.theme.PaiAmbientBackground
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ResearchScreen(navController: NavController) {
+    val viewModel: ResearchViewModel = hiltViewModel()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val details by viewModel.details.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var startOpen by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<ResearchSummary?>(null) }
+    val dateFormat = remember { SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()) }
+
+    LaunchedEffect(state.error) {
+        state.error?.let { snackbarHostState.showSnackbar(it) }
+    }
+
+    PaiAmbientBackground {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.research_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(
+                                Icons.Default.ArrowBack,
+                                contentDescription = stringResource(R.string.back)
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = viewModel::refresh) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = stringResource(R.string.mcp_refresh)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                    )
+                )
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.research_intro),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                    }
+                }
+                item {
+                    Button(
+                        onClick = { startOpen = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.research_new))
+                    }
+                }
+                if (state.sessions.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.research_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    items(state.sessions, key = { it.id }) { session ->
+                        ResearchSessionCard(
+                            session = session,
+                            dateFormat = dateFormat,
+                            onOpenDetails = { viewModel.openDetails(session.id) },
+                            onOpenReport = { path -> openAgentWorkspaceFile(context, path) },
+                            onCancel = { viewModel.cancel(session.id) },
+                            onRetry = { viewModel.retry(session.id) },
+                            onDelete = { deleteTarget = session }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (startOpen) {
+        StartResearchDialog(
+            onDismiss = { startOpen = false },
+            onStart = { question, depth, formats ->
+                viewModel.start(question, depth, formats)
+                startOpen = false
+            }
+        )
+    }
+
+    deleteTarget?.let { session ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.research_delete_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.research_delete_confirm) + "\n\n" +
+                        session.question.take(300)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.delete(session.id)
+                        deleteTarget = null
+                    }
+                ) {
+                    Text(
+                        stringResource(R.string.delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
+    details?.let { session ->
+        ResearchDetailsDialog(
+            session = session,
+            onDismiss = viewModel::closeDetails,
+            onOpenReport = { path -> openAgentWorkspaceFile(context, path) }
+        )
+    }
+}
+
+@Composable
+private fun ResearchSessionCard(
+    session: ResearchSummary,
+    dateFormat: SimpleDateFormat,
+    onOpenDetails: () -> Unit,
+    onOpenReport: (String) -> Unit,
+    onCancel: () -> Unit,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenDetails),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Science,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = session.question,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${statusLabel(session.status)} · " +
+                            "${dateFormat.format(Date(session.updatedAt))}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = stringResource(R.string.research_delete),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (session.status == ResearchStatus.RUNNING ||
+                session.status == ResearchStatus.QUEUED
+            ) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { session.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.research_stage_label, session.stage) +
+                        if (session.message.isNotBlank()) " · ${session.message}" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "${stringResource(R.string.research_sources)}: ${session.sourceCount} · " +
+                    "${stringResource(R.string.research_evidence)}: ${session.evidenceCount}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            session.error?.takeIf { it.isNotBlank() }?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            if (session.reports.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    session.reports.entries.sortedBy { it.key }.take(4).forEach { (format, path) ->
+                        OutlinedButton(onClick = { onOpenReport(path) }) {
+                            Text(format.uppercase())
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (session.status == ResearchStatus.RUNNING ||
+                    session.status == ResearchStatus.QUEUED
+                ) {
+                    TextButton(onClick = onCancel) {
+                        Text(stringResource(R.string.research_cancel))
+                    }
+                }
+                if (session.status == ResearchStatus.FAILED ||
+                    session.status == ResearchStatus.CANCELLED
+                ) {
+                    TextButton(onClick = onRetry) {
+                        Text(stringResource(R.string.research_retry))
+                    }
+                }
+                TextButton(onClick = onOpenDetails) {
+                    Text(stringResource(R.string.research_open_report))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StartResearchDialog(
+    onDismiss: () -> Unit,
+    onStart: (String, String, List<String>) -> Unit
+) {
+    var question by remember { mutableStateOf("") }
+    var depth by remember { mutableStateOf("standard") }
+    var formats by remember { mutableStateOf(setOf("md", "html", "docx")) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.research_new)) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it },
+                    label = { Text(stringResource(R.string.research_question)) },
+                    placeholder = { Text(stringResource(R.string.research_question_hint)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.research_depth),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    listOf(
+                        "quick" to R.string.research_depth_quick,
+                        "standard" to R.string.research_depth_standard,
+                        "deep" to R.string.research_depth_deep
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = depth == value,
+                            onClick = { depth = value },
+                            label = { Text(stringResource(label)) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.research_formats),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    listOf("md", "html", "docx", "pptx", "pdf", "xlsx").forEach { format ->
+                        FilterChip(
+                            selected = format in formats,
+                            onClick = {
+                                formats = if (format in formats) formats - format
+                                else formats + format
+                            },
+                            label = { Text(format.uppercase()) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onStart(question, depth, formats.toList()) },
+                enabled = question.isNotBlank() && formats.isNotEmpty()
+            ) {
+                Text(stringResource(R.string.research_start))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResearchDetailsDialog(
+    session: ResearchSession,
+    onDismiss: () -> Unit,
+    onOpenReport: (String) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.research_details_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = session.brief.question,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "${statusLabel(session.status)} · ${session.stage}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (session.status == ResearchStatus.RUNNING) {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { session.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                session.error?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "${stringResource(R.string.research_sources)}: ${session.sources.size} · " +
+                        "${stringResource(R.string.research_evidence)}: ${session.evidence.size}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                session.sources.take(20).forEach { source ->
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        Text(
+                            text = source.title.ifBlank { source.site },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = source.url,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (session.reports.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.research_no_reports),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.research_reports),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    session.reports.entries.sortedBy { it.key }.forEach { (format, path) ->
+                        OutlinedButton(
+                            onClick = { onOpenReport(path) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                        ) {
+                            Text("${format.uppercase()} · $path")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.research_close))
+            }
+        }
+    )
+}
+
+@Composable
+private fun statusLabel(status: String): String = when (status) {
+    ResearchStatus.QUEUED -> stringResource(R.string.research_status_queued)
+    ResearchStatus.RUNNING -> stringResource(R.string.research_status_running)
+    ResearchStatus.COMPLETED -> stringResource(R.string.research_status_completed)
+    ResearchStatus.FAILED -> stringResource(R.string.research_status_failed)
+    ResearchStatus.CANCELLED -> stringResource(R.string.research_status_cancelled)
+    else -> status
+}

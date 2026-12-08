@@ -1315,6 +1315,7 @@ object AppModule {
         alarmSkill: com.pai.android.agent.skills.AlarmSkill,
         ragSkill: com.pai.android.agent.rag.RagSkill,
         officeSkill: OfficeSkill,
+        researchSkill: com.pai.android.agent.research.ResearchSkill,
         diagramSkill: DiagramSkill,
         geoTaskRepository: GeoTaskRepository,
         taskQueue: TaskQueue,
@@ -1361,6 +1362,7 @@ object AppModule {
         skillRegistry.register(skillForgeSkill)
         skillRegistry.register(emailSkill)
         skillRegistry.register(officeSkill)
+        skillRegistry.register(researchSkill)
         skillRegistry.register(diagramSkill)
         skillRegistry.register(contactsSkill)
         skillRegistry.register(callSkill)

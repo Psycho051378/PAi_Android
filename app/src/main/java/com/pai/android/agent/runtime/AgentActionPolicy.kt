@@ -33,6 +33,10 @@ class AgentActionPolicy @Inject constructor() {
             "document_analysis", "project_analyzer", "notification" ->
                 decision(StepEffect.READ, RiskLevel.LOW, false, "чтение/ответ")
 
+            // Поиск и чтение источников + локальные файлы отчёта. Без внешних изменений.
+            "deep_research" ->
+                decision(StepEffect.READ, RiskLevel.MEDIUM, false, "веб-исследование")
+
             "app_launch", "launch_app" -> when {
                 command in setOf("uninstall", "delete") ->
                     decision(

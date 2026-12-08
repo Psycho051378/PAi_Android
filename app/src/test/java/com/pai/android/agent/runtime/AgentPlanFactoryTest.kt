@@ -105,6 +105,30 @@ class AgentPlanFactoryTest {
     }
 
     @Test
+    fun `deep research start verifies a report file`() {
+        val plan = factory.fromPlanner(
+            goal = "исследуй рынок",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "deep_research",
+                        params = mapOf(
+                            "action" to "start",
+                            "question" to "рынок",
+                            "formats" to listOf("md", "html")
+                        )
+                    )
+                )
+            )
+        )
+        assertEquals(
+            VerificationSpec.TYPE_DOCUMENT,
+            plan.steps.single().verification.type
+        )
+    }
+
+    @Test
     fun `ordinary fallback stays on legacy agent query`() {
         val plan = factory.fallbackFor(
             goal = "ответь на вопрос",

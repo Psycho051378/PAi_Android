@@ -7,6 +7,9 @@ import com.pai.android.data.repository.RagRepository
 import com.pai.android.agent.FileManager
 import com.pai.android.agent.skills.OfficeSkill
 import com.pai.android.agent.rag.RagIndexer
+import com.pai.android.agent.research.ReportRenderer
+import com.pai.android.agent.research.ResearchRepository
+import com.pai.android.agent.research.ResearchSkill
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -26,4 +29,7 @@ interface DebugAgentEntryPoint {
     fun ragIndexer(): RagIndexer
     fun fileManager(): FileManager
     fun officeSkill(): OfficeSkill
+    fun researchRepository(): ResearchRepository
+    fun reportRenderer(): ReportRenderer
+    fun researchSkill(): ResearchSkill
 }

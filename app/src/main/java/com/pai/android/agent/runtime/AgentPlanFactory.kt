@@ -30,6 +30,7 @@ class AgentPlanFactory @Inject constructor(
                 verification = verificationFor(step, decision),
                 expectation = defaultExpectation(step, decision),
                 timeoutMs = when {
+                    step.skillName == "deep_research" -> 2_400_000L
                     step.skillName in setOf("project_build", "project_fix", "project_test") ->
                         600_000L
                     step.skillName in setOf("web_search", "web_fetch") -> 45_000L
@@ -277,6 +278,9 @@ class AgentPlanFactory @Inject constructor(
 
             // Создание документа подтверждается реальным файлом и readback-проверкой.
             skill == "office" && !officeRead -> VerificationSpec.document(path)
+
+            skill == "deep_research" && command in setOf("start", "research", "run", "export", "", "deep_research") ->
+                VerificationSpec.document()
 
             decision.effect == StepEffect.READ -> VerificationSpec.nonEmpty()
             decision.effect == StepEffect.EXTERNAL || decision.effect == StepEffect.IRREVERSIBLE ->

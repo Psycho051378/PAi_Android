@@ -45,6 +45,13 @@ class AppHelpCatalogTest {
     }
 
     @Test
+    fun findsDeepResearchHelp() {
+        val result = AppHelpCatalog.search("глубокое исследование и отчёт", "ru", limit = 3)
+        assertEquals("research", result.firstOrNull()?.id)
+        assertTrue(result.first().body("ru").contains("источник"))
+    }
+
+    @Test
     fun findsOfficeDocumentHelp() {
         val result = AppHelpCatalog.search("как создать Excel таблицу", "ru", limit = 3)
         assertEquals("office", result.firstOrNull()?.id)

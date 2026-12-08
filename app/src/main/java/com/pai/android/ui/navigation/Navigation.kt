@@ -38,6 +38,7 @@ import com.pai.android.ui.screens.RouterSettingsScreen
 import com.pai.android.ui.screens.WebSearchSettingsScreen
 import com.pai.android.ui.screens.ProactiveSettingsScreen
 import com.pai.android.ui.screens.RagDocumentsScreen
+import com.pai.android.ui.screens.ResearchScreen
 import com.pai.android.ui.screens.SmartRouterSettingsScreen
 import androidx.navigation.NavGraphBuilder
 import com.google.accompanist.navigation.animation.navigation
@@ -120,6 +121,7 @@ sealed class Screen(val route: String) {
     object RagDocuments : Screen("rag_documents")
     object McpServers : Screen("mcp_servers")
     object MqttSettings : Screen("mqtt_settings")
+    object Research : Screen("research")
 
 }
 
@@ -240,6 +242,16 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             RagDocumentsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.Research.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            ResearchScreen(navController = navController)
         }
 
         composable(
