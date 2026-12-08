@@ -120,7 +120,8 @@ class ChatDetailViewModel @Inject constructor(
     private val memoryContextBuilder: MemoryContextBuilder,
     private val factExtractionService: FactExtractionService,
     private val projectSessionStore: ProjectSessionStore,
-    private val fileManager: FileManager
+    private val fileManager: FileManager,
+    private val permissionStore: com.pai.android.agent.permissions.ScopedPermissionStore
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
@@ -193,6 +194,30 @@ class ChatDetailViewModel @Inject constructor(
     /** Пользователь разрешил опасный шаг. */
     fun approveAgentStep() {
         _state.value.pendingApproval?.let { agentTaskRunner.approve(it.id) }
+    }
+
+    /**
+     * Разрешает шаг и сохраняет правило области, предложенное рантаймом.
+     * По умолчанию правило живёт 30 дней и привязано к задаче, если шаг
+     * пришёл из планировщика.
+     */
+    fun approveAgentStepAlways() {
+        val approval = _state.value.pendingApproval ?: return
+        val suggestion = approval.suggestion
+        if (suggestion != null) {
+            permissionStore.add(
+                domain = suggestion.domain,
+                resourcePattern = suggestion.resourcePattern,
+                actions = suggestion.actions,
+                effect = com.pai.android.agent.permissions.PermissionEffect.ALLOW,
+                label = suggestion.label,
+                taskId = suggestion.taskId,
+                expiresAt = suggestion.defaultExpiryMs?.let {
+                    System.currentTimeMillis() + it
+                }
+            )
+        }
+        agentTaskRunner.approve(approval.id)
     }
 
     /** Пользователь отклонил опасный шаг — задача завершится как CANCELLED/FAILED. */

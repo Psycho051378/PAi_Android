@@ -9,6 +9,8 @@ import com.pai.android.agent.PlannerStep
 import com.pai.android.agent.SchedulerNotifier
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
+import com.pai.android.agent.permissions.PermissionEffect
+import com.pai.android.agent.permissions.ScopedPermissionResolver
 import com.pai.android.agent.rag.RagContextBuilder
 import com.pai.android.agent.rag.RagSettings
 import com.pai.android.data.model.AgentStepEntity
@@ -57,6 +59,7 @@ class AgentTaskRunner @Inject constructor(
     private val verifier: AgentVerifier,
     private val outputClassifier: AgentOutputClassifier,
     private val policy: AgentActionPolicy,
+    private val permissionResolver: ScopedPermissionResolver,
     private val approvalSettings: ApprovalSettings,
     private val approvalBroker: AgentApprovalBroker,
     private val skillRegistry: SkillRegistry,
@@ -311,6 +314,11 @@ class AgentTaskRunner @Inject constructor(
             }
 
             var decision = policy.classify(spec.skill, spec.params)
+            val scoped = permissionResolver.decide(
+                skill = spec.skill,
+                params = spec.params,
+                scheduledTaskId = request.scheduledTaskId
+            )
             val policyNeedsApproval = request.approvalPolicy.requiresApproval(decision)
             val globalAutoApproves = when (decision.effect) {
                 StepEffect.EXTERNAL -> approvalSettings.autoApproveExternal
@@ -320,26 +328,80 @@ class AgentTaskRunner @Inject constructor(
             // Точное разрешение из фонового уведомления: только этот шаг,
             // только в этом запуске. Повторный шаг с новым id спросит снова.
             val preApproved = stepEntity.id in request.approvedStepIds
-            val needsApproval = needsUserApproval(
-                policy = request.approvalPolicy,
-                decision = decision,
-                globalAutoApproved = globalAutoApproves,
-                stepExplicitlyApproved = preApproved
-            )
+
+            // Явный DENY сильнее любого подтверждения и глобального авторежима.
+            if (scoped?.effect == PermissionEffect.DENY) {
+                stepEntity = stepEntity.copy(
+                    status = AgentStepStatus.FAILED.name,
+                    error = "Запрещено правилом: ${scoped.reason}",
+                    finishedAt = System.currentTimeMillis()
+                )
+                steps[index] = stepEntity
+                repository.updateStep(stepEntity)
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    AuditDecision.BLOCKED,
+                    scoped.reason
+                )
+                return fail(
+                    currentTask,
+                    "Шаг ${spec.index + 1} запрещён правилом области прав: ${spec.skill}",
+                    steps
+                )
+            }
+
+            val needsApproval = when (scoped?.effect) {
+                PermissionEffect.ALLOW -> false
+                PermissionEffect.ASK -> !preApproved
+                PermissionEffect.DENY -> false // обработан выше
+                null -> needsUserApproval(
+                    policy = request.approvalPolicy,
+                    decision = decision,
+                    globalAutoApproved = globalAutoApproves,
+                    stepExplicitlyApproved = preApproved
+                )
+            }
+            if (scoped?.effect == PermissionEffect.ALLOW) {
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    AuditDecision.AUTO_APPROVED_SCOPE,
+                    scoped.reason
+                )
+            }
             if (preApproved && policyNeedsApproval) {
                 println(
                     "[agent:${currentTask.id}] step '${spec.skill}' resumed with explicit approval"
                 )
             }
             if (needsApproval) {
+                val suggestion = permissionResolver.suggest(
+                    spec.skill,
+                    spec.params,
+                    request.scheduledTaskId
+                )
                 val approvalRequest = ApprovalRequest(
                     id = stepEntity.id,
                     taskId = currentTask.id,
                     stepId = stepEntity.id,
                     title = spec.title,
-                    description = describe(spec),
+                    description = buildString {
+                        append(describe(spec))
+                        scoped?.reason?.takeIf { it.isNotBlank() }?.let {
+                            append("\nПравило: ").append(it)
+                        }
+                    },
                     risk = decision.risk,
-                    effect = decision.effect
+                    effect = decision.effect,
+                    skill = spec.skill,
+                    suggestion = suggestion
                 )
                 if (!request.interactiveApproval) {
                     val scheduledTaskId = request.scheduledTaskId
@@ -352,7 +414,8 @@ class AgentTaskRunner @Inject constructor(
                                 ?: request.query.take(60),
                             approval = approvalRequest,
                             skill = spec.skill,
-                            group = decision.group.name
+                            group = decision.group.name,
+                            suggestion = approvalRequest.suggestion
                         )
                         schedulerNotifier.postApproval(pending)
                         auditStep(
@@ -462,6 +525,7 @@ class AgentTaskRunner @Inject constructor(
             // изменяющее. Чтение сюда не пишем, чтобы журнал не разрастался.
             val autoOutcome = when {
                 needsApproval -> null
+                scoped?.effect == PermissionEffect.ALLOW -> null // уже записано выше
                 preApproved -> AuditDecision.USER_APPROVED
                 policyNeedsApproval && globalAutoApproves -> AuditDecision.AUTO_APPROVED_GLOBAL
                 decision.effect != StepEffect.READ -> AuditDecision.AUTO_APPROVED_POLICY

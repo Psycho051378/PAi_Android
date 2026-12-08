@@ -1,6 +1,7 @@
 package com.pai.android.agent.runtime
 
 import com.pai.android.data.model.Attachment
+import com.pai.android.agent.permissions.PermissionSuggestion
 
 /**
  * Состояния задачи агента. Переходы делает только AgentTaskRunner.
@@ -313,5 +314,9 @@ data class ApprovalRequest(
     val title: String,
     val description: String,
     val risk: RiskLevel,
-    val effect: StepEffect
+    val effect: StepEffect,
+    /** Навык шага — нужен для предложения «разрешить всегда». */
+    val skill: String = "",
+    /** Конкретная область, которую можно сохранить как правило. */
+    val suggestion: PermissionSuggestion? = null
 )

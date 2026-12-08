@@ -195,11 +195,26 @@ fun ChatDetailScreen(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 6.dp)
                     )
+                    approval.suggestion?.let { suggestion ->
+                        Text(
+                            text = "Можно разрешить на 30 дней: ${suggestion.label}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.approveAgentStep() }) {
-                    Text("Разрешить")
+                Row {
+                    approval.suggestion?.let {
+                        TextButton(onClick = { viewModel.approveAgentStepAlways() }) {
+                            Text("Всегда")
+                        }
+                    }
+                    TextButton(onClick = { viewModel.approveAgentStep() }) {
+                        Text("Разрешить")
+                    }
                 }
             },
             dismissButton = {

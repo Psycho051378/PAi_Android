@@ -5,6 +5,7 @@ import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.google.gson.Gson
+import com.pai.android.agent.permissions.PermissionSuggestion
 import com.pai.android.worker.ApprovalActionWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
@@ -25,7 +26,13 @@ data class PendingBackgroundApproval(
     /** Навык шага — для журнала действий; null в старых записях. */
     val skill: String? = null,
     /** Группа действия — для журнала действий; null в старых записях. */
-    val group: String? = null
+    val group: String? = null,
+    /** Область, которую можно сохранить кнопкой «Разрешить всегда». */
+    val suggestionDomain: String? = null,
+    val suggestionResource: String? = null,
+    val suggestionActions: List<String>? = null,
+    val suggestionLabel: String? = null,
+    val suggestionExpiryMs: Long? = null
 )
 
 /**
@@ -67,6 +74,7 @@ class BackgroundApprovalStore @Inject constructor(
         approval: ApprovalRequest,
         skill: String? = null,
         group: String? = null,
+        suggestion: PermissionSuggestion? = null,
         now: Long = System.currentTimeMillis()
     ): PendingBackgroundApproval {
         val pending = PendingBackgroundApproval(
@@ -81,7 +89,12 @@ class BackgroundApprovalStore @Inject constructor(
             createdAt = now,
             expiresAt = now + TTL_MS,
             skill = skill,
-            group = group
+            group = group,
+            suggestionDomain = suggestion?.domain,
+            suggestionResource = suggestion?.resourcePattern,
+            suggestionActions = suggestion?.actions?.toList(),
+            suggestionLabel = suggestion?.label,
+            suggestionExpiryMs = suggestion?.defaultExpiryMs
         )
         val next = (load() + pending).takeLast(20)
         persist(next)

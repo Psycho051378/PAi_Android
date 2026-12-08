@@ -156,6 +156,10 @@
     <!-- Approvals -->
     <string name="settings_approvals">Подтверждения</string>
     <string name="settings_approvals_desc">Голосовой режим без диалогов подтверждения</string>
+    <string name="settings_agent_permissions">Права агента</string>
+    <string name="settings_agent_permissions_desc">Комнаты, устройства, папки, MCP и сроки действия правил</string>
+    <string name="settings_agent_eval">Диагностика агента</string>
+    <string name="settings_agent_eval_desc">Golden-сценарии: инструменты, approval и области прав</string>
     <string name="settings_audit_log">Журнал действий</string>
     <string name="settings_audit_log_desc">Какие действия агент выполнил автоматически или с подтверждением</string>
     <string name="settings_events">События</string>
@@ -181,6 +185,7 @@
     <string name="audit_filter_rejected">Отклонено</string>
     <string name="audit_decision_auto_policy">Авто по политике</string>
     <string name="audit_decision_auto_global">Авто по настройке</string>
+    <string name="audit_decision_auto_scope">Авто по правилу области</string>
     <string name="audit_decision_queued">Ждёт подтверждения</string>
     <string name="audit_decision_user_approved">Подтверждено</string>
     <string name="audit_decision_user_rejected">Отклонено</string>

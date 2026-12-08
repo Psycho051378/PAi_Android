@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
@@ -326,6 +327,8 @@ private fun auditVisual(decision: String): AuditVisual {
             AuditVisual(Icons.Default.CheckCircle, colors.tertiary)
         AuditDecision.AUTO_APPROVED_GLOBAL.name ->
             AuditVisual(Icons.Default.Bolt, colors.primary)
+        AuditDecision.AUTO_APPROVED_SCOPE.name ->
+            AuditVisual(Icons.Default.Security, colors.tertiary)
         AuditDecision.APPROVAL_QUEUED.name ->
             AuditVisual(Icons.Default.HourglassEmpty, colors.secondary)
         AuditDecision.USER_APPROVED.name ->
@@ -345,6 +348,7 @@ private fun auditVisual(decision: String): AuditVisual {
 private fun decisionLabel(decision: String): String = when (decision) {
     AuditDecision.AUTO_APPROVED_POLICY.name -> stringResource(R.string.audit_decision_auto_policy)
     AuditDecision.AUTO_APPROVED_GLOBAL.name -> stringResource(R.string.audit_decision_auto_global)
+    AuditDecision.AUTO_APPROVED_SCOPE.name -> stringResource(R.string.audit_decision_auto_scope)
     AuditDecision.APPROVAL_QUEUED.name -> stringResource(R.string.audit_decision_queued)
     AuditDecision.USER_APPROVED.name -> stringResource(R.string.audit_decision_user_approved)
     AuditDecision.USER_REJECTED.name -> stringResource(R.string.audit_decision_user_rejected)

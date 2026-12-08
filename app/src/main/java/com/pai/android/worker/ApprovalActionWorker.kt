@@ -6,6 +6,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.pai.android.agent.SchedulerNotifier
 import com.pai.android.agent.TaskScheduler
+import com.pai.android.agent.permissions.PermissionEffect
+import com.pai.android.agent.permissions.ScopedPermissionStore
 import com.pai.android.agent.runtime.BackgroundApprovalStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -20,7 +22,8 @@ class ApprovalActionWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val store: BackgroundApprovalStore,
     private val taskScheduler: TaskScheduler,
-    private val notifier: SchedulerNotifier
+    private val notifier: SchedulerNotifier,
+    private val permissions: ScopedPermissionStore
 ) : CoroutineWorker(appContext, workerParams) {
 
     companion object {
@@ -47,7 +50,10 @@ class ApprovalActionWorker @AssistedInject constructor(
                     store.release(requestId)
                     return Result.retry()
                 }
-                decision == "APPROVE" -> {
+                decision == "APPROVE" || decision == "APPROVE_ALWAYS" -> {
+                    if (decision == "APPROVE_ALWAYS") {
+                        saveSuggestionRule(pending)
+                    }
                     taskScheduler.approveAndRun(pending)
                 }
                 else -> {
@@ -65,5 +71,20 @@ class ApprovalActionWorker @AssistedInject constructor(
             store.release(requestId)
             Result.retry()
         }
+    }
+
+    private fun saveSuggestionRule(pending: com.pai.android.agent.runtime.PendingBackgroundApproval) {
+        val domain = pending.suggestionDomain ?: return
+        val resource = pending.suggestionResource ?: return
+        val expiry = pending.suggestionExpiryMs?.let { System.currentTimeMillis() + it }
+        permissions.add(
+            domain = domain,
+            resourcePattern = resource,
+            actions = pending.suggestionActions.orEmpty().toSet(),
+            effect = PermissionEffect.ALLOW,
+            label = pending.suggestionLabel ?: "Разрешено из уведомления",
+            taskId = pending.scheduledTaskId.takeIf { it.isNotBlank() },
+            expiresAt = expiry
+        )
     }
 }
