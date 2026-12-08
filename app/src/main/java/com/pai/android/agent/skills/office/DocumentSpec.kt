@@ -171,7 +171,7 @@ object DocumentSpecCodec {
                 return "Лист ${index + 1}: нет колонок и строк"
             }
             val expected = sheet.rowCount
-            if (expected != null && sheet.rows.isNotEmpty() && sheet.rows.size != expected) {
+            if (expected != null && sheet.rows.size != expected) {
                 return "Лист ${index + 1}: ожидалось $expected строк, получено ${sheet.rows.size}"
             }
         }

@@ -171,8 +171,19 @@ class OfficeSkill @Inject constructor(
 
             if (spec.operation != "read" && needsContent(spec)) {
                 spec = if (rawDocument == null) {
+                    val planQuery = buildString {
+                        append(instructions)
+                        spec.content.generate?.rowCount?.let {
+                            appendLine()
+                            append("Требуемое количество строк данных: $it.")
+                        }
+                        spec.content.generate?.slideCount?.let {
+                            appendLine()
+                            append("Требуемое количество слайдов: $it.")
+                        }
+                    }.trim()
                     val planned = contentPlanner.plan(
-                        query = instructions,
+                        query = planQuery,
                         formatHint = spec.format,
                         pathHint = spec.path,
                         locale = spec.locale
