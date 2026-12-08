@@ -597,9 +597,11 @@ private fun RuleEditorDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     expiryOptions.forEach { (label, duration) ->
-                        val selected = when {
-                            duration == null -> draft.expiresAt == null
-                            else -> draft.expiresAt != null
+                        val remaining = draft.expiresAt?.minus(System.currentTimeMillis())
+                        val selected = if (duration == null) {
+                            draft.expiresAt == null
+                        } else {
+                            remaining != null && kotlin.math.abs(remaining - duration) < 120_000L
                         }
                         FilterChip(
                             selected = selected,
