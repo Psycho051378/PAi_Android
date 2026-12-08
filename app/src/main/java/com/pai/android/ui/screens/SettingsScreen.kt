@@ -152,6 +152,22 @@ fun SettingsScreen(
             color = Color(0xFFFF7A7A)
         ),
         SettingsItem(
+            id = "agent_permissions",
+            title = stringResource(R.string.settings_agent_permissions),
+            description = stringResource(R.string.settings_agent_permissions_desc),
+            icon = Icons.Default.Security,
+            route = Screen.AgentPermissions.route,
+            color = Color(0xFFB388FF)
+        ),
+        SettingsItem(
+            id = "agent_eval",
+            title = stringResource(R.string.settings_agent_eval),
+            description = stringResource(R.string.settings_agent_eval_desc),
+            icon = Icons.Default.Security,
+            route = Screen.AgentEval.route,
+            color = Color(0xFF4DD0E1)
+        ),
+        SettingsItem(
             id = "events",
             title = stringResource(R.string.settings_events),
             description = stringResource(R.string.settings_events_desc),
