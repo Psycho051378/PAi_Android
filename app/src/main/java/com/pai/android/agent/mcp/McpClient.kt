@@ -359,6 +359,23 @@ class McpClient(
             .header("Accept", "application/json, text/event-stream")
             .header("User-Agent", "PAI-Android-MCP/0.12.1")
         protocolVersion?.let { builder.header("MCP-Protocol-Version", it) }
+        if (session?.modern == true || protocolVersion == MODERN_PROTOCOL) {
+            val payload = runCatching { JSONObject(body) }.getOrNull()
+            val method = payload?.optString("method").orEmpty()
+            if (method.isNotBlank()) {
+                builder.header("Mcp-Method", method)
+                val name = when (method) {
+                    "tools/call", "prompts/get" ->
+                        payload?.optJSONObject("params")?.optString("name")
+                    "resources/read" ->
+                        payload?.optJSONObject("params")?.optString("uri")
+                    else -> null
+                }
+                if (!name.isNullOrBlank()) {
+                    builder.header("Mcp-Name", McpProtocol.encodeHeaderValue(name))
+                }
+            }
+        }
         session?.sessionId?.let { id -> builder.header("Mcp-Session-Id", id) }
         if (authValue.isNotBlank()) {
             builder.header(config.authHeader.ifBlank { "Authorization" }, authValue)

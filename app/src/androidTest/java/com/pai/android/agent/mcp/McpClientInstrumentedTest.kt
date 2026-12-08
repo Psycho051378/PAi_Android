@@ -123,6 +123,16 @@ class McpClientInstrumentedTest {
             val listRequest = server.requests.last { it.optString("method") == "tools/list" }
             assertEquals("2026-07-28", listRequest.optString("_protocol"))
             assertEquals("", listRequest.optString("_session"))
+            assertEquals("tools/list", listRequest.optString("_methodHeader"))
+
+            val discoverRequest = server.requests.last {
+                it.optString("method") == "server/discover"
+            }
+            assertEquals("server/discover", discoverRequest.optString("_methodHeader"))
+
+            val callRequest = server.requests.last { it.optString("method") == "tools/call" }
+            assertEquals("tools/call", callRequest.optString("_methodHeader"))
+            assertEquals("echo", callRequest.optString("_nameHeader"))
         } finally {
             server.close()
         }
@@ -160,6 +170,12 @@ class McpClientInstrumentedTest {
                     ?.optString("io.modelcontextprotocol/protocolVersion")
                     .orEmpty()
                 if (protocol.isNotBlank()) request.put("_protocol", protocol)
+                Regex("(?im)^Mcp-Method:\\s*(.+)$").find(headers)
+                    ?.groupValues?.get(1)?.trim()
+                    ?.let { request.put("_methodHeader", it) }
+                Regex("(?im)^Mcp-Name:\\s*(.+)$").find(headers)
+                    ?.groupValues?.get(1)?.trim()
+                    ?.let { request.put("_nameHeader", it) }
                 requests += request
                 when (method) {
                     "server/discover" -> {

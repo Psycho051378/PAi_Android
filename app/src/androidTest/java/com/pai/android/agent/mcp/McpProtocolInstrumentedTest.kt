@@ -108,6 +108,19 @@ class McpProtocolInstrumentedTest {
     }
 
     @Test
+    fun encodesOnlyUnsafeHeaderValues() {
+        assertEquals("echo", McpProtocol.encodeHeaderValue("echo"))
+        assertEquals(
+            "=?base64?0L/RgNC40LLQtdGC?=",
+            McpProtocol.encodeHeaderValue("привет")
+        )
+        assertEquals(
+            "=?base64?PT9iYXNlNjQ/YWJjPz0=?=",
+            McpProtocol.encodeHeaderValue("=?base64?abc?=")
+        )
+    }
+
+    @Test
     fun sanitizesToolNamesAndHandlesCollisions() {
         val used = mutableSetOf<String>()
         val first = McpProtocol.sanitizeToolName("My Server", "search/web", used)

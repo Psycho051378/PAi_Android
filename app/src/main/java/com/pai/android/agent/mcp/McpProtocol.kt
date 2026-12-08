@@ -1,5 +1,6 @@
 package com.pai.android.agent.mcp
 
+import android.util.Base64
 import okio.BufferedSource
 import org.json.JSONObject
 
@@ -77,6 +78,23 @@ object McpProtocol {
         } else {
             payload.take(MAX_RESULT_CHARS) + "\n\n[MCP result truncated]"
         }
+    }
+
+    /**
+     * Значение заголовка Mcp-Name: обычный ASCII отдаётся как есть,
+     * небезопасное (не-ASCII, пробелы по краям, литерал sentinel) —
+     * в base64-обёртке из спецификации 2026-07-28.
+     */
+    fun encodeHeaderValue(value: String): String {
+        val needsEncoding = value.any { it.code !in 0x20..0x7E } ||
+            value != value.trim() ||
+            value.startsWith("=?base64?")
+        if (!needsEncoding) return value
+        val encoded = Base64.encodeToString(
+            value.toByteArray(Charsets.UTF_8),
+            Base64.NO_WRAP
+        )
+        return "=?base64?$encoded?="
     }
 
     fun sanitizeToolName(
