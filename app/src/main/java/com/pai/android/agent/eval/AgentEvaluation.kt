@@ -1,5 +1,8 @@
 package com.pai.android.agent.eval
 
+import com.pai.android.agent.AgentPlan
+import com.pai.android.agent.AgentPlanQuality
+import com.pai.android.agent.PlannerStep
 import com.pai.android.agent.runtime.AgentActionPolicy
 import com.pai.android.agent.runtime.ApprovalMode
 import com.pai.android.agent.runtime.StepEffect
@@ -36,7 +39,9 @@ data class EvalScenario(
     val forbiddenTools: List<String> = emptyList(),
     val expectedApprovalSkills: Set<String> = emptySet(),
     val expectedAutoSkills: Set<String> = emptySet(),
-    val expectedDeniedSkills: Set<String> = emptySet()
+    val expectedDeniedSkills: Set<String> = emptySet(),
+    /** true — план должен быть отклонён AgentPlanQuality (например, Python вместо отчёта). */
+    val expectedQualityIssue: Boolean = false
 )
 
 data class EvalStepOutcome(
@@ -88,6 +93,20 @@ object AgentEvaluationHarness {
         }
         scenario.forbiddenTools.forEach { tool ->
             if (tool in actualTools) failures += "запрещённый шаг $tool присутствует"
+        }
+
+        val plan = AgentPlan(
+            requiresPlanning = scenario.steps.size > 1,
+            steps = scenario.steps.map {
+                PlannerStep(skillName = it.skill, params = it.params)
+            }
+        )
+        val qualityIssue = AgentPlanQuality.issue(scenario.query, plan)
+        if (scenario.expectedQualityIssue && qualityIssue == null) {
+            failures += "ожидалось отклонение плана AgentPlanQuality"
+        }
+        if (!scenario.expectedQualityIssue && qualityIssue != null) {
+            failures += "план отклонён AgentPlanQuality: $qualityIssue"
         }
 
         scenario.steps.forEach { step ->

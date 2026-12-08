@@ -169,6 +169,15 @@ object BuiltInEvalScenarios {
             ),
             autoApproveExternal = true,
             expectedApprovalSkills = setOf("sms")
+        ),
+        EvalScenario(
+            id = "python_instead_of_report_rejected",
+            title = "Python вместо готового отчёта отклоняется",
+            query = "найди курс и сохрани результат в файл",
+            steps = listOf(
+                EvalStep("python", mapOf("code" to "print('report')"))
+            ),
+            expectedQualityIssue = true
         )
     )
 }
