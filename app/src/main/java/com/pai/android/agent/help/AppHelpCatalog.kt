@@ -577,7 +577,7 @@ object AppHelpCatalog {
                 не определил их протокол.
 
                 Подключение брокера:
-                1. Настройки → MQTT умный дом (пункт виден, когда включён навык «Дом»).
+                1. Дом → шестерёнка «Настройки сети» → карточка «MQTT умный дом».
                 2. Укажите хост и порт: 1883 для tcp:// или 8883 для TLS.
                 3. Включите TLS, если брокер использует ssl://.
                 4. При необходимости заполните логин, пароль и Client ID.
@@ -610,7 +610,7 @@ object AppHelpCatalog {
                 could not identify their protocol.
 
                 Connect a broker:
-                1. Settings → MQTT smart home (the item appears when the Home skill is on).
+                1. Home → gear "Network settings" → "MQTT smart home" card.
                 2. Enter host and port: 1883 for tcp:// or 8883 for TLS.
                 3. Enable TLS if the broker uses ssl://.
                 4. Fill in username, password and Client ID if required.
@@ -1376,7 +1376,7 @@ object AppHelpCatalog {
         • AI: Настройки → AI провайдеры; локальные модели, Smart Router, роли.
         • MCP: Настройки → MCP-серверы; внешние инструменты по Streamable HTTP.
         • Дом: Настройки → Дом → сканирование, комнаты, группы ламп, источники.
-        • MQTT: Настройки → MQTT умный дом; брокер, топики, привязки по IP.
+        • MQTT: Дом → шестерёнка «Настройки сети» → MQTT; брокер, топики, привязки по IP.
         • Авторизация производителей: Дом → шестерёнка «Настройки сети» → вниз.
         • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
         • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
@@ -1395,7 +1395,7 @@ object AppHelpCatalog {
         • AI: Settings → AI providers; local models, Smart Router, roles.
         • MCP: Settings → MCP servers; external tools over Streamable HTTP.
         • Home: Settings → Home → scan, rooms, lamp groups, sources.
-        • MQTT: Settings → MQTT smart home; broker, topics, IP bindings.
+        • MQTT: Home → gear "Network settings" → MQTT; broker, topics, IP bindings.
         • Manufacturer auth: Home → gear "Network settings" → scroll down.
         • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.
         • Xiaomi: 32-character MiIO token per device.

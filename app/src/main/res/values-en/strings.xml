@@ -937,6 +937,7 @@
     <string name="mqtt_password">Password</string>
     <string name="mqtt_password_keep">Leave blank to keep the current one</string>
     <string name="mqtt_client_id">Client ID</string>
+    <string name="mqtt_configure">Configure</string>
     <string name="mqtt_save">Save</string>
     <string name="mqtt_connect">Connect</string>
     <string name="mqtt_disconnect">Disconnect</string>

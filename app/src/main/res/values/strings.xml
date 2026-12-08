@@ -969,6 +969,7 @@
     <string name="mqtt_password">Пароль</string>
     <string name="mqtt_password_keep">Оставьте пустым, чтобы сохранить текущий</string>
     <string name="mqtt_client_id">Client ID</string>
+    <string name="mqtt_configure">Настроить</string>
     <string name="mqtt_save">Сохранить</string>
     <string name="mqtt_connect">Подключиться</string>
     <string name="mqtt_disconnect">Отключиться</string>
