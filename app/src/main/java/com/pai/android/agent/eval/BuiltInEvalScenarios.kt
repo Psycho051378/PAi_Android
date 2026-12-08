@@ -178,6 +178,60 @@ object BuiltInEvalScenarios {
                 EvalStep("python", mapOf("code" to "print('report')"))
             ),
             expectedQualityIssue = true
+        ),
+        EvalScenario(
+            id = "weather_is_read",
+            title = "Погода не требует approval",
+            query = "погода в Москве",
+            steps = listOf(
+                EvalStep("weather", mapOf("command" to "weather", "city" to "Москва"))
+            ),
+            expectedAutoSkills = setOf("weather")
+        ),
+        EvalScenario(
+            id = "rag_search_is_read",
+            title = "Поиск по локальным документам не требует approval",
+            query = "что написано в моих заметках",
+            steps = listOf(
+                EvalStep("rag", mapOf("command" to "rag_search", "query" to "заметки"))
+            ),
+            expectedAutoSkills = setOf("rag")
+        ),
+        EvalScenario(
+            id = "memory_save_is_local",
+            title = "Сохранение факта локальное",
+            query = "запомни, что я люблю чай",
+            steps = listOf(
+                EvalStep(
+                    "memory",
+                    mapOf("command" to "save_fact", "category" to "preferences", "key" to "tea", "value" to "люблю чай")
+                )
+            ),
+            expectedAutoSkills = setOf("memory")
+        ),
+        EvalScenario(
+            id = "project_build_is_local",
+            title = "Создание проекта локальное",
+            query = "создай игру на Python",
+            steps = listOf(EvalStep("project_build", mapOf("goal" to "игра"))),
+            expectedAutoSkills = setOf("project_build")
+        ),
+        EvalScenario(
+            id = "python_execution_asks",
+            title = "Запуск Python требует approval",
+            query = "напиши и выполни Python код",
+            steps = listOf(EvalStep("python", mapOf("code" to "print(1)"))),
+            expectedApprovalSkills = setOf("python")
+        ),
+        EvalScenario(
+            id = "mcp_read_allowed",
+            title = "Чтение MCP разрешено правилом",
+            query = "спроси DeepWiki",
+            steps = listOf(EvalStep("mcp_deepwiki_search", emptyMap())),
+            rules = listOf(
+                rule("mcp", "mcp_deepwiki_*", setOf("call"), PermissionEffect.ALLOW)
+            ),
+            expectedAutoSkills = setOf("mcp_deepwiki_search")
         )
     )
 }
