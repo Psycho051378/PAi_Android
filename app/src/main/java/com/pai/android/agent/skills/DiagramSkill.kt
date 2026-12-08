@@ -179,7 +179,9 @@ class DiagramSkill @Inject constructor(
         return SkillResult.Success(
             message = "```${kind.fence}\n$code\n```\n\n📁 Исходник: `$path`",
             data = mapOf(
-                "path" to path,
+                // Не "path": DecisionEngine для одиночного шага показывает
+                // data["path"] вместо message и пользователь увидел бы только путь.
+                "file" to path,
                 "type" to kind.name.lowercase(),
                 "code" to code
             ),

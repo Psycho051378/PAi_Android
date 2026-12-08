@@ -63,6 +63,7 @@ object DiagramSource {
         var text = raw.trim().removePrefix("﻿").trim()
         if (text.startsWith("```")) {
             text = text.removePrefix("```")
+                .trimStart()
                 .removePrefix("mermaid")
                 .removePrefix("plantuml")
                 .removePrefix("puml")
