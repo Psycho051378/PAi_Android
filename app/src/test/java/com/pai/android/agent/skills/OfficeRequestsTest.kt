@@ -34,19 +34,6 @@ class OfficeRequestsTest {
     }
 
     @Test
-    fun `row count follows the wording of the task`() {
-        assertEquals(
-            10,
-            OfficeRequests.requestedRowCount(
-                "создай excel таблицу с 10 выдуманными организациями и годами их создания"
-            )
-        )
-        assertEquals(20, OfficeRequests.requestedRowCount("make 20 organizations"))
-        assertEquals(7, OfficeRequests.requestedRowCount("7 rows of data"))
-        assertNull(OfficeRequests.requestedRowCount("создай таблицу"))
-    }
-
-    @Test
     fun `extension matches action`() {
         assertEquals("xlsx", OfficeRequests.extensionFor("excel_create"))
         assertEquals("docx", OfficeRequests.extensionFor("word_read"))

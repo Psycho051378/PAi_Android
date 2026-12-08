@@ -50,6 +50,25 @@ object AgentVerification {
                 )
             }
 
+            VerificationSpec.TYPE_DOCUMENT -> {
+                val path = spec.target?.takeIf { it.isNotBlank() }
+                    ?: execution.data["path"]?.toString()?.takeIf { it.isNotBlank() }
+                val verifiedFlag = when (val flag = execution.data["verified"]) {
+                    is Boolean -> flag
+                    else -> flag?.toString()?.toBooleanStrictOrNull() == true
+                }
+                val exists = path != null && fileExists(path)
+                AgentEvidence(
+                    verified = verifiedFlag && exists,
+                    type = spec.type,
+                    detail = when {
+                        !exists -> "Файл не найден: ${path ?: "путь не указан"}"
+                        !verifiedFlag -> "Рендерер не подтвердил структуру документа"
+                        else -> "Документ проверен: $path"
+                    }
+                )
+            }
+
             VerificationSpec.TYPE_DATA_KEY -> {
                 val key = spec.target
                 val value = key?.let { execution.data[it] }?.toString()

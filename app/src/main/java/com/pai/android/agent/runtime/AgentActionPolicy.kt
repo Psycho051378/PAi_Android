@@ -109,10 +109,14 @@ class AgentActionPolicy @Inject constructor() {
                 else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "файловая операция")
             }
 
-            "office" -> if (command.startsWith("read") || command.contains("get")) {
-                decision(StepEffect.READ, RiskLevel.LOW, false, "чтение документа")
-            } else {
-                decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "создание документа")
+            "office" -> {
+                val operation = com.pai.android.agent.skills.office.DocumentSpecCodec
+                    .parse(params["document"])?.operation ?: command
+                if (operation.startsWith("read") || operation.contains("get")) {
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "чтение документа")
+                } else {
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "создание документа")
+                }
             }
 
             "diagram" -> when (command) {

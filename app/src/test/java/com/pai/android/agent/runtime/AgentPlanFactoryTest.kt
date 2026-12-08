@@ -48,6 +48,63 @@ class AgentPlanFactoryTest {
     }
 
     @Test
+    fun `office document create uses document verification`() {
+        val plan = factory.fromPlanner(
+            goal = "создай excel",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "office",
+                        params = mapOf(
+                            "document" to mapOf(
+                                "operation" to "create",
+                                "format" to "xlsx",
+                                "content" to mapOf(
+                                    "sheets" to listOf(
+                                        mapOf("columns" to listOf("A"), "rows" to listOf(listOf("x")))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        assertEquals(
+            VerificationSpec.TYPE_DOCUMENT,
+            plan.steps.single().verification.type
+        )
+    }
+
+    @Test
+    fun `office document read stays a read step`() {
+        val plan = factory.fromPlanner(
+            goal = "прочитай excel",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "office",
+                        params = mapOf(
+                            "document" to mapOf(
+                                "operation" to "read",
+                                "format" to "xlsx",
+                                "path" to "a.xlsx"
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        assertEquals(StepEffect.READ, plan.steps.single().effect)
+        assertEquals(
+            VerificationSpec.TYPE_NON_EMPTY,
+            plan.steps.single().verification.type
+        )
+    }
+
+    @Test
     fun `ordinary fallback stays on legacy agent query`() {
         val plan = factory.fallbackFor(
             goal = "ответь на вопрос",

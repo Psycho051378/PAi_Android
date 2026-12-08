@@ -45,6 +45,13 @@ class AppHelpCatalogTest {
     }
 
     @Test
+    fun findsOfficeDocumentHelp() {
+        val result = AppHelpCatalog.search("как создать Excel таблицу", "ru", limit = 3)
+        assertEquals("office", result.firstOrNull()?.id)
+        assertTrue(result.first().body("ru").contains("строк"))
+    }
+
+    @Test
     fun findsMqttSetupFromRussianAndEnglishQueries() {
         val ru = AppHelpCatalog.search("как настроить MQTT брокер", "ru", limit = 3)
         assertEquals("mqtt", ru.firstOrNull()?.id)

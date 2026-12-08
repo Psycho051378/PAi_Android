@@ -32,6 +32,22 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `office document operation controls approval class`() {
+        val read = policy.classify(
+            "office",
+            mapOf("document" to mapOf("operation" to "read", "format" to "xlsx", "path" to "a.xlsx"))
+        )
+        assertEquals(StepEffect.READ, read.effect)
+        assertFalse(read.requiresApproval)
+
+        val create = policy.classify(
+            "office",
+            mapOf("document" to mapOf("operation" to "create", "format" to "xlsx"))
+        )
+        assertEquals(StepEffect.LOCAL_WRITE, create.effect)
+    }
+
+    @Test
     fun `email action alias and recipient imply sending`() {
         val byAction = policy.classify("email", mapOf("action" to "email_send"))
         assertEquals(StepEffect.EXTERNAL, byAction.effect)

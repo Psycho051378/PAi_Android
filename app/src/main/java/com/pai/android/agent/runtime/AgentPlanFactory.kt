@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.skills.office.DocumentSpecCodec
 import com.pai.android.agent.AgentPlan
 import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.PlannerStep
@@ -261,7 +262,10 @@ class AgentPlanFactory @Inject constructor(
         val command = (normalized["command"] ?: normalized["action"] ?: normalized["operation"] ?: "")
             .toString().trim().lowercase()
         val query = (normalized["query"] ?: normalized["q"] ?: "").toString().lowercase()
-        val officeRead = command.startsWith("read") || command.contains("get") ||
+        val documentOperation = DocumentSpecCodec.parse(normalized["document"])
+            ?.operation?.lowercase()
+        val officeRead = documentOperation == "read" ||
+            command.startsWith("read") || command.contains("get") ||
             query.contains("прочитай") || query.contains("открой") ||
             query.contains("open") || query.startsWith("read")
         return when {
@@ -271,9 +275,8 @@ class AgentPlanFactory @Inject constructor(
                 "email_send", "send", "email_forward", "forward"
             ) -> VerificationSpec.dataKey("sent")
 
-            // Создание документа подтверждается реальным файлом на диске.
-            skill == "office" && !officeRead ->
-                path?.let { VerificationSpec.fileExists(it) } ?: VerificationSpec.fileCreated()
+            // Создание документа подтверждается реальным файлом и readback-проверкой.
+            skill == "office" && !officeRead -> VerificationSpec.document(path)
 
             decision.effect == StepEffect.READ -> VerificationSpec.nonEmpty()
             decision.effect == StepEffect.EXTERNAL || decision.effect == StepEffect.IRREVERSIBLE ->

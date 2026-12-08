@@ -89,6 +89,7 @@ data class VerificationSpec(
         const val TYPE_NON_EMPTY = "non_empty"
         const val TYPE_FILE_EXISTS = "file_exists"
         const val TYPE_DATA_KEY = "data_key"
+        const val TYPE_DOCUMENT = "document"
         const val TYPE_ALWAYS = "always"
 
         fun nonEmpty(): VerificationSpec =
@@ -100,6 +101,14 @@ data class VerificationSpec(
         /** Путь берётся из data["path"] или data["file"] результата шага. */
         fun fileCreated(): VerificationSpec =
             VerificationSpec(TYPE_FILE_EXISTS, description = "Файл создан")
+
+        /** Документ создан и рендерер подтвердил структуру (data["verified"]). */
+        fun document(path: String? = null): VerificationSpec =
+            VerificationSpec(
+                TYPE_DOCUMENT,
+                target = path,
+                description = "Документ создан и проверен"
+            )
 
         fun dataKey(key: String): VerificationSpec =
             VerificationSpec(TYPE_DATA_KEY, target = key, description = "Поле $key заполнено")

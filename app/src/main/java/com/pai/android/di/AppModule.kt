@@ -1250,9 +1250,9 @@ object AppModule {
     @Singleton
     fun provideOfficeSkill(
         @ApplicationContext context: android.content.Context,
-        aiRepository: com.pai.android.data.repository.AiRepository
+        contentPlanner: com.pai.android.agent.skills.office.OfficeContentPlanner
     ): OfficeSkill {
-        return OfficeSkill(context, aiRepository)
+        return OfficeSkill(context, contentPlanner)
     }
 
     @Provides

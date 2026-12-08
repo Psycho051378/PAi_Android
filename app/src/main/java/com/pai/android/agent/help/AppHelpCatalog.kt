@@ -711,6 +711,66 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "office",
+            category = HelpCategory.DATA,
+            route = null,
+            keywords = listOf(
+                "office", "excel", "xlsx", "word", "docx", "powerpoint", "pptx",
+                "таблиц", "таблица", "документ", "презентац", "слайд", "отчёт", "report",
+                "create spreadsheet", "presentation", "document"
+            ),
+            titleRu = "Office-документы",
+            titleEn = "Office documents",
+            summaryRu = "Excel, Word и PowerPoint: создание, чтение, дополнение и проверка.",
+            summaryEn = "Excel, Word and PowerPoint: create, read, append and verify.",
+            bodyRu = """
+                Агент создаёт документы через навык office по типизированной спецификации.
+
+                Что поддерживается:
+                • Excel — листы, колонки, строки, точное количество строк, чтение листа/диапазона;
+                • Word — разделы, абзацы, списки и таблицы;
+                • PowerPoint — слайды с заголовком, подзаголовком и тезисами;
+                • операции create / read / append / edit.
+
+                Примеры запросов:
+                • «создай Excel с 10 вымышленными организациями и годами их создания»;
+                • «прочитай лист Продажи из отчёта.xlsx»;
+                • «добавь в документ раздел с выводами»;
+                • «сделай презентацию на 5 слайдов по проекту».
+
+                Как это работает:
+                • формат и структура определяются по смыслу запроса;
+                • если указано точное число строк или слайдов, оно проверяется после записи;
+                • файл сохраняется в workspace или Documents/Office;
+                • после создания агент перечитывает файл и проверяет строки, разделы, таблицы или слайды.
+
+                Ограничение: PPTX собирается по встроенному шаблону; произвольные темы и анимации не поддерживаются.
+            """.trimIndent(),
+            bodyEn = """
+                The agent creates documents through the office skill using a typed specification.
+
+                Supported:
+                • Excel — sheets, columns, rows, exact row count, reading a sheet/range;
+                • Word — sections, paragraphs, lists and tables;
+                • PowerPoint — slides with title, subtitle and bullets;
+                • operations create / read / append / edit.
+
+                Example requests:
+                • "create an Excel file with 10 fictional organizations and their founding years";
+                • "read the Sales sheet from report.xlsx";
+                • "add a conclusions section to the document";
+                • "make a 5-slide presentation about the project".
+
+                How it works:
+                • format and structure are chosen from the meaning of the request;
+                • an explicit row or slide count is verified after writing;
+                • the file is saved in the workspace or Documents/Office;
+                • after creation the agent re-opens the file and checks rows, sections, tables or slides.
+
+                Limit: PPTX is built from the bundled template; arbitrary themes and animations are not supported.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "memory",
             category = HelpCategory.DATA,
             route = "memory_management",
@@ -1377,6 +1437,7 @@ object AppHelpCatalog {
         • MCP: Настройки → MCP-серверы; внешние инструменты по Streamable HTTP.
         • Дом: Настройки → Дом → сканирование, комнаты, группы ламп, источники.
         • MQTT: Дом → шестерёнка «Настройки сети» → MQTT; брокер, топики, привязки по IP.
+        • Office: Excel/Word/PPTX через навык office; количество строк и слайдов проверяется после записи.
         • Авторизация производителей: Дом → шестерёнка «Настройки сети» → вниз.
         • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
         • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
@@ -1396,6 +1457,7 @@ object AppHelpCatalog {
         • MCP: Settings → MCP servers; external tools over Streamable HTTP.
         • Home: Settings → Home → scan, rooms, lamp groups, sources.
         • MQTT: Home → gear "Network settings" → MQTT; broker, topics, IP bindings.
+        • Office: Excel/Word/PPTX through the office skill; row and slide counts are verified after writing.
         • Manufacturer auth: Home → gear "Network settings" → scroll down.
         • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.
         • Xiaomi: 32-character MiIO token per device.

@@ -34,6 +34,9 @@ object OfficeRequests {
         return when {
             lower.contains("презентац") || lower.contains("pptx") ||
                 lower.contains("powerpoint") -> "pptx_create"
+            // Явный Word важнее слова «таблица»: таблица может быть внутри Word.
+            lower.contains("word") || lower.contains("docx") ||
+                lower.contains("документ") -> "word_create"
             lower.contains("excel") || lower.contains("xlsx") ||
                 lower.contains("таблиц") -> "excel_create"
             else -> "word_create"
@@ -53,12 +56,4 @@ object OfficeRequests {
         .filter { it.isNotBlank() && it != "." && it != ".." }
         .joinToString("/")
 
-    /**
-     * Сколько строк данных просит пользователь. Поддерживает
-     * «10 выдуманными организациями», «10 organizations», «20 rows».
-     */
-    fun requestedRowCount(query: String): Int? = Regex(
-        """\b(\d{1,3})\s+(?:\S+\s+){0,2}(?:организац|компан|строк|запис|organizations?|companies|rows?|records?)""",
-        RegexOption.IGNORE_CASE
-    ).find(query)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..100 }
 }

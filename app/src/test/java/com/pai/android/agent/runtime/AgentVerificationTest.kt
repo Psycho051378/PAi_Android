@@ -99,6 +99,36 @@ class AgentVerificationTest {
     }
 
     @Test
+    fun `document verification needs a file and a verified flag`() {
+        val base = StepExecution(
+            success = true,
+            output = "готово",
+            data = mapOf("path" to "/workspace/report.xlsx", "verified" to true)
+        )
+        assertTrue(
+            AgentVerification.evaluate(
+                VerificationSpec.document(),
+                base,
+                fileExists = { it == "/workspace/report.xlsx" }
+            ).verified
+        )
+        assertFalse(
+            AgentVerification.evaluate(
+                VerificationSpec.document(),
+                base.copy(data = mapOf("path" to "/workspace/report.xlsx", "verified" to false)),
+                fileExists = { true }
+            ).verified
+        )
+        assertFalse(
+            AgentVerification.evaluate(
+                VerificationSpec.document(),
+                base,
+                fileExists = { false }
+            ).verified
+        )
+    }
+
+    @Test
     fun `email send requires the sent flag`() {
         val inboxListing = StepExecution(
             success = true,

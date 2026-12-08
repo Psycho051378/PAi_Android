@@ -59,7 +59,7 @@ class AgentPlanner @Inject constructor(
             "project_analyzer" to "analyze project integrity: imports, missing files, broken connections. Params: path",
             "notification" to "notification listener status, open notification access settings, recent alerts",
             "email" to "send, check, list, read emails via IMAP/SMTP - can attach files",
-            "office" to "create and read Office documents: Word (.docx), Excel (.xlsx), PowerPoint (.pptx)",
+            "office" to "create/read/append/edit Word (.docx), Excel (.xlsx), PowerPoint (.pptx) via typed DocumentSpec",
             "diagram" to "create, validate and save diagrams (Mermaid, PlantUML, Graphviz, D2, C4, Structurizr, Excalidraw, BPMN). Use for any request to draw a diagram, flowchart, architecture, sequence, mind map or scheme. Commands: create (description, type), render (code, type), validate, list",
             "calendar" to "read, search, create, and delete calendar events",
             "geo" to "set up geofence reminders and location-based tasks",
@@ -156,14 +156,17 @@ class AgentPlanner @Inject constructor(
         val dynamicSkills = skillRegistry.getAllSkills()
             .filter { it.name !in KNOWN_SKILLS && !it.name.startsWith("tool_") }
             .joinToString("\n") { skill ->
-                val schema = if (skill.name.startsWith("mcp_")) {
-                    skill.getToolSchema()
-                        ?.let { McpSchemaFormatter.compact(it, maxChars = 2000) }
-                        ?.let { " | params: $it" }
-                        .orEmpty()
-                } else ""
+                val schema = skill.getToolSchema()
+                    ?.let { McpSchemaFormatter.compact(it, maxChars = 2000) }
+                    ?.let { " | params: $it" }
+                    .orEmpty()
                 "- ${skill.name}: ${skill.description.take(140)}$schema"
             }
+        val knownSchemas = KNOWN_SKILLS.keys.mapNotNull { name ->
+            skillRegistry.getSkill(name)?.getToolSchema()
+                ?.let { McpSchemaFormatter.compact(it, maxChars = 2400) }
+                ?.let { "- $name params: $it" }
+        }.joinToString("\n")
         val skillDescriptions = buildString {
             append(KNOWN_SKILLS.entries.joinToString("\n") { "- ${it.key}: ${it.value}" })
             if (dynamicSkills.isNotBlank()) {
@@ -171,6 +174,12 @@ class AgentPlanner @Inject constructor(
                 appendLine()
                 appendLine("ADDITIONAL REGISTERED SKILLS:")
                 append(dynamicSkills)
+            }
+            if (knownSchemas.isNotBlank()) {
+                appendLine()
+                appendLine()
+                appendLine("KNOWN SKILL PARAMETER SCHEMAS:")
+                append(knownSchemas)
             }
         }
 
@@ -216,7 +225,7 @@ RULES:
 5. For web_fetch: command=web_fetch, url (target URL), maxChars (max chars, optional)
 6. For file_system: command=list_files|read_file|write_file|append_file|create_folder|delete|move|edit_file|get_file_info, path (file path), recursive=true|false
 7. For email: command=email_send|email_check|email_list|email_read, to (recipient), subject, body, file_path (attachment). For sending ALWAYS use command=email_send, never action=send. If the file was created by a previous office step, use its result variable path (for example {created_file.path}); do not invent a filename.
-8. For office: query = the user's full request including the data/content for the document (required when creating), path (optional output path; relative paths go to the workspace), action=word_create|excel_create|pptx_create|word_read|excel_read (optional; omit it and the skill infers from query).
+8. For office: pass params.document as a DocumentSpec: {"operation":"create|read|append|edit","format":"xlsx|docx|pptx","path":"optional","content":{...}}. For creation put actual data into content.sheets (Excel), content.sections (Word) or content.slides (PPTX), or use content.generate.instructions with explicit row_count/slide_count and let the content planner fill it. Set format explicitly from the user's intent; do not rely on keyword guessing.
 9. For contacts: command=contacts_search|contacts_add|contacts_update|contacts_delete. Search uses query. Add uses name + phone/email. Update/delete identify the target with contact_id or contact_name/query; update accepts new_name/new_phone/new_email. Search returns structured contacts with contact_id, names, numbers and emails. Delete is destructive; never use it unless the user explicitly asks to delete a contact.
 10. For sms: command=sms_send, text (message body), and either phone/number or contact_name. If the user names a person, pass contact_name (for example "мама") instead of inventing a number; the skill resolves it locally.
 11. For call: command=call_call with phone/number or contact_name; use call_dial when the user asks to open the dialer without placing the call. If several contacts match, the skill asks for clarification.
