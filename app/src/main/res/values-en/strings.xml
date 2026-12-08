@@ -886,6 +886,9 @@
     <!-- Permissions screen -->
     <string name="settings_permissions">Permissions</string>
     <string name="settings_permissions_desc">Manage app permissions (notifications, location, microphone)</string>
+    <string name="settings_rights">Rights and duties</string>
+    <string name="settings_rights_desc">Android permissions, approvals and agent permission scopes</string>
+    <string name="rights_title">Rights and duties</string>
 
     <!-- Work status messages -->
     <string name="work_status_analyzing">🧠 Analyzing query…</string>

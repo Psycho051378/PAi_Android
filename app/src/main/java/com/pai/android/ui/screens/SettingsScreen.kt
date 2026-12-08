@@ -128,11 +128,11 @@ fun SettingsScreen(
     val settingsItems = listOfNotNull(
         homeItem,
         SettingsItem(
-            id = "permissions",
-            title = stringResource(R.string.settings_permissions),
-            description = stringResource(R.string.settings_permissions_desc),
+            id = "rights",
+            title = stringResource(R.string.settings_rights),
+            description = stringResource(R.string.settings_rights_desc),
             icon = Icons.Default.Security,
-            route = Screen.PermissionsSettings.route,
+            route = Screen.RightsSettings.route,
             color = Color(0xFFFF6B9A)
         ),
         SettingsItem(
@@ -141,30 +141,6 @@ fun SettingsScreen(
             description = stringResource(R.string.settings_help_desc),
             icon = Icons.Default.Help,
             route = Screen.Help.route,
-            color = Color(0xFF4DD0E1)
-        ),
-        SettingsItem(
-            id = "approval_settings",
-            title = stringResource(R.string.settings_approvals),
-            description = stringResource(R.string.settings_approvals_desc),
-            icon = Icons.Default.Security,
-            route = Screen.ApprovalSettings.route,
-            color = Color(0xFFFF7A7A)
-        ),
-        SettingsItem(
-            id = "agent_permissions",
-            title = stringResource(R.string.settings_agent_permissions),
-            description = stringResource(R.string.settings_agent_permissions_desc),
-            icon = Icons.Default.Security,
-            route = Screen.AgentPermissions.route,
-            color = Color(0xFFB388FF)
-        ),
-        SettingsItem(
-            id = "agent_eval",
-            title = stringResource(R.string.settings_agent_eval),
-            description = stringResource(R.string.settings_agent_eval_desc),
-            icon = Icons.Default.Security,
-            route = Screen.AgentEval.route,
             color = Color(0xFF4DD0E1)
         ),
         SettingsItem(
@@ -351,6 +327,7 @@ fun SettingsScreen(
                         item = item,
                         onClick = {
                             when (item.route) {
+                                Screen.RightsSettings.route,
                                 Screen.HomeDashboard.route,
                                 Screen.ProviderSettings.route,
                                 Screen.McpServers.route,
@@ -359,6 +336,8 @@ fun SettingsScreen(
                                 Screen.AppearanceSettings.route,
                                 Screen.PermissionsSettings.route,
                                 Screen.ApprovalSettings.route,
+                                Screen.AgentPermissions.route,
+                                Screen.AgentEval.route,
                                 Screen.Events.route,
                                 Screen.RagDocuments.route,
                                 Screen.ProactiveSettings.route,

@@ -266,6 +266,9 @@
     <!-- Permissions -->
     <string name="settings_permissions">Разрешения</string>
     <string name="settings_permissions_desc">Управление разрешениями приложения (уведомления, геолокация, микрофон)</string>
+    <string name="settings_rights">Права и обязанности</string>
+    <string name="settings_rights_desc">Разрешения Android, подтверждения и области прав агента</string>
+    <string name="rights_title">Права и обязанности</string>
 
     <!-- Work status messages (дублируются в коде ChatDetailViewModel) -->
     <string name="work_status_analyzing">🧠 Анализирую запрос…</string>
