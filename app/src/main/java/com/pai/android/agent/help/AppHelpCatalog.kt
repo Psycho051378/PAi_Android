@@ -560,6 +560,86 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "mqtt",
+            category = HelpCategory.SMART_HOME,
+            route = "mqtt_settings",
+            keywords = listOf(
+                "mqtt", "брокер", "broker", "топик", "topic", "mosquitto", "zigbee2mqtt",
+                "tasmota mqtt", "home assistant mqtt", "tls", "qos", "retain",
+                "умный дом", "smart home", "лампа", "light"
+            ),
+            titleRu = "MQTT умный дом",
+            titleEn = "MQTT smart home",
+            summaryRu = "Брокер, топики команд и состояния, яркость и привязки устройств.",
+            summaryEn = "Broker, command/state topics, brightness and device bindings.",
+            bodyRu = """
+                MQTT позволяет управлять устройствами через брокер, даже если сканер
+                не определил их протокол.
+
+                Подключение брокера:
+                1. Настройки → MQTT умный дом (пункт виден, когда включён навык «Дом»).
+                2. Укажите хост и порт: 1883 для tcp:// или 8883 для TLS.
+                3. Включите TLS, если брокер использует ssl://.
+                4. При необходимости заполните логин, пароль и Client ID.
+                5. Нажмите «Сохранить», затем «Подключиться». Статус появится в карточке.
+
+                Привязка устройства:
+                • «Добавить» → выберите устройство из умного дома или введите его IP;
+                • command topic — куда публиковать команды, например home/lamp/set;
+                • state topic — откуда читать состояние для проверки и статуса;
+                • payload «вкл»/«выкл» — обычно ON и OFF;
+                • brightness topic и шаблон, где {value} заменяется на яркость 0–100;
+                • QoS 0–2 и retain включайте, если так настроено у устройства.
+
+                Как это работает:
+                • явная MQTT-привязка имеет приоритет над протоколом, который определил сканер;
+                • агент публикует команду и, если задан state topic, проверяет результат;
+                • яркость и статус читаются из state-топика; поддерживаются ON/OFF,
+                  true/false, 1/0 и JSON с полями state и brightness.
+
+                Безопасность:
+                • пароль хранится зашифрованным через Android Keystore;
+                • не используйте публичные брокеры без TLS и пароля;
+                • не вставляйте пароль в название устройства или топик.
+
+                Если подключение не удалось, проверьте хост/порт, TLS, логин и пароль.
+                Ошибка появится в карточке брокера.
+            """.trimIndent(),
+            bodyEn = """
+                MQTT lets you control devices through a broker even when the scanner
+                could not identify their protocol.
+
+                Connect a broker:
+                1. Settings → MQTT smart home (the item appears when the Home skill is on).
+                2. Enter host and port: 1883 for tcp:// or 8883 for TLS.
+                3. Enable TLS if the broker uses ssl://.
+                4. Fill in username, password and Client ID if required.
+                5. Tap "Save", then "Connect". The status appears in the card.
+
+                Bind a device:
+                • "Add" → pick a smart-home device or enter its IP;
+                • command topic — where commands are published, e.g. home/lamp/set;
+                • state topic — where state is read for verification and status;
+                • on/off payloads — usually ON and OFF;
+                • brightness topic and template where {value} becomes brightness 0–100;
+                • set QoS 0–2 and retain to match your device configuration.
+
+                How it works:
+                • an explicit MQTT binding takes precedence over the scanner-detected protocol;
+                • the agent publishes the command and verifies the result when a state topic is set;
+                • brightness and status are read from the state topic; ON/OFF, true/false,
+                  1/0 and JSON with state and brightness fields are supported.
+
+                Security:
+                • the password is encrypted with Android Keystore;
+                • do not use public brokers without TLS and a password;
+                • never put the password into a device name or topic.
+
+                If connection fails, check host/port, TLS, username and password.
+                The error is shown in the broker card.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "mcp",
             category = HelpCategory.AI,
             route = "mcp_servers",
@@ -579,6 +659,9 @@ object AppHelpCatalog {
                 • укажите название, URL вида https://example.com/mcp;
                 • при необходимости задайте заголовок авторизации (обычно Authorization)
                   и значение (например, Bearer … или API-ключ);
+                • если сервер использует OAuth (например, HuggingFace), включите OAuth
+                  в редакторе и нажмите «Подключить»: приложение найдёт метаданные,
+                  зарегистрирует клиент, выполнит PKCE и сохранит токены зашифрованно;
                 • сохраните — приложение подключится, вызовет tools/list и покажет инструменты;
                 • кнопка «Обновить» перечитывает список инструментов.
 
@@ -594,8 +677,8 @@ object AppHelpCatalog {
 
                 Ограничения:
                 • сервер должен поддерживать Streamable HTTP;
-                • текстовые результаты показываются агенту; изображения отмечаются, но не анализируются;
-                • при ошибке 401/403 проверьте заголовок и токен.
+                • текстовые результаты показываются агенту; изображения сохраняются и отображаются в чате;
+                • при ошибке 401/403 проверьте заголовок и токен или переподключите OAuth.
             """.trimIndent(),
             bodyEn = """
                 MCP is a protocol that gives the agent tools from an external server.
@@ -605,6 +688,9 @@ object AppHelpCatalog {
                 • enter a name and a URL such as https://example.com/mcp;
                 • optionally set the authorization header (usually Authorization) and its value
                   (for example, Bearer … or an API key);
+                • if the server uses OAuth (HuggingFace, for example), enable OAuth in the
+                  editor and tap "Connect": the app discovers metadata, registers a client,
+                  performs PKCE and stores the tokens encrypted;
                 • save — the app connects, calls tools/list and shows the discovered tools;
                 • "Refresh" reloads the tool list.
 
@@ -620,8 +706,8 @@ object AppHelpCatalog {
 
                 Limits:
                 • the server must support Streamable HTTP;
-                • text results are shown to the agent; images are noted but not analyzed;
-                • on 401/403 check the header and token.
+                • text results are shown to the agent; images are saved and displayed in chat;
+                • on 401/403 check the header and token or reconnect OAuth.
             """.trimIndent()
         ),
         HelpArticle(
@@ -1264,9 +1350,9 @@ object AppHelpCatalog {
         appendLine()
         appendLine(
             if (lang.isRussian()) {
-                "Спроси: «как настроить Yandex Smart Home», «где взять токен Xiaomi» или «как работает память»."
+                "Спроси: «как настроить Yandex Smart Home», «где взять токен Xiaomi», «как подключить MQTT» или «как работает память»."
             } else {
-                "Ask: \"how do I set up Yandex Smart Home\", \"where do I get a Xiaomi token\" or \"how does memory work\"."
+                "Ask: \"how do I set up Yandex Smart Home\", \"where do I get a Xiaomi token\", \"how do I connect MQTT\" or \"how does memory work\"."
             }
         )
     }
@@ -1290,6 +1376,7 @@ object AppHelpCatalog {
         • AI: Настройки → AI провайдеры; локальные модели, Smart Router, роли.
         • MCP: Настройки → MCP-серверы; внешние инструменты по Streamable HTTP.
         • Дом: Настройки → Дом → сканирование, комнаты, группы ламп, источники.
+        • MQTT: Настройки → MQTT умный дом; брокер, топики, привязки по IP.
         • Авторизация производителей: Дом → шестерёнка «Настройки сети» → вниз.
         • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
         • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
@@ -1308,6 +1395,7 @@ object AppHelpCatalog {
         • AI: Settings → AI providers; local models, Smart Router, roles.
         • MCP: Settings → MCP servers; external tools over Streamable HTTP.
         • Home: Settings → Home → scan, rooms, lamp groups, sources.
+        • MQTT: Settings → MQTT smart home; broker, topics, IP bindings.
         • Manufacturer auth: Home → gear "Network settings" → scroll down.
         • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.
         • Xiaomi: 32-character MiIO token per device.

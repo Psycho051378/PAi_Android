@@ -33,6 +33,7 @@ import com.pai.android.ui.screens.SettingsScreen
 import com.pai.android.ui.screens.VoiceSettingsScreen
 import com.pai.android.ui.screens.ManufacturerSettingsScreen
 import com.pai.android.ui.screens.McpServersScreen
+import com.pai.android.ui.screens.MqttSettingsScreen
 import com.pai.android.ui.screens.RouterSettingsScreen
 import com.pai.android.ui.screens.WebSearchSettingsScreen
 import com.pai.android.ui.screens.ProactiveSettingsScreen
@@ -118,6 +119,7 @@ sealed class Screen(val route: String) {
     object Events : Screen("events")
     object RagDocuments : Screen("rag_documents")
     object McpServers : Screen("mcp_servers")
+    object MqttSettings : Screen("mqtt_settings")
 
 }
 
@@ -248,6 +250,16 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             McpServersScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.MqttSettings.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            MqttSettingsScreen(navController = navController)
         }
 
         // Настройки провайдеров - слайд горизонтально

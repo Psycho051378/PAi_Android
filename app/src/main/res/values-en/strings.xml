@@ -923,4 +923,55 @@
     <string name="provider_auto_unload_desc_5m">Model unloads after 5 min of network inactivity</string>
     <string name="provider_auto_unload_desc_custom">Model unloads after %d s of network inactivity</string>
 
+    <!-- MQTT smart home -->
+    <string name="settings_mqtt">MQTT smart home</string>
+    <string name="settings_mqtt_desc">Broker, topics and device bindings</string>
+    <string name="mqtt_title">MQTT smart home</string>
+    <string name="mqtt_intro">Control devices through an MQTT broker. Set the broker address and bind command/state topics to device IPs — the agent will turn devices on and off and change brightness via those topics.</string>
+    <string name="mqtt_broker_section">MQTT broker</string>
+    <string name="mqtt_host">Host</string>
+    <string name="mqtt_port">Port</string>
+    <string name="mqtt_tls">TLS</string>
+    <string name="mqtt_tls_hint">Encrypted ssl:// connection (usually port 8883)</string>
+    <string name="mqtt_username">Username</string>
+    <string name="mqtt_password">Password</string>
+    <string name="mqtt_password_keep">Leave blank to keep the current one</string>
+    <string name="mqtt_client_id">Client ID</string>
+    <string name="mqtt_save">Save</string>
+    <string name="mqtt_connect">Connect</string>
+    <string name="mqtt_disconnect">Disconnect</string>
+    <string name="mqtt_status_connected">Connected: %1$s</string>
+    <string name="mqtt_status_disconnected">Not connected</string>
+    <string name="mqtt_status_disabled">MQTT is off</string>
+    <string name="mqtt_bindings_section">Device bindings (%1$d)</string>
+    <string name="mqtt_bindings_empty">No bindings yet. Add a device and set its command and state topics.</string>
+    <string name="mqtt_add_binding">Add</string>
+    <string name="mqtt_edit_binding">Edit binding</string>
+    <string name="mqtt_device_ip">Device IP</string>
+    <string name="mqtt_device_name">Device name</string>
+    <string name="mqtt_command_topic">Command topic</string>
+    <string name="mqtt_state_topic">State topic</string>
+    <string name="mqtt_on_payload">On payload</string>
+    <string name="mqtt_off_payload">Off payload</string>
+    <string name="mqtt_brightness_topic">Brightness topic</string>
+    <string name="mqtt_brightness_payload">Brightness payload</string>
+    <string name="mqtt_qos">QoS</string>
+    <string name="mqtt_retain">Retain</string>
+    <string name="mqtt_retain_yes">retain</string>
+    <string name="mqtt_retain_no">no retain</string>
+    <string name="mqtt_known_devices">Devices from smart home</string>
+    <string name="mqtt_binding_meta">QoS %1$d · %2$s</string>
+    <string name="mqtt_binding_hint">Use {value} in the brightness payload — it will be replaced with brightness 0–100.</string>
+    <string name="mqtt_delete_binding_title">Delete binding?</string>
+    <string name="mqtt_delete_binding_confirm">The binding for “%1$s” will be deleted. The device stays in smart home.</string>
+    <string name="mqtt_saved">MQTT settings saved</string>
+    <string name="mqtt_connected">MQTT connected</string>
+    <string name="mqtt_binding_saved">Binding saved</string>
+    <string name="mqtt_binding_deleted">Binding deleted</string>
+    <string name="mqtt_error_host">Enter the broker host</string>
+    <string name="mqtt_error_port">Port must be a number from 1 to 65535</string>
+    <string name="mqtt_error_save">Could not save MQTT settings</string>
+    <string name="mqtt_error_not_configured">Enable and configure the MQTT broker first</string>
+    <string name="mqtt_error_binding">Device IP and command topic are required</string>
+
 </resources>

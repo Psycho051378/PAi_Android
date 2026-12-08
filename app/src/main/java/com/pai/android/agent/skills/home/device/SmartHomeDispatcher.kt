@@ -83,10 +83,13 @@ class SmartHomeDispatcher @Inject constructor(
         // случайный). Токен/протокол могли остаться на соседней записи.
         val device = resolveMiioTarget(found)
 
-        val controller = router.getController(device.protocol)
+        val viaMqtt = router.hasMqttBinding(device.ip)
+        val controller = router.getController(device.protocol, device.ip)
             ?: return "⚠️ ${device.displayName}: протокол ${device.protocol} не поддерживается"
 
-        if (!CapabilityRegistry.supportsAction(device, command.action)) {
+        // Явная MQTT-привязка задаёт контракт устройства: не отсекаем
+        // яркость/другие действия по паспорту сканера.
+        if (!viaMqtt && !CapabilityRegistry.supportsAction(device, command.action)) {
             return "⚠️ ${device.displayName}: не поддерживает действие ${actionLabel(command.action)}"
         }
 
@@ -390,7 +393,7 @@ class SmartHomeDispatcher @Inject constructor(
             return "⚠️ Найденные устройства не поддерживают управление (нет протокола)."
         }
         val actionable = manageable.filter {
-            CapabilityRegistry.supportsAction(it, intent.action)
+            router.hasMqttBinding(it.ip) || CapabilityRegistry.supportsAction(it, intent.action)
         }
         if (actionable.isEmpty()) {
             return "⚠️ Ни одно устройство не поддерживает действие ${actionLabel(intent.action)}."
@@ -399,7 +402,7 @@ class SmartHomeDispatcher @Inject constructor(
         val results = mutableListOf<String>()
         for (found in actionable) {
             val device = resolveMiioTarget(found)
-            val controller = router.getController(device.protocol)
+            val controller = router.getController(device.protocol, device.ip)
             if (controller == null) {
                 results.add("⚠️ ${device.displayName}: протокол ${device.protocol} не поддерживается")
                 continue

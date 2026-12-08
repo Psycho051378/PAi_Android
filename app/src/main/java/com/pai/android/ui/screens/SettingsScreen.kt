@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsApplications
+import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.DevicesOther
 import androidx.compose.material.icons.filled.Notifications
@@ -125,8 +126,20 @@ fun SettingsScreen(
         )
     } else null
 
+    val mqttItem = if (homeEnabled) {
+        SettingsItem(
+            id = "mqtt_dashboard",
+            title = stringResource(R.string.settings_mqtt),
+            description = stringResource(R.string.settings_mqtt_desc),
+            icon = Icons.Default.SettingsEthernet,
+            route = Screen.MqttSettings.route,
+            color = Color(0xFF80CBC4)
+        )
+    } else null
+
     val settingsItems = listOfNotNull(
         homeItem,
+        mqttItem,
         SettingsItem(
             id = "rights",
             title = stringResource(R.string.settings_rights),
@@ -329,6 +342,7 @@ fun SettingsScreen(
                             when (item.route) {
                                 Screen.RightsSettings.route,
                                 Screen.HomeDashboard.route,
+                                Screen.MqttSettings.route,
                                 Screen.ProviderSettings.route,
                                 Screen.McpServers.route,
                                 Screen.RoleList.route,

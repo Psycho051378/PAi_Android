@@ -584,12 +584,15 @@ class BlindDispatcher @Inject constructor(
         val results = mutableListOf<String>()
 
         for (hit in hits) {
-            // Не отправляем «яркость» реле, у которого её нет
-            if (required != null && hit.capabilities.isNotEmpty() && required !in hit.capabilities) {
+            // Не отправляем «яркость» реле, у которого её нет.
+            // Явная MQTT-привязка важнее паспорта сканера.
+            if (required != null && hit.capabilities.isNotEmpty() &&
+                required !in hit.capabilities && !deviceRouter.hasMqttBinding(hit.ip)
+            ) {
                 println("BlindDispatcher: skip ${hit.ip} — нет capability '$required'")
                 continue
             }
-            val controller = deviceRouter.getController(hit.protocol)
+            val controller = deviceRouter.getController(hit.protocol, hit.ip)
             if (controller == null) {
                 println("BlindDispatcher: skip ${hit.ip} — нет контроллера для ${hit.protocol}")
                 continue

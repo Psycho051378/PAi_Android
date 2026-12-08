@@ -955,4 +955,55 @@
     <string name="provider_auto_unload_desc_5m">Модель выгрузится через 5 минут бездействия сети</string>
     <string name="provider_auto_unload_desc_custom">Модель выгрузится через %dс бездействия сети</string>
 
+    <!-- MQTT smart home -->
+    <string name="settings_mqtt">MQTT умный дом</string>
+    <string name="settings_mqtt_desc">Брокер, топики и привязки устройств</string>
+    <string name="mqtt_title">MQTT умный дом</string>
+    <string name="mqtt_intro">Управление устройствами через MQTT-брокер. Укажите адрес брокера и привяжите command/state топики к IP устройств — агент сможет включать, выключать и менять яркость по этим топикам.</string>
+    <string name="mqtt_broker_section">Брокер MQTT</string>
+    <string name="mqtt_host">Хост</string>
+    <string name="mqtt_port">Порт</string>
+    <string name="mqtt_tls">TLS</string>
+    <string name="mqtt_tls_hint">Шифрованное подключение ssl:// (обычно порт 8883)</string>
+    <string name="mqtt_username">Логин</string>
+    <string name="mqtt_password">Пароль</string>
+    <string name="mqtt_password_keep">Оставьте пустым, чтобы сохранить текущий</string>
+    <string name="mqtt_client_id">Client ID</string>
+    <string name="mqtt_save">Сохранить</string>
+    <string name="mqtt_connect">Подключиться</string>
+    <string name="mqtt_disconnect">Отключиться</string>
+    <string name="mqtt_status_connected">Подключено: %1$s</string>
+    <string name="mqtt_status_disconnected">Не подключено</string>
+    <string name="mqtt_status_disabled">MQTT выключен</string>
+    <string name="mqtt_bindings_section">Привязки устройств (%1$d)</string>
+    <string name="mqtt_bindings_empty">Привязок пока нет. Добавьте устройство и укажите топики команд и состояния.</string>
+    <string name="mqtt_add_binding">Добавить</string>
+    <string name="mqtt_edit_binding">Изменить привязку</string>
+    <string name="mqtt_device_ip">IP устройства</string>
+    <string name="mqtt_device_name">Название устройства</string>
+    <string name="mqtt_command_topic">Command topic</string>
+    <string name="mqtt_state_topic">State topic</string>
+    <string name="mqtt_on_payload">Payload «вкл»</string>
+    <string name="mqtt_off_payload">Payload «выкл»</string>
+    <string name="mqtt_brightness_topic">Brightness topic</string>
+    <string name="mqtt_brightness_payload">Brightness payload</string>
+    <string name="mqtt_qos">QoS</string>
+    <string name="mqtt_retain">Retain</string>
+    <string name="mqtt_retain_yes">retain</string>
+    <string name="mqtt_retain_no">без retain</string>
+    <string name="mqtt_known_devices">Устройства из умного дома</string>
+    <string name="mqtt_binding_meta">QoS %1$d · %2$s</string>
+    <string name="mqtt_binding_hint">В brightness payload подставьте {value} — туда будет подставлена яркость 0–100.</string>
+    <string name="mqtt_delete_binding_title">Удалить привязку?</string>
+    <string name="mqtt_delete_binding_confirm">Привязка для «%1$s» будет удалена. Устройство останется в умном доме.</string>
+    <string name="mqtt_saved">Настройки MQTT сохранены</string>
+    <string name="mqtt_connected">MQTT подключён</string>
+    <string name="mqtt_binding_saved">Привязка сохранена</string>
+    <string name="mqtt_binding_deleted">Привязка удалена</string>
+    <string name="mqtt_error_host">Укажите хост брокера</string>
+    <string name="mqtt_error_port">Порт должен быть числом от 1 до 65535</string>
+    <string name="mqtt_error_save">Не удалось сохранить настройки MQTT</string>
+    <string name="mqtt_error_not_configured">Сначала включите и настройте MQTT-брокер</string>
+    <string name="mqtt_error_binding">Нужны IP устройства и command topic</string>
+
 </resources>

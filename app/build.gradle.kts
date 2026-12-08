@@ -178,6 +178,9 @@ dependencies {
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
 
+    // MQTT smart-home control (pure Java client, no Android service)
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
+
     // Code syntax highlighting (кастомная реализация с AnnotatedString)
 
     // Testing

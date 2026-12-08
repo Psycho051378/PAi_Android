@@ -53,8 +53,8 @@
 - **Notification system status** — Always included in AI context: listener active, proactive mode, forward-to-chat, buffer size
 
 ### 🔐 Security & privacy
-- **Encrypted secrets** — Xiaomi MiIO and Yandex IoT tokens are encrypted with Android Keystore; legacy plaintext Xiaomi tokens are migrated on startup
-- **Scoped approvals** — Ask / Balanced / Autonomous policies per task, with Allow / Decline notifications for background work
+- **Encrypted secrets** — Xiaomi MiIO and Yandex IoT tokens, MCP OAuth tokens, MCP auth headers, router and MQTT passwords are encrypted with Android Keystore; legacy plaintext Xiaomi tokens are migrated on startup
+- **Scoped approvals** — Ask / Balanced / Autonomous policies per task, with Allow / Decline notifications for background work; scope rules cover rooms, devices, folders, MCP servers/tools and scheduled tasks, with expiry and an audit reason
 - **Action audit log** — Local log of auto-approved, confirmed, rejected and expired dangerous steps; secrets and message content are redacted
 - **Local data** — Memory, chats and the audit log stay on the device; cloud requests go only to the configured AI provider
 
@@ -68,10 +68,12 @@
 ### 🏠 Smart Home
 - **Local network** — Wi-Fi scanning, device identification and direct control (WiZ, Yeelight, Shelly, Tasmota, MiIO, TP-Link Kasa)
 - **Yandex Smart Home** — official IoT API: Stations, lights, sockets, appliances, groups and scenarios; OAuth token is stored encrypted and devices appear as a separate cloud source in the Home screen
+- **MQTT** — connect to a broker over TCP or TLS with optional username/password; bind command, state and brightness topics to device IPs, choose QoS/retain and payloads; state topics are used for verification and status, and an explicit binding overrides the scanner-detected protocol
 - **Offline fallback** — local devices and the deterministic command parser keep working without internet; Yandex cloud devices require a connection
 
 ### 🔌 Integrations
 - **MCP client** — Connect remote MCP servers over Streamable HTTP (JSON or SSE responses); tools are discovered and exposed to the agent, auth tokens are encrypted, and calls follow the approval policy
+- **MCP OAuth 2.1** — discovery through 401/`WWW-Authenticate` and protected-resource metadata, authorization-server metadata, PKCE S256, dynamic client registration, refresh tokens and encrypted storage; one-tap connect from the server card
 - **No stdio servers** — Android cannot launch local stdio MCP processes; use a remote HTTP/SSE endpoint
 
 ### 🛠 Extras
