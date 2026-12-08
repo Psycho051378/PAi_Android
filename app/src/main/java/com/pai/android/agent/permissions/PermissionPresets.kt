@@ -61,6 +61,7 @@ object PermissionPresets {
         actions = actions,
         effect = effect,
         label = label,
-        source = "preset"
+        source = "preset",
+        priority = 0
     )
 }

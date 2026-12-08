@@ -31,7 +31,8 @@ class AuditLogViewModel @Inject constructor(
                 Filter.ALL -> items
                 Filter.AUTO -> items.filter {
                     it.decision == AuditDecision.AUTO_APPROVED_POLICY.name ||
-                        it.decision == AuditDecision.AUTO_APPROVED_GLOBAL.name
+                        it.decision == AuditDecision.AUTO_APPROVED_GLOBAL.name ||
+                        it.decision == AuditDecision.AUTO_APPROVED_SCOPE.name
                 }
                 Filter.APPROVED -> items.filter {
                     it.decision == AuditDecision.USER_APPROVED.name

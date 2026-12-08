@@ -47,7 +47,13 @@ class ScopedPermissionStore @Inject constructor(
 
     @Synchronized
     fun save(rule: PermissionRule) {
-        val next = rules().filterNot { it.id == rule.id } + rule
+        val existing = rules().firstOrNull { it.id == rule.id }
+        val merged = if (existing != null && rule.priority == 0) {
+            rule.copy(priority = existing.priority)
+        } else {
+            rule
+        }
+        val next = rules().filterNot { it.id == rule.id } + merged
         persist(next)
     }
 
@@ -59,7 +65,8 @@ class ScopedPermissionStore @Inject constructor(
         effect: PermissionEffect,
         label: String,
         taskId: String? = null,
-        expiresAt: Long? = null
+        expiresAt: Long? = null,
+        priority: Int = 10
     ): PermissionRule {
         val rule = PermissionRule(
             domain = domain,
@@ -69,7 +76,8 @@ class ScopedPermissionStore @Inject constructor(
             label = label,
             taskId = taskId,
             expiresAt = expiresAt,
-            source = "user"
+            source = "user",
+            priority = priority
         )
         save(rule)
         return rule

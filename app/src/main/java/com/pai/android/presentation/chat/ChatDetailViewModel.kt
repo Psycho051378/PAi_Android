@@ -214,7 +214,8 @@ class ChatDetailViewModel @Inject constructor(
                 taskId = suggestion.taskId,
                 expiresAt = suggestion.defaultExpiryMs?.let {
                     System.currentTimeMillis() + it
-                }
+                },
+                priority = 20
             )
         }
         agentTaskRunner.approve(approval.id)

@@ -84,7 +84,8 @@ class ApprovalActionWorker @AssistedInject constructor(
             effect = PermissionEffect.ALLOW,
             label = pending.suggestionLabel ?: "Разрешено из уведомления",
             taskId = pending.scheduledTaskId.takeIf { it.isNotBlank() },
-            expiresAt = expiry
+            expiresAt = expiry,
+            priority = 20
         )
     }
 }

@@ -396,6 +396,7 @@ fun AgentPermissionsScreen(navController: NavHostController) {
                         effect = updated.effect,
                         label = updated.label.trim(),
                         source = "user",
+                        priority = 10,
                         expiresAt = updated.expiresAt,
                         taskId = updated.taskId
                     )

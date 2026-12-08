@@ -140,6 +140,19 @@ class PermissionEvaluatorTest {
     }
 
     @Test
+    fun newerUserAllowOverridesPresetAsk() {
+        val preset = rule("home", "*", setOf("control"), PermissionEffect.ASK)
+        val user = rule("home", "*", setOf("control"), PermissionEffect.ALLOW)
+            .copy(priority = 10)
+        val decision = PermissionEvaluator.evaluate(
+            listOf(preset, user),
+            PermissionRequest("home", mapOf("command" to "home_control"))
+        )
+
+        assertEquals(PermissionEffect.ALLOW, decision?.effect)
+    }
+
+    @Test
     fun suggestsConcreteRoomAndFileScopes() {
         val room = PermissionEvaluator.suggest(
             PermissionRequest("home", mapOf("command" to "home_control", "group" to "Living"))
