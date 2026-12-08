@@ -6,44 +6,57 @@ package com.pai.android.ui.diagrams
 enum class DiagramType {
     /** Mermaid диаграммы (https://mermaid.js.org/) */
     MERMAID,
-    
+
     /** Graphviz диаграммы (DOT формат) */
     GRAPHVIZ,
-    
+
     /** PlantUML диаграммы (UML, последовательности и др.) */
     PLANTUML,
-    
+
     /** Неизвестный тип диаграммы */
     UNKNOWN;
-    
+
     companion object {
         /**
          * Определяет тип диаграммы по её коду.
+         *
+         * Проверяются только явные маркеры DSL в начале блока. Раньше здесь
+         * было правило «есть class и { -> PlantUML», из-за которого обычный
+         * Kotlin/Java-код в ответе агента принимался за диаграмму.
          */
         fun fromCode(code: String): DiagramType {
-            val trimmed = code.trim()
+            val firstLine = code.lineSequence()
+                .firstOrNull { it.isNotBlank() }
+                ?.trim()
+                .orEmpty()
+            if (firstLine.isEmpty()) return UNKNOWN
             return when {
-                trimmed.startsWith("```mermaid") || 
-                trimmed.contains("graph ") || 
-                trimmed.contains("sequenceDiagram") ||
-                trimmed.contains("classDiagram") ||
-                trimmed.contains("stateDiagram") ||
-                trimmed.contains("pie") ||
-                trimmed.contains("gantt") ||
-                trimmed.contains("gitGraph") -> MERMAID
-                
-                trimmed.startsWith("```dot") ||
-                trimmed.startsWith("digraph") ||
-                trimmed.startsWith("graph") ||
-                trimmed.contains("->") && trimmed.contains("[") -> GRAPHVIZ
-                
-                trimmed.startsWith("```plantuml") ||
-                trimmed.startsWith("@startuml") ||
-                trimmed.contains("participant") ||
-                trimmed.contains("actor") ||
-                trimmed.contains("usecase") ||
-                trimmed.contains("class") && trimmed.contains("{" ) -> PLANTUML
-                
+                firstLine.startsWith("@startuml") ||
+                    firstLine.startsWith("@startmindmap") ||
+                    firstLine.startsWith("@startsalt") ||
+                    firstLine.startsWith("@startgantt") ||
+                    firstLine.startsWith("@startjson") ||
+                    firstLine.startsWith("@startyaml") ||
+                    firstLine.startsWith("@startwbs") -> PLANTUML
+
+                firstLine.startsWith("digraph") ||
+                    firstLine.startsWith("strict digraph") -> GRAPHVIZ
+
+                firstLine.startsWith("flowchart ") ||
+                    firstLine.startsWith("graph ") ||
+                    firstLine.startsWith("sequenceDiagram") ||
+                    firstLine.startsWith("classDiagram") ||
+                    firstLine.startsWith("stateDiagram") ||
+                    firstLine.startsWith("erDiagram") ||
+                    firstLine.startsWith("journey") ||
+                    firstLine.startsWith("gantt") ||
+                    firstLine.startsWith("pie") ||
+                    firstLine.startsWith("gitGraph") ||
+                    firstLine.startsWith("mindmap") ||
+                    firstLine.startsWith("timeline") ||
+                    firstLine.startsWith("quadrantChart") ||
+                    firstLine.startsWith("xychart") -> MERMAID
+
                 else -> UNKNOWN
             }
         }

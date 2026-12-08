@@ -74,7 +74,6 @@ import androidx.compose.material.icons.filled.Save
 import com.pai.android.ui.utils.CodeBlockParser
 import com.pai.android.ui.utils.MarkdownRenderer
 import com.pai.android.ui.diagrams.DiagramDetector
-import com.pai.android.ui.diagrams.DiagramType
 import com.pai.android.ui.diagrams.DiagramCard
 import com.pai.android.ui.utils.gradientBackground
 import androidx.compose.ui.text.AnnotatedString
@@ -1023,14 +1022,13 @@ fun MessageItemWithActions(
                 val context1 = LocalContext.current
                 
                 // Проверяем, содержит ли сообщение диаграмму
-                val diagramCode = DiagramDetector.extractDiagramCode(message.content)
-                val diagramType = if (diagramCode != null) DiagramDetector.detectDiagramType(message.content) else DiagramType.UNKNOWN
-                
-                if (diagramCode != null && diagramType != DiagramType.UNKNOWN) {
+                val diagram = DiagramDetector.detect(message.content)
+
+                if (diagram != null) {
                     // Отображаем карточку диаграммы
                     DiagramCard(
-                        diagramCode = diagramCode,
-                        diagramType = diagramType,
+                        diagramCode = diagram.code,
+                        diagramType = diagram.type,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 } else {
@@ -1153,14 +1151,13 @@ fun MessageItem(
                 val context = LocalContext.current
                 
                 // Проверяем, содержит ли сообщение диаграмму
-                val diagramCode = DiagramDetector.extractDiagramCode(message.content)
-                val diagramType = if (diagramCode != null) DiagramDetector.detectDiagramType(message.content) else DiagramType.UNKNOWN
-                
-                if (diagramCode != null && diagramType != DiagramType.UNKNOWN) {
+                val diagram = DiagramDetector.detect(message.content)
+
+                if (diagram != null) {
                     // Отображаем карточку диаграммы
                     DiagramCard(
-                        diagramCode = diagramCode,
-                        diagramType = diagramType,
+                        diagramCode = diagram.code,
+                        diagramType = diagram.type,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 } else {
