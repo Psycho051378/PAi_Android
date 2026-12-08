@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
@@ -109,6 +111,7 @@ fun DiagramCard(
     var showFormatDialog by remember { mutableStateOf(false) }
     var showFileNameDialog by remember { mutableStateOf(false) }
     var showFullscreen by remember { mutableStateOf(false) }
+    var collapsed by remember { mutableStateOf(false) }
     var selectedFormat by remember { mutableStateOf<SaveFormat?>(null) }
     var tempRenderedPath by remember { mutableStateOf<String?>(null) }
     var fileName by remember { mutableStateOf("") }
@@ -152,7 +155,7 @@ fun DiagramCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
+                    .height(if (collapsed) 140.dp else 300.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
@@ -271,12 +274,27 @@ fun DiagramCard(
                                     }
                                     if (imagePath != null) {
                                         IconButton(
+                                            onClick = { collapsed = !collapsed },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (collapsed) {
+                                                    Icons.Default.ExpandMore
+                                                } else {
+                                                    Icons.Default.ExpandLess
+                                                },
+                                                contentDescription = if (collapsed) "Развернуть" else "Свернуть",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        IconButton(
                                             onClick = { showFullscreen = true },
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Fullscreen,
-                                                contentDescription = "Развернуть",
+                                                contentDescription = "На весь экран",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(20.dp)
                                             )
