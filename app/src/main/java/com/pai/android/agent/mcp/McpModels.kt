@@ -15,6 +15,20 @@ data class McpServerConfig(
     val enabled: Boolean = true,
     val authHeader: String = "Authorization",
     val authValueEncrypted: String = "",
+    /** OAuth 2.1 authorization-code + PKCE for MCP servers. */
+    val oauthEnabled: Boolean = false,
+    val oauthClientId: String = "",
+    val oauthClientSecretEncrypted: String = "",
+    val oauthScopes: String = "",
+    val oauthIssuer: String = "",
+    val oauthAuthorizationEndpoint: String = "",
+    val oauthTokenEndpoint: String = "",
+    val oauthRegistrationEndpoint: String = "",
+    val oauthResource: String = "",
+    val oauthAccessTokenEncrypted: String = "",
+    val oauthRefreshTokenEncrypted: String = "",
+    val oauthExpiresAt: Long = 0L,
+    val oauthTokenType: String = "Bearer",
     val disabledTools: List<String>? = null,
     val lastError: String? = null,
     val lastSyncAt: Long = 0L,
@@ -22,6 +36,8 @@ data class McpServerConfig(
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     val hasAuth: Boolean get() = authValueEncrypted.isNotBlank()
+    val hasOAuthSession: Boolean get() =
+        oauthAccessTokenEncrypted.isNotBlank() || oauthRefreshTokenEncrypted.isNotBlank()
 }
 
 /** Инструмент, обнаруженный на MCP-сервере. */

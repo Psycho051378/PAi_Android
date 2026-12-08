@@ -24,7 +24,8 @@ import kotlinx.coroutines.sync.withLock
 class McpClientManager @Inject constructor(
     private val store: McpConfigStore,
     private val skillRegistry: SkillRegistry,
-    private val imageStore: McpImageStore
+    private val imageStore: McpImageStore,
+    private val oauth: McpOAuthManager
 ) {
     private val clients = ConcurrentHashMap<String, McpClient>()
     private val registered = linkedMapOf<String, McpSkill>()
@@ -153,20 +154,32 @@ class McpClientManager @Inject constructor(
     ): Result<List<McpRemoteTool>> {
         return try {
             val existing = serverId?.let { store.server(it) }
-            val token = when {
+            val staticToken = when {
                 authValue != null -> authValue.trim()
                 existing != null -> store.authValue(existing)
                 else -> ""
             }
-            val config = McpServerConfig(
+            val config = (existing ?: McpServerConfig()).copy(
                 id = existing?.id ?: "test",
                 name = name.ifBlank { "MCP" },
                 url = url.trim().trimEnd('/'),
-                authHeader = authHeader.ifBlank { "Authorization" },
-                authValueEncrypted = existing?.authValueEncrypted.orEmpty()
+                authHeader = authHeader.ifBlank { "Authorization" }
             )
             if (!config.url.startsWith("https://") && !config.url.startsWith("http://")) {
-                return Result.failure(McpConfigException("URL должен начинаться с https:// или http://"))
+                return Result.failure(
+                    McpConfigException("URL должен начинаться с https:// или http://")
+                )
+            }
+            val token = if (config.oauthEnabled) {
+                val access = oauth.accessToken(config)
+                if (access.isBlank()) {
+                    return Result.failure(
+                        McpConfigException("Требуется OAuth-подключение")
+                    )
+                }
+                "Bearer $access"
+            } else {
+                staticToken
             }
             val tools = McpClient(config, token).listTools()
             Result.success(tools)
@@ -221,8 +234,18 @@ class McpClientManager @Inject constructor(
         clients.remove(serverId)
     }
 
-    private fun clientFor(config: McpServerConfig): McpClient =
-        McpClient(config, store.authValue(config))
+    private suspend fun clientFor(config: McpServerConfig): McpClient {
+        val token = if (config.oauthEnabled) {
+            val access = oauth.accessToken(config)
+            if (access.isBlank()) {
+                throw McpConfigException("Требуется OAuth-подключение для «${config.name}»")
+            }
+            "Bearer $access"
+        } else {
+            store.authValue(config)
+        }
+        return McpClient(config, token)
+    }
 
     private fun friendly(error: Throwable): String {
         val message = error.message ?: error.javaClass.simpleName

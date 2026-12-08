@@ -65,7 +65,12 @@ class McpClientInstrumentedTest {
         val server = MockMcpServer()
         val store = McpConfigStore(context, SecretCipher())
         val registry = SkillRegistry()
-        val manager = McpClientManager(store, registry, McpImageStore(context))
+        val manager = McpClientManager(
+            store,
+            registry,
+            McpImageStore(context),
+            McpOAuthManager(context, store, McpOAuthDiscovery())
+        )
         val config = store.save(
             name = "MockTest${System.nanoTime().toString().takeLast(6)}",
             url = "http://127.0.0.1:${server.port}/mcp",

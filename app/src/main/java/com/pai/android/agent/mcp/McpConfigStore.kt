@@ -46,7 +46,9 @@ class McpConfigStore @Inject constructor(
         authHeader: String,
         authValue: String?,
         enabled: Boolean,
-        id: String? = null
+        id: String? = null,
+        oauthEnabled: Boolean = false,
+        oauthScopes: String? = null
     ): McpServerConfig {
         val cleanName = name.trim().ifBlank { "MCP-сервер" }.take(80)
         val cleanUrl = url.trim().trimEnd('/')
@@ -66,9 +68,22 @@ class McpConfigStore @Inject constructor(
             enabled = enabled,
             authHeader = authHeader.trim().ifBlank { "Authorization" }.take(80),
             authValueEncrypted = encrypted,
+            oauthEnabled = oauthEnabled,
+            oauthClientId = existing?.oauthClientId.orEmpty(),
+            oauthClientSecretEncrypted = existing?.oauthClientSecretEncrypted.orEmpty(),
+            oauthScopes = oauthScopes?.trim() ?: existing?.oauthScopes.orEmpty(),
+            oauthIssuer = existing?.oauthIssuer.orEmpty(),
+            oauthAuthorizationEndpoint = existing?.oauthAuthorizationEndpoint.orEmpty(),
+            oauthTokenEndpoint = existing?.oauthTokenEndpoint.orEmpty(),
+            oauthRegistrationEndpoint = existing?.oauthRegistrationEndpoint.orEmpty(),
+            oauthResource = existing?.oauthResource.orEmpty(),
+            oauthAccessTokenEncrypted = existing?.oauthAccessTokenEncrypted.orEmpty(),
+            oauthRefreshTokenEncrypted = existing?.oauthRefreshTokenEncrypted.orEmpty(),
+            oauthExpiresAt = existing?.oauthExpiresAt ?: 0L,
+            oauthTokenType = existing?.oauthTokenType ?: "Bearer",
             disabledTools = existing?.disabledTools,
-            lastError = if (authValue == null) existing?.lastError else null,
-            lastSyncAt = if (authValue == null) existing?.lastSyncAt ?: 0L else 0L,
+            lastError = if (authValue == null && !oauthEnabled) existing?.lastError else null,
+            lastSyncAt = if (authValue == null && !oauthEnabled) existing?.lastSyncAt ?: 0L else 0L,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
         )
@@ -140,6 +155,104 @@ class McpConfigStore @Inject constructor(
     fun markResult(serverId: String, error: String?, at: Long = System.currentTimeMillis()) {
         val servers = load().servers.orEmpty().map {
             if (it.id == serverId) it.copy(lastError = error, lastSyncAt = at) else it
+        }
+        persist(load().copy(servers = servers))
+    }
+
+    @Synchronized
+    fun saveOAuthClient(
+        serverId: String,
+        clientId: String,
+        clientSecret: String,
+        issuer: String,
+        authorizationEndpoint: String,
+        tokenEndpoint: String,
+        registrationEndpoint: String,
+        resource: String,
+        scopes: String
+    ) {
+        val encryptedSecret = if (clientSecret.isBlank()) {
+            ""
+        } else {
+            cipher.encrypt(clientSecret)
+                ?: throw McpConfigException("Не удалось зашифровать OAuth client secret")
+        }
+        val servers = load().servers.orEmpty().map {
+            if (it.id == serverId) {
+                it.copy(
+                    oauthEnabled = true,
+                    oauthClientId = clientId,
+                    oauthClientSecretEncrypted = encryptedSecret,
+                    oauthIssuer = issuer,
+                    oauthAuthorizationEndpoint = authorizationEndpoint,
+                    oauthTokenEndpoint = tokenEndpoint,
+                    oauthRegistrationEndpoint = registrationEndpoint,
+                    oauthResource = resource,
+                    oauthScopes = scopes,
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else it
+        }
+        persist(load().copy(servers = servers))
+    }
+
+    @Synchronized
+    fun saveOAuthTokens(serverId: String, tokens: OAuthTokens) {
+        val access = cipher.encrypt(tokens.accessToken)
+            ?: throw McpConfigException("Не удалось зашифровать OAuth access token")
+        val refresh = if (tokens.refreshToken.isBlank()) {
+            ""
+        } else {
+            cipher.encrypt(tokens.refreshToken)
+                ?: throw McpConfigException("Не удалось зашифровать OAuth refresh token")
+        }
+        val servers = load().servers.orEmpty().map {
+            if (it.id == serverId) {
+                it.copy(
+                    oauthAccessTokenEncrypted = access,
+                    oauthRefreshTokenEncrypted = refresh,
+                    oauthExpiresAt = tokens.expiresAt,
+                    oauthTokenType = tokens.tokenType.ifBlank { "Bearer" },
+                    oauthScopes = tokens.scope.ifBlank { it.oauthScopes },
+                    lastError = null,
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else it
+        }
+        persist(load().copy(servers = servers))
+    }
+
+    @Synchronized
+    fun clearOAuthTokens(serverId: String) {
+        val servers = load().servers.orEmpty().map {
+            if (it.id == serverId) {
+                it.copy(
+                    oauthAccessTokenEncrypted = "",
+                    oauthRefreshTokenEncrypted = "",
+                    oauthExpiresAt = 0L,
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else it
+        }
+        persist(load().copy(servers = servers))
+    }
+
+    @Synchronized
+    fun oauthAccessToken(config: McpServerConfig): String =
+        cipher.decrypt(config.oauthAccessTokenEncrypted)
+
+    @Synchronized
+    fun oauthRefreshToken(config: McpServerConfig): String =
+        cipher.decrypt(config.oauthRefreshTokenEncrypted)
+
+    @Synchronized
+    fun oauthClientSecret(config: McpServerConfig): String =
+        cipher.decrypt(config.oauthClientSecretEncrypted)
+
+    @Synchronized
+    fun setOAuthEnabled(serverId: String, enabled: Boolean) {
+        val servers = load().servers.orEmpty().map {
+            if (it.id == serverId) it.copy(oauthEnabled = enabled) else it
         }
         persist(load().copy(servers = servers))
     }

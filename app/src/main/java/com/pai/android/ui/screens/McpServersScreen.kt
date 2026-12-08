@@ -193,6 +193,8 @@ fun McpServersScreen(navController: NavController) {
                             },
                             onTestTool = viewModel::openToolTest,
                             onToolEnabledChange = viewModel::setToolEnabled,
+                            onOAuth = { viewModel.startOAuth(server.config.id) },
+                            onDisconnectOAuth = { viewModel.disconnectOAuth(server.config.id) },
                             onDelete = { deleteTarget = server }
                         )
                     }
@@ -206,7 +208,7 @@ fun McpServersScreen(navController: NavController) {
             config = editorConfig,
             busy = state.busy,
             onDismiss = { if (!state.busy) editorOpen = false },
-            onSave = { name, url, header, token, enabled ->
+            onSave = { name, url, header, token, enabled, oauthEnabled, scopes ->
                 viewModel.save(
                     id = editorConfig?.id,
                     name = name,
@@ -214,6 +216,8 @@ fun McpServersScreen(navController: NavController) {
                     authHeader = header,
                     authValue = token,
                     enabled = enabled,
+                    oauthEnabled = oauthEnabled,
+                    oauthScopes = scopes,
                     onSuccess = { editorOpen = false }
                 )
             }
@@ -269,6 +273,8 @@ private fun McpServerCard(
     onEdit: () -> Unit,
     onTestTool: (McpToolInfo) -> Unit,
     onToolEnabledChange: (McpToolInfo, Boolean) -> Unit,
+    onOAuth: () -> Unit,
+    onDisconnectOAuth: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
@@ -331,6 +337,43 @@ private fun McpServerCard(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 4.dp)
                 )
+            }
+
+            if (server.config.oauthEnabled) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(
+                        if (server.config.hasOAuthSession) {
+                            R.string.mcp_oauth_connected
+                        } else {
+                            R.string.mcp_oauth_not_connected
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (server.config.hasOAuthSession) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = onOAuth, enabled = !busy) {
+                        Text(
+                            stringResource(
+                                if (server.config.hasOAuthSession) {
+                                    R.string.mcp_oauth_reconnect
+                                } else {
+                                    R.string.mcp_oauth_connect
+                                }
+                            )
+                        )
+                    }
+                    if (server.config.hasOAuthSession) {
+                        TextButton(onClick = onDisconnectOAuth, enabled = !busy) {
+                            Text(stringResource(R.string.mcp_oauth_disconnect))
+                        }
+                    }
+                }
             }
 
             if (server.tools.isNotEmpty()) {
@@ -530,7 +573,7 @@ private fun McpServerEditorDialog(
     config: McpServerConfig?,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, url: String, header: String, token: String?, enabled: Boolean) -> Unit
+    onSave: (name: String, url: String, header: String, token: String?, enabled: Boolean, oauthEnabled: Boolean, oauthScopes: String) -> Unit
 ) {
     var name by remember(config?.id) { mutableStateOf(config?.name.orEmpty()) }
     var url by remember(config?.id) { mutableStateOf(config?.url.orEmpty()) }
@@ -538,7 +581,9 @@ private fun McpServerEditorDialog(
         mutableStateOf(config?.authHeader?.ifBlank { "Authorization" } ?: "Authorization")
     }
     var token by remember(config?.id) { mutableStateOf("") }
+    var scopes by remember(config?.id) { mutableStateOf(config?.oauthScopes.orEmpty()) }
     var enabled by remember(config?.id) { mutableStateOf(config?.enabled ?: true) }
+    var oauthEnabled by remember(config?.id) { mutableStateOf(config?.oauthEnabled ?: false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -599,6 +644,34 @@ private fun McpServerEditorDialog(
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
+                        text = stringResource(R.string.mcp_oauth_enabled),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = oauthEnabled,
+                        onCheckedChange = { oauthEnabled = it }
+                    )
+                }
+                if (oauthEnabled) {
+                    Text(
+                        text = stringResource(R.string.mcp_oauth_editor_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = scopes,
+                        onValueChange = { scopes = it },
+                        label = { Text(stringResource(R.string.mcp_oauth_scopes)) },
+                        placeholder = { Text("openid profile read-mcp") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
                         text = stringResource(R.string.mcp_enabled),
                         modifier = Modifier.weight(1f)
                     )
@@ -610,7 +683,7 @@ private fun McpServerEditorDialog(
             TextButton(
                 onClick = {
                     val targetToken = if (config != null && token.isBlank()) null else token
-                    onSave(name, url, header, targetToken, enabled)
+                    onSave(name, url, header, targetToken, enabled, oauthEnabled, scopes)
                 },
                 enabled = !busy && name.isNotBlank() &&
                     (url.startsWith("https://") || url.startsWith("http://"))

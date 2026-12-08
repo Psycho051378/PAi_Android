@@ -1,11 +1,14 @@
 package com.pai.android.presentation.mcp
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pai.android.R
 import com.pai.android.agent.mcp.McpClientManager
 import com.pai.android.agent.mcp.McpConfigStore
+import com.pai.android.agent.mcp.McpOAuthManager
 import com.pai.android.agent.mcp.McpServerView
 import com.pai.android.agent.mcp.McpToolInfo
 import com.pai.android.agent.tools.LocaleManager
@@ -41,7 +44,8 @@ data class McpToolTestUi(
 class McpServersViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val store: McpConfigStore,
-    private val manager: McpClientManager
+    private val manager: McpClientManager,
+    private val oauth: McpOAuthManager
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(McpServersUiState(servers = loadViews()))
@@ -50,6 +54,36 @@ class McpServersViewModel @Inject constructor(
 
     private val _toolTest = MutableStateFlow<McpToolTestUi?>(null)
     val toolTest: StateFlow<McpToolTestUi?> = _toolTest.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            oauth.events.collect { event ->
+                if (event == null) return@collect
+                oauth.consumeEvent()
+                if (event.success) {
+                    val error = withContext(Dispatchers.IO) {
+                        manager.invalidate(event.serverId)
+                        manager.refreshServer(event.serverId)
+                    }
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            servers = loadViews(),
+                            message = strings.getString(R.string.mcp_oauth_connected),
+                            error = error
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            error = event.error ?: strings.getString(R.string.mcp_oauth_failed)
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun openToolTest(info: McpToolInfo) {
         _toolTest.value = McpToolTestUi(info)
@@ -107,6 +141,8 @@ class McpServersViewModel @Inject constructor(
         authHeader: String,
         authValue: String?,
         enabled: Boolean,
+        oauthEnabled: Boolean,
+        oauthScopes: String,
         onSuccess: () -> Unit
     ) {
         if (_state.value.busy) return
@@ -114,10 +150,13 @@ class McpServersViewModel @Inject constructor(
             _state.update { it.copy(busy = true, message = null, error = null) }
             try {
                 val config = withContext(Dispatchers.IO) {
-                    store.save(name, url, authHeader, authValue, enabled, id)
+                    store.save(
+                        name, url, authHeader, authValue, enabled, id,
+                        oauthEnabled, oauthScopes
+                    )
                 }
                 manager.invalidate(config.id)
-                val refreshError = if (config.enabled) {
+                val refreshError = if (config.enabled && (!oauthEnabled || config.hasOAuthSession)) {
                     withContext(Dispatchers.IO) { manager.refreshServer(config.id) }
                 } else {
                     null
@@ -126,7 +165,11 @@ class McpServersViewModel @Inject constructor(
                     it.copy(
                         busy = false,
                         servers = loadViews(),
-                        message = strings.getString(R.string.mcp_saved),
+                        message = if (oauthEnabled && !config.hasOAuthSession) {
+                            strings.getString(R.string.mcp_oauth_connect_hint)
+                        } else {
+                            strings.getString(R.string.mcp_saved)
+                        },
                         error = refreshError
                     )
                 }
@@ -138,6 +181,46 @@ class McpServersViewModel @Inject constructor(
                         error = e.message ?: e.javaClass.simpleName
                     )
                 }
+            }
+        }
+    }
+
+    fun startOAuth(serverId: String) {
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, message = null, error = null) }
+            try {
+                val start = withContext(Dispatchers.IO) { oauth.begin(serverId) }
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(start.authorizationUrl))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        message = strings.getString(R.string.mcp_oauth_browser_hint)
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        error = e.message ?: strings.getString(R.string.mcp_oauth_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    fun disconnectOAuth(serverId: String) {
+        viewModelScope.launch {
+            oauth.clear(serverId)
+            manager.invalidate(serverId)
+            manager.registerCachedTools()
+            _state.update {
+                it.copy(
+                    servers = loadViews(),
+                    message = strings.getString(R.string.mcp_oauth_disconnected)
+                )
             }
         }
     }
