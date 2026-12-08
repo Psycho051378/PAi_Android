@@ -63,6 +63,26 @@ class McpProtocolInstrumentedTest {
     }
 
     @Test
+    fun extractsImageBlocksFromContent() {
+        val result = JSONObject().put(
+            "content",
+            JSONArray()
+                .put(JSONObject().put("type", "text").put("text", "ok"))
+                .put(
+                    JSONObject().put("type", "image")
+                        .put("mimeType", "image/png")
+                        .put("data", "aGVsbG8=")
+                )
+        )
+
+        val images = McpProtocol.extractImages(result)
+
+        assertEquals(1, images.size)
+        assertEquals("image/png", images.first().mimeType)
+        assertEquals("aGVsbG8=", images.first().data)
+    }
+
+    @Test
     fun formatsTextImageAndResourceContent() {
         val content = JSONArray()
             .put(JSONObject().put("type", "text").put("text", "Готово"))

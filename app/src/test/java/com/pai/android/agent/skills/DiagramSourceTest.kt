@@ -38,6 +38,14 @@ class DiagramSourceTest {
     }
 
     @Test
+    fun validatesKrokiBackedSources() {
+        assertNull(DiagramSource.validate(DiagramKind.C4, "@startuml\n@enduml"))
+        assertNull(DiagramSource.validate(DiagramKind.STRUCTURIZR, "workspace { model {} }"))
+        assertNull(DiagramSource.validate(DiagramKind.EXCALIDRAW, "{\"elements\":[]}"))
+        assertNull(DiagramSource.validate(DiagramKind.BPMN, "<definitions/>"))
+    }
+
+    @Test
     fun detectsKindFromSource() {
         assertEquals(DiagramKind.MERMAID, DiagramSource.detectKind("flowchart TD\nA --> B"))
         assertEquals(DiagramKind.MERMAID, DiagramSource.detectKind("graph TD\nA --> B"))

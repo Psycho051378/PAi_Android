@@ -30,13 +30,14 @@ object DiagramDetector {
     }
 
     /**
-     * Находит первый блок диаграммы в тексте.
+     * Находит все блоки диаграмм в тексте.
      */
-    fun detect(text: String): DetectedDiagram? {
+    fun detectAll(text: String): List<DetectedDiagram> {
         var inCodeBlock = false
         var language = ""
         var blockStart = 0
         var offset = 0
+        val result = mutableListOf<DetectedDiagram>()
         val codeBuilder = StringBuilder()
 
         for (line in text.split('\n')) {
@@ -57,7 +58,7 @@ object DiagramDetector {
                     val code = codeBuilder.toString().trim()
                     val type = typeFor(code, language)
                     if (type != DiagramType.UNKNOWN) {
-                        return DetectedDiagram(
+                        result += DetectedDiagram(
                             code = code,
                             type = type,
                             startIndex = blockStart,
@@ -70,8 +71,13 @@ object DiagramDetector {
             }
             offset = lineEnd + 1
         }
-        return null
+        return result
     }
+
+    /**
+     * Находит первый блок диаграммы в тексте.
+     */
+    fun detect(text: String): DetectedDiagram? = detectAll(text).firstOrNull()
 
     /**
      * Извлекает код диаграммы из текста.
@@ -111,6 +117,10 @@ object DiagramDetector {
             "plantuml", "puml", "uml" -> DiagramType.PLANTUML
             "dot", "graphviz" -> DiagramType.GRAPHVIZ
             "d2" -> DiagramType.D2
+            "c4", "c4plantuml" -> DiagramType.C4
+            "structurizr" -> DiagramType.STRUCTURIZR
+            "excalidraw" -> DiagramType.EXCALIDRAW
+            "bpmn" -> DiagramType.BPMN
             else -> DiagramType.fromCode(code)
         }
     }

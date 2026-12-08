@@ -23,7 +23,8 @@ import kotlinx.coroutines.sync.withLock
 @Singleton
 class McpClientManager @Inject constructor(
     private val store: McpConfigStore,
-    private val skillRegistry: SkillRegistry
+    private val skillRegistry: SkillRegistry,
+    private val imageStore: McpImageStore
 ) {
     private val clients = ConcurrentHashMap<String, McpClient>()
     private val registered = linkedMapOf<String, McpSkill>()
@@ -187,13 +188,22 @@ class McpClientManager @Inject constructor(
             val coerced = McpArgumentCoercer.coerce(info.inputSchema, args)
             val result = client.callTool(info.remoteName, coerced)
             if (result.success) {
-                ToolResult.Success(
-                    output = result.output.ifBlank { "MCP: готово" },
-                    data = mapOf(
-                        "mcp_server" to info.serverName,
-                        "mcp_tool" to info.remoteName
-                    )
+                val imageFiles = imageStore.save(result.images)
+                val markers = imageFiles.joinToString("\n") {
+                    "[[mcp-image:${it.absolutePath}]]"
+                }
+                val output = listOf(result.output, markers)
+                    .filter { it.isNotBlank() }
+                    .joinToString("\n\n")
+                    .ifBlank { "MCP: готово" }
+                val data = mutableMapOf<String, Any>(
+                    "mcp_server" to info.serverName,
+                    "mcp_tool" to info.remoteName
                 )
+                if (imageFiles.isNotEmpty()) {
+                    data["images"] = imageFiles.map { it.absolutePath }
+                }
+                ToolResult.Success(output = output, data = data)
             } else {
                 ToolResult.Error(
                     result.error ?: "MCP-инструмент вернул ошибку"

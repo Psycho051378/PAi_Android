@@ -11,7 +11,11 @@ enum class DiagramKind(
     MERMAID("mermaid", "mmd", listOf("mermaid", "mmd")),
     PLANTUML("plantuml", "puml", listOf("plantuml", "puml", "uml")),
     GRAPHVIZ("dot", "dot", listOf("graphviz", "dot")),
-    D2("d2", "d2", listOf("d2"));
+    D2("d2", "d2", listOf("d2")),
+    C4("c4plantuml", "puml", listOf("c4", "c4plantuml")),
+    STRUCTURIZR("structurizr", "dsl", listOf("structurizr")),
+    EXCALIDRAW("excalidraw", "excalidraw", listOf("excalidraw")),
+    BPMN("bpmn", "bpmn", listOf("bpmn"));
 
     companion object {
         fun from(value: String?): DiagramKind? {
@@ -34,11 +38,20 @@ object DiagramSource {
      * когда type не передан.
      */
     fun detectKind(raw: String): DiagramKind? {
-        val first = normalize(raw).lineSequence()
+        val source = normalize(raw)
+        val first = source.lineSequence()
             .map { it.trim() }
             .firstOrNull { it.isNotEmpty() && !it.startsWith("%%") }
             ?.lowercase()
             ?: return null
+        if (source.contains("\"elements\"") && source.contains("excalidraw", ignoreCase = true)) {
+            return DiagramKind.EXCALIDRAW
+        }
+        if (source.contains("<bpmn", ignoreCase = true) ||
+            source.contains("<definitions", ignoreCase = true)
+        ) {
+            return DiagramKind.BPMN
+        }
         return when {
             first.startsWith("@start") -> DiagramKind.PLANTUML
             first.startsWith("graph td") || first.startsWith("graph tb") ||
@@ -88,9 +101,26 @@ object DiagramSource {
         }
         return when (kind) {
             DiagramKind.MERMAID -> validateMermaid(source)
-            DiagramKind.PLANTUML -> validatePlantUml(source)
+            DiagramKind.PLANTUML, DiagramKind.C4 -> validatePlantUml(source)
             DiagramKind.GRAPHVIZ -> validateGraphviz(source)
             DiagramKind.D2 -> null
+            DiagramKind.STRUCTURIZR -> if (source.contains("workspace", ignoreCase = true)) {
+                null
+            } else {
+                "Structurizr DSL должен содержать блок workspace { ... }"
+            }
+            DiagramKind.EXCALIDRAW -> if (source.contains("\"elements\"")) {
+                null
+            } else {
+                "Excalidraw должен быть JSON-объектом с полем elements"
+            }
+            DiagramKind.BPMN -> if (source.contains("<bpmn", ignoreCase = true) ||
+                source.contains("<definitions", ignoreCase = true)
+            ) {
+                null
+            } else {
+                "BPMN должен содержать XML-элемент <bpmn> или <definitions>"
+            }
         }
     }
 

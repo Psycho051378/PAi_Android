@@ -81,6 +81,26 @@ object McpProtocol {
     }
 
     /**
+     * Достаёт base64-изображения из content MCP-ответа.
+     * Текст результата остаётся отдельно, чтобы не раздувать его base64.
+     */
+    fun extractImages(result: JSONObject): List<McpImageBlock> {
+        val content = result.optJSONArray("content") ?: return emptyList()
+        val images = mutableListOf<McpImageBlock>()
+        for (index in 0 until content.length()) {
+            val item = content.optJSONObject(index) ?: continue
+            if (item.optString("type") != "image") continue
+            val data = item.optString("data").trim()
+            if (data.isEmpty()) continue
+            images += McpImageBlock(
+                mimeType = item.optString("mimeType").ifBlank { "image/png" },
+                data = data
+            )
+        }
+        return images
+    }
+
+    /**
      * Значение заголовка Mcp-Name: обычный ASCII отдаётся как есть,
      * небезопасное (не-ASCII, пробелы по краям, литерал sentinel) —
      * в base64-обёртке из спецификации 2026-07-28.

@@ -12,6 +12,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -52,14 +56,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
@@ -81,6 +90,7 @@ fun DiagramCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val darkTheme = isSystemInDarkTheme()
     val diagramRenderer = remember { DiagramRenderer(context) }
     // ImageLoader с поддержкой SVG
     val imageLoader = remember {
@@ -98,6 +108,7 @@ fun DiagramCard(
     var showSuccessToast by remember { mutableStateOf(false) }
     var showFormatDialog by remember { mutableStateOf(false) }
     var showFileNameDialog by remember { mutableStateOf(false) }
+    var showFullscreen by remember { mutableStateOf(false) }
     var selectedFormat by remember { mutableStateOf<SaveFormat?>(null) }
     var tempRenderedPath by remember { mutableStateOf<String?>(null) }
     var fileName by remember { mutableStateOf("") }
@@ -112,6 +123,7 @@ fun DiagramCard(
             code = diagramCode,
             diagramType = diagramType,
             format = "svg",
+            darkTheme = darkTheme,
             onSuccess = { path ->
                 imagePath = path
                 isLoading = false
@@ -257,6 +269,19 @@ fun DiagramCard(
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
+                                    if (imagePath != null) {
+                                        IconButton(
+                                            onClick = { showFullscreen = true },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Fullscreen,
+                                                contentDescription = "Развернуть",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -270,7 +295,9 @@ fun DiagramCard(
             if (showFormatDialog) {
                 SaveFormatDialog(
                     onDismissRequest = { showFormatDialog = false },
-                    availableFormats = if (diagramType == DiagramType.D2) {
+                    availableFormats = if (diagramType == DiagramType.D2 ||
+                        diagramType == DiagramType.EXCALIDRAW
+                    ) {
                         listOf(SaveFormat.SVG)
                     } else {
                         SaveFormat.values().toList()
@@ -301,6 +328,7 @@ fun DiagramCard(
                             format = selectedFormat!!,
                             fileName = newFileName,
                             currentImagePath = imagePath,
+                            darkTheme = darkTheme,
                             onSavingStart = { isSaving = true },
                             onSavingComplete = { isSaving = false },
                             onError = { error ->
@@ -308,6 +336,70 @@ fun DiagramCard(
                             }
                         )
                     }
+                )
+            }
+
+            if (showFullscreen && imagePath != null) {
+                DiagramFullscreenDialog(
+                    imagePath = imagePath!!,
+                    onDismiss = { showFullscreen = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagramFullscreenDialog(imagePath: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val imageLoader = remember {
+        ImageLoader.Builder(context)
+            .components { add(SvgDecoder.Factory()) }
+            .build()
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.92f))
+        ) {
+            var scale by remember { mutableStateOf(1f) }
+            var offset by remember { mutableStateOf(Offset.Zero) }
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(File(imagePath))
+                    .build(),
+                contentDescription = "Диаграмма",
+                imageLoader = imageLoader,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(imagePath) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 8f)
+                            offset += pan
+                        }
+                    }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Закрыть",
+                    tint = Color.White
                 )
             }
         }
@@ -394,6 +486,7 @@ private fun saveDiagramWithFormatAndName(
     format: SaveFormat,
     fileName: String,
     currentImagePath: String?,
+    darkTheme: Boolean,
     onSavingStart: () -> Unit,
     onSavingComplete: () -> Unit,
     onError: (String) -> Unit
@@ -419,6 +512,7 @@ private fun saveDiagramWithFormatAndName(
         code = diagramCode,
         diagramType = diagramType,
         format = apiFormat,
+        darkTheme = darkTheme,
         onSuccess = { renderedPath ->
             try {
                 saveDiagramToDownloadsWithName(context, renderedPath, fileName)

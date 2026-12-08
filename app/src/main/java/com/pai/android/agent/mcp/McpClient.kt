@@ -19,10 +19,16 @@ data class McpRemoteTool(
     val inputSchema: String
 )
 
+data class McpImageBlock(
+    val mimeType: String,
+    val data: String
+)
+
 data class McpCallResult(
     val success: Boolean,
     val output: String,
-    val error: String? = null
+    val error: String? = null,
+    val images: List<McpImageBlock> = emptyList()
 )
 
 class McpException(
@@ -112,10 +118,16 @@ class McpClient(
                     )
                     val isError = result.optBoolean("isError", false)
                     val text = McpProtocol.formatCallResult(result)
+                    val images = McpProtocol.extractImages(result)
                     if (isError) {
-                        McpCallResult(false, "", text.ifBlank { "MCP tool returned an error" })
+                        McpCallResult(
+                            success = false,
+                            output = "",
+                            error = text.ifBlank { "MCP tool returned an error" },
+                            images = images
+                        )
                     } else {
-                        McpCallResult(true, text)
+                        McpCallResult(true, text, images = images)
                     }
                 } catch (e: Exception) {
                     McpCallResult(false, "", e.message ?: e.javaClass.simpleName)

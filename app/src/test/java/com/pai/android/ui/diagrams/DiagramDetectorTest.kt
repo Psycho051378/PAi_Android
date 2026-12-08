@@ -44,6 +44,49 @@ class DiagramDetectorTest {
     }
 
     @Test
+    fun detectsAllDiagramsAndRemovesOnlyTheirBlocks() {
+        val text = """
+            Первая:
+            ```mermaid
+            flowchart TD
+              A --> B
+            ```
+            Между ними.
+            ```plantuml
+            @startuml
+            Alice -> Bob: Hi
+            @enduml
+            ```
+            Конец.
+        """.trimIndent()
+
+        val diagrams = DiagramDetector.detectAll(text)
+        assertEquals(2, diagrams.size)
+        assertEquals(DiagramType.MERMAID, diagrams[0].type)
+        assertEquals(DiagramType.PLANTUML, diagrams[1].type)
+
+        var visible = text
+        diagrams.asReversed().forEach { visible = visible.removeRange(it.startIndex, it.endIndex) }
+        visible = visible.trim()
+
+        assertFalse(visible.contains("flowchart TD"))
+        assertFalse(visible.contains("@startuml"))
+        assertTrue(visible.contains("Между ними."))
+        assertTrue(visible.contains("Конец."))
+    }
+
+    @Test
+    fun detectsKrokiBackedTypes() {
+        fun typeOf(fence: String, body: String): DiagramType =
+            DiagramDetector.detect("```$fence\n$body\n```")?.type ?: DiagramType.UNKNOWN
+
+        assertEquals(DiagramType.C4, typeOf("c4", "@startuml\n@enduml"))
+        assertEquals(DiagramType.STRUCTURIZR, typeOf("structurizr", "workspace {}"))
+        assertEquals(DiagramType.EXCALIDRAW, typeOf("excalidraw", "{}"))
+        assertEquals(DiagramType.BPMN, typeOf("bpmn", "<definitions/>"))
+    }
+
+    @Test
     fun detectsMermaidByFenceLanguage() {
         val text = """
             Схема проекта:

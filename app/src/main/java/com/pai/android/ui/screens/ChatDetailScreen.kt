@@ -75,6 +75,8 @@ import com.pai.android.ui.utils.CodeBlockParser
 import com.pai.android.ui.utils.MarkdownRenderer
 import com.pai.android.ui.diagrams.DiagramDetector
 import com.pai.android.ui.diagrams.DiagramCard
+import com.pai.android.ui.diagrams.LocalImageParser
+import com.pai.android.ui.diagrams.McpImageCard
 import com.pai.android.ui.utils.gradientBackground
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -1021,25 +1023,29 @@ fun MessageItemWithActions(
                 // Содержимое сообщения
                 val context1 = LocalContext.current
                 
-                // Проверяем, содержит ли сообщение диаграмму
-                val diagram = DiagramDetector.detect(message.content)
-                val visibleText = if (diagram != null) {
-                    message.content.removeRange(diagram.startIndex, diagram.endIndex).trim()
+                // Проверяем, содержит ли сообщение диаграммы
+                val diagrams = DiagramDetector.detectAll(message.content)
+                val visibleText = if (diagrams.isNotEmpty()) {
+                    var text = message.content
+                    diagrams.asReversed().forEach { text = text.removeRange(it.startIndex, it.endIndex) }
+                    text.trim()
                 } else {
                     message.content
                 }
 
-                if (visibleText.isNotBlank()) {
-                    // Отображаем текст ответа; блок диаграммы из него уже убран
+                val (imageText, imagePaths) = LocalImageParser.extract(visibleText)
+                if (imageText.isNotBlank()) {
+                    // Отображаем текст ответа; блоки диаграмм из него уже убраны
                     RichMessageContent(
-                        text = visibleText,
+                        text = imageText,
                         context = context1,
                         onCopyCode = onCopyCode,
                         onSaveCode = onSaveCode,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                if (diagram != null) {
+                imagePaths.forEach { path -> McpImageCard(path = path) }
+                diagrams.forEach { diagram ->
                     // Отображаем карточку диаграммы
                     DiagramCard(
                         diagramCode = diagram.code,
@@ -1156,18 +1162,21 @@ fun MessageItem(
                 // Содержимое сообщения
                 val context = LocalContext.current
                 
-                // Проверяем, содержит ли сообщение диаграмму
-                val diagram = DiagramDetector.detect(message.content)
-                val visibleText = if (diagram != null) {
-                    message.content.removeRange(diagram.startIndex, diagram.endIndex).trim()
+                // Проверяем, содержит ли сообщение диаграммы
+                val diagrams = DiagramDetector.detectAll(message.content)
+                val visibleText = if (diagrams.isNotEmpty()) {
+                    var text = message.content
+                    diagrams.asReversed().forEach { text = text.removeRange(it.startIndex, it.endIndex) }
+                    text.trim()
                 } else {
                     message.content
                 }
 
-                if (visibleText.isNotBlank()) {
-                    // Отображаем текст ответа; блок диаграммы из него уже убран
+                val (imageText, imagePaths) = LocalImageParser.extract(visibleText)
+                if (imageText.isNotBlank()) {
+                    // Отображаем текст ответа; блоки диаграмм из него уже убраны
                     RichMessageContent(
-                        text = visibleText,
+                        text = imageText,
                         context = context,
                         onCopyCode = { code ->
                             // Заглушка для копирования кода в MessageItem
@@ -1182,7 +1191,8 @@ fun MessageItem(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
-                if (diagram != null) {
+                imagePaths.forEach { path -> McpImageCard(path = path) }
+                diagrams.forEach { diagram ->
                     // Отображаем карточку диаграммы
                     DiagramCard(
                         diagramCode = diagram.code,

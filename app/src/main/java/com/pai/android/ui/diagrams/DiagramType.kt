@@ -16,6 +16,18 @@ enum class DiagramType {
     /** D2 диаграммы (https://d2lang.com/) */
     D2,
 
+    /** C4 через PlantUML (Kroki c4plantuml) */
+    C4,
+
+    /** Structurizr DSL */
+    STRUCTURIZR,
+
+    /** Excalidraw JSON */
+    EXCALIDRAW,
+
+    /** BPMN XML */
+    BPMN,
+
     /** Неизвестный тип диаграммы */
     UNKNOWN;
 

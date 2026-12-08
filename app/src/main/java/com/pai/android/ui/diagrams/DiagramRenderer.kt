@@ -36,7 +36,10 @@ class DiagramRenderer(private val context: Context) {
         private const val KROKI_BASE_URL = "https://kroki.io"
         private val TEXT_PLAIN = "text/plain; charset=utf-8".toMediaType()
     }
-    
+
+    private val mermaidLocal by lazy { MermaidLocalRenderer(context) }
+    private val d2Local by lazy { D2LocalRenderer(context) }
+
     // Кэш для загруженных изображений (код диаграммы -> путь к файлу)
     private val imageCache = mutableMapOf<String, String>()
     
@@ -90,11 +93,12 @@ class DiagramRenderer(private val context: Context) {
         code: String,
         diagramType: DiagramType,
         format: String = "svg",
+        darkTheme: Boolean = false,
         onSuccess: (String) -> Unit,
         onError: (String) -> Unit
     ) {
         // Проверяем кэш
-        val cacheKey = "$diagramType:$code:$format"
+        val cacheKey = "$diagramType:$format:$darkTheme:$code"
         imageCache[cacheKey]?.let { cachedPath ->
             if (File(cachedPath).exists()) {
                 onSuccess(cachedPath)
@@ -103,9 +107,39 @@ class DiagramRenderer(private val context: Context) {
                 imageCache.remove(cacheKey)
             }
         }
-        
+        val target = cacheFile(code, diagramType, format, darkTheme)
+        if (target.exists() && target.length() > 0) {
+            imageCache[cacheKey] = target.absolutePath
+            onSuccess(target.absolutePath)
+            return
+        }
+
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // Mermaid рисуем локально, без отправки кода на mermaid.ink.
+                if (diagramType == DiagramType.MERMAID && format.equals("svg", ignoreCase = true)) {
+                    val svg = mermaidLocal.render(code, darkTheme)
+                    if (!svg.isNullOrBlank()) {
+                        target.parentFile?.mkdirs()
+                        target.writeText(svg, Charsets.UTF_8)
+                        imageCache[cacheKey] = target.absolutePath
+                        withContext(Dispatchers.Main) { onSuccess(target.absolutePath) }
+                        return@launch
+                    }
+                    Log.w(tag, "Локальный Mermaid не сработал, fallback на mermaid.ink")
+                }
+                // D2 тоже рисуем локально через bundled WASM.
+                if (diagramType == DiagramType.D2 && format.equals("svg", ignoreCase = true)) {
+                    val svg = d2Local.render(code, darkTheme)
+                    if (!svg.isNullOrBlank()) {
+                        target.parentFile?.mkdirs()
+                        target.writeText(svg, Charsets.UTF_8)
+                        imageCache[cacheKey] = target.absolutePath
+                        withContext(Dispatchers.Main) { onSuccess(target.absolutePath) }
+                        return@launch
+                    }
+                    Log.w(tag, "Локальный D2 не сработал, fallback на Kroki")
+                }
                 val request = when (diagramType) {
                     DiagramType.MERMAID -> {
                         val imageUrl = DiagramApiService.createMermaidUrl(code, format)
@@ -113,12 +147,22 @@ class DiagramRenderer(private val context: Context) {
                         Request.Builder().url(imageUrl).get().build()
                     }
                     DiagramType.PLANTUML -> {
-                        val imageUrl = DiagramApiService.createPlantUmlUrl(code, format)
+                        val theme = if (darkTheme) "?theme=cyborg" else ""
+                        val imageUrl = DiagramApiService.createPlantUmlUrl(code, format) + theme
                         Log.d(tag, "Загрузка диаграммы из: $imageUrl")
                         Request.Builder().url(imageUrl).get().build()
                     }
-                    DiagramType.GRAPHVIZ, DiagramType.D2 -> {
-                        val krokiType = if (diagramType == DiagramType.D2) "d2" else "graphviz"
+                    DiagramType.GRAPHVIZ, DiagramType.D2, DiagramType.C4,
+                    DiagramType.STRUCTURIZR, DiagramType.EXCALIDRAW,
+                    DiagramType.BPMN -> {
+                        val krokiType = when (diagramType) {
+                            DiagramType.D2 -> "d2"
+                            DiagramType.C4 -> "c4plantuml"
+                            DiagramType.STRUCTURIZR -> "structurizr"
+                            DiagramType.EXCALIDRAW -> "excalidraw"
+                            DiagramType.BPMN -> "bpmn"
+                            else -> "graphviz"
+                        }
                         val outputFormat = format.lowercase().ifBlank { "svg" }
                         val accept = if (outputFormat == "png") "image/png" else "image/svg+xml"
                         Log.d(tag, "Загрузка диаграммы из Kroki: $krokiType/$outputFormat")
@@ -139,15 +183,14 @@ class DiagramRenderer(private val context: Context) {
 
                 if (response.isSuccessful) {
                     response.body?.let { body ->
-                        // Сохраняем изображение во временный файл
-                        val tempFile = createTempFile(context, code, format)
-                        saveResponseToFile(body, tempFile)
+                        // Сохраняем изображение в детерминированный файл кэша
+                        saveResponseToFile(body, target)
 
                         // Сохраняем в кэш
-                        imageCache[cacheKey] = tempFile.absolutePath
+                        imageCache[cacheKey] = target.absolutePath
 
                         withContext(Dispatchers.Main) {
-                            onSuccess(tempFile.absolutePath)
+                            onSuccess(target.absolutePath)
                         }
                     } ?: run {
                         onError("Пустой ответ от сервера")
@@ -168,16 +211,22 @@ class DiagramRenderer(private val context: Context) {
     }
     
     /**
-     * Создает временный файл для изображения.
+     * Детерминированный файл кэша: одинаковый код и тема дают тот же файл.
      */
-    private fun createTempFile(context: Context, code: String, format: String): File {
-        val hash = code.hashCode().toString()
-        val timestamp = System.currentTimeMillis()
-        val fileName = "diagram_${hash}_${timestamp}.${format.lowercase()}"
-        
-        return File(context.cacheDir, fileName).apply {
-            createNewFile()
-        }
+    private fun cacheFile(
+        code: String,
+        diagramType: DiagramType,
+        format: String,
+        darkTheme: Boolean
+    ): File {
+        val dir = File(context.cacheDir, "diagrams").apply { mkdirs() }
+        val key = "$diagramType|$format|$darkTheme|$code"
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+            .take(32)
+        val extension = format.lowercase().ifBlank { "svg" }
+        return File(dir, "$hash.$extension")
     }
     
     /**
@@ -199,6 +248,7 @@ class DiagramRenderer(private val context: Context) {
             File(filePath).delete()
         }
         imageCache.clear()
+        runCatching { File(context.cacheDir, "diagrams").deleteRecursively() }
     }
     
     /**
