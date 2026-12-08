@@ -242,6 +242,11 @@ class McpServersViewModel @Inject constructor(
         }
     }
 
+    fun setToolEnabled(info: McpToolInfo, enabled: Boolean) {
+        manager.setToolEnabled(info, enabled)
+        _state.update { it.copy(servers = loadViews()) }
+    }
+
     fun consumeNotice() {
         _state.update { it.copy(message = null, error = null) }
     }

@@ -15,6 +15,7 @@ data class McpServerConfig(
     val enabled: Boolean = true,
     val authHeader: String = "Authorization",
     val authValueEncrypted: String = "",
+    val disabledTools: List<String>? = null,
     val lastError: String? = null,
     val lastSyncAt: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
@@ -33,6 +34,8 @@ data class McpToolInfo(
     val name: String,
     val description: String = "",
     val inputSchema: String = """{"type":"object","properties":{}}""",
+    /** true — инструмент скрыт от планировщика, но остаётся в кеше. */
+    val disabled: Boolean = false,
     val discoveredAt: Long = System.currentTimeMillis()
 )
 

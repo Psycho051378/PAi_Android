@@ -67,7 +67,7 @@ class McpClientInstrumentedTest {
         val registry = SkillRegistry()
         val manager = McpClientManager(store, registry)
         val config = store.save(
-            name = "Mock",
+            name = "MockTest${System.nanoTime().toString().takeLast(6)}",
             url = "http://127.0.0.1:${server.port}/mcp",
             authHeader = "Authorization",
             authValue = "Bearer test-token",
@@ -81,12 +81,14 @@ class McpClientInstrumentedTest {
             val error = manager.refreshServer(config.id)
             assertNull(error)
 
-            val skill = registry.getAllSkills().firstOrNull {
-                it.name.startsWith("mcp_mock_") && it.name.endsWith("_echo")
+            val tool = store.allTools().firstOrNull {
+                it.serverId == config.id && it.remoteName == "echo"
             }
+            assertNotNull(tool)
+            val skill = registry.getAllSkills().firstOrNull { it.name == tool!!.name }
             assertNotNull(skill)
             val result = skill!!.execute(mapOf("text" to "hello"))
-            assertTrue(result is SkillResult.Success)
+            assertTrue(result.toString(), result is SkillResult.Success)
             assertTrue((result as SkillResult.Success).message.contains("Echo: hello"))
         } finally {
             store.delete(config.id)
@@ -95,8 +97,39 @@ class McpClientInstrumentedTest {
         }
     }
 
+    @Test
+    fun modernServerUsesDiscoverWithoutInitialize() = runBlocking {
+        val server = MockMcpServer(modern = true)
+        try {
+            val client = McpClient(
+                McpServerConfig(
+                    name = "Modern",
+                    url = "http://127.0.0.1:${server.port}/mcp"
+                ),
+                authValue = ""
+            )
+
+            val tools = client.listTools()
+            assertEquals(1, tools.size)
+            val result = client.callTool("echo", mapOf("text" to "modern"))
+            assertTrue(result.error ?: "", result.success)
+            assertTrue(result.output.contains("Echo: modern"))
+
+            val methods = server.requests.map { it.optString("method") }
+            assertTrue(methods.contains("server/discover"))
+            assertTrue(!methods.contains("initialize"))
+            assertTrue(!methods.contains("notifications/initialized"))
+
+            val listRequest = server.requests.last { it.optString("method") == "tools/list" }
+            assertEquals("2026-07-28", listRequest.optString("_protocol"))
+            assertEquals("", listRequest.optString("_session"))
+        } finally {
+            server.close()
+        }
+    }
+
     /** Минимальный HTTP/1.1 MCP-сервер для одного клиента. */
-    private class MockMcpServer {
+    private class MockMcpServer(private val modern: Boolean = false) {
         private val socket = ServerSocket(0, 20, InetAddress.getByName("127.0.0.1"))
         val port: Int = socket.localPort
         val requests = CopyOnWriteArrayList<JSONObject>()
@@ -122,13 +155,40 @@ class McpClientInstrumentedTest {
                 if (headers.contains("Mcp-Session-Id: test-session", ignoreCase = true)) {
                     request.put("_session", "test-session")
                 }
+                val protocol = json.optJSONObject("params")
+                    ?.optJSONObject("_meta")
+                    ?.optString("io.modelcontextprotocol/protocolVersion")
+                    .orEmpty()
+                if (protocol.isNotBlank()) request.put("_protocol", protocol)
                 requests += request
                 when (method) {
-                    "initialize" -> respondJson(
-                        connection,
-                        """{"jsonrpc":"2.0","id":$id,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"mock","version":"1"}}}""",
-                        extraHeaders = "Mcp-Session-Id: test-session\r\n"
-                    )
+                    "server/discover" -> {
+                        if (modern) {
+                            respondJson(
+                                connection,
+                                """{"jsonrpc":"2.0","id":$id,"result":{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"mock","version":"1"}}}}"""
+                            )
+                        } else {
+                            respondJson(
+                                connection,
+                                """{"jsonrpc":"2.0","id":$id,"error":{"code":-32601,"message":"method not found"}}"""
+                            )
+                        }
+                    }
+                    "initialize" -> {
+                        if (modern) {
+                            respondJson(
+                                connection,
+                                """{"jsonrpc":"2.0","id":$id,"error":{"code":-32601,"message":"initialize is not used in this protocol"}}"""
+                            )
+                        } else {
+                            respondJson(
+                                connection,
+                                """{"jsonrpc":"2.0","id":$id,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"mock","version":"1"}}}""",
+                                extraHeaders = "Mcp-Session-Id: test-session\r\n"
+                            )
+                        }
+                    }
                     "notifications/initialized" -> respondEmpty(connection)
                     "tools/list" -> respondJson(
                         connection,

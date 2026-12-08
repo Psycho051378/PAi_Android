@@ -66,6 +66,7 @@ class McpConfigStore @Inject constructor(
             enabled = enabled,
             authHeader = authHeader.trim().ifBlank { "Authorization" }.take(80),
             authValueEncrypted = encrypted,
+            disabledTools = existing?.disabledTools,
             lastError = if (authValue == null) existing?.lastError else null,
             lastSyncAt = if (authValue == null) existing?.lastSyncAt ?: 0L else 0L,
             createdAt = existing?.createdAt ?: now,
@@ -84,6 +85,26 @@ class McpConfigStore @Inject constructor(
             if (it.id == id) it.copy(enabled = enabled, updatedAt = System.currentTimeMillis()) else it
         }
         persist(load().copy(servers = servers))
+    }
+
+    @Synchronized
+    fun setToolEnabled(serverId: String, remoteName: String, enabled: Boolean) {
+        val now = System.currentTimeMillis()
+        val servers = load().servers.orEmpty().map { config ->
+            if (config.id != serverId) config else {
+                val disabled = config.disabledTools.orEmpty().toMutableSet()
+                if (enabled) disabled.remove(remoteName) else disabled.add(remoteName)
+                config.copy(disabledTools = disabled.toList(), updatedAt = now)
+            }
+        }
+        val tools = load().tools.orEmpty().map { tool ->
+            if (tool.serverId == serverId && tool.remoteName == remoteName) {
+                tool.copy(disabled = !enabled)
+            } else {
+                tool
+            }
+        }
+        persist(load().copy(servers = servers, tools = tools))
     }
 
     @Synchronized

@@ -25,7 +25,11 @@ data class McpCallResult(
     val error: String? = null
 )
 
-class McpException(message: String, val code: Int? = null) : Exception(message)
+class McpException(
+    message: String,
+    val code: Int? = null,
+    val data: JSONObject? = null
+) : Exception(message)
 
 private class McpHttpException(val status: Int, message: String) : Exception(message)
 
@@ -41,7 +45,8 @@ class McpClient(
     private val authValue: String
 ) {
     companion object {
-        private const val DEFAULT_PROTOCOL = "2024-11-05"
+        private const val MODERN_PROTOCOL = "2026-07-28"
+        private const val DEFAULT_LEGACY_PROTOCOL = "2024-11-05"
         private const val MAX_TOOLS = 200
         private val JSON = "application/json".toMediaType()
         private val HTTP by lazy {
@@ -55,6 +60,12 @@ class McpClient(
 
     private data class Session(
         val sessionId: String?,
+        val protocolVersion: String,
+        val modern: Boolean
+    )
+
+    private data class Discovery(
+        val modern: Boolean,
         val protocolVersion: String
     )
 
@@ -114,6 +125,109 @@ class McpClient(
 
     private suspend fun ensureSession(): Session {
         session?.let { return it }
+        val discovery = runCatching { discover() }
+            .getOrElse { error ->
+                if (isDiscoverUnsupported(error)) null else throw error
+            }
+        if (discovery?.modern == true) {
+            val created = Session(
+                sessionId = null,
+                protocolVersion = discovery.protocolVersion,
+                modern = true
+            )
+            session = created
+            return created
+        }
+        val created = initializeLegacy(discovery?.protocolVersion)
+        session = created
+        return created
+    }
+
+    /**
+     * Новые серверы (2026-07-28+) отвечают на server/discover без initialize
+     * и без Mcp-Session-Id. Старые вернут method-not-found — тогда ниже
+     * включается legacy initialize.
+     */
+    private suspend fun discover(): Discovery? {
+        val id = nextId.getAndIncrement()
+        val body = gson.toJson(
+            mapOf(
+                "jsonrpc" to "2.0",
+                "id" to id,
+                "method" to "server/discover",
+                "params" to mapOf("_meta" to clientMeta(MODERN_PROTOCOL))
+            )
+        )
+        val (json, _) = post(
+            body = body,
+            session = null,
+            expectedId = id,
+            protocolVersion = MODERN_PROTOCOL
+        )
+        val error = json.optJSONObject("error")
+        if (error != null) {
+            throw McpException(
+                error.optString("message").ifBlank { "server/discover failed" },
+                error.optInt("code"),
+                error.optJSONObject("data")
+            )
+        }
+        val result = json.optJSONObject("result") ?: return null
+        val versions = result.optJSONArray("supportedVersions") ?: return null
+        val supported = (0 until versions.length())
+            .mapNotNull { versions.optString(it).takeIf(String::isNotBlank) }
+        if (MODERN_PROTOCOL in supported) {
+            return Discovery(modern = true, protocolVersion = MODERN_PROTOCOL)
+        }
+        val legacy = supported
+            .filter { it != MODERN_PROTOCOL }
+            .maxOrNull()
+            ?: return null
+        return Discovery(modern = false, protocolVersion = legacy)
+    }
+
+    private fun isDiscoverUnsupported(error: Throwable): Boolean {
+        if (error is McpHttpException) {
+            return error.status in setOf(400, 404, 405, 406, 501)
+        }
+        if (error is McpException) {
+            val message = error.message.orEmpty().lowercase()
+            return error.code == -32601 ||
+                message.contains("method not found") ||
+                message.contains("unknown method") ||
+                message.contains("not implemented")
+        }
+        return false
+    }
+
+    private suspend fun initializeLegacy(preferredVersion: String?): Session {
+        val versions = linkedSetOf<String>()
+        preferredVersion?.takeIf { it.isNotBlank() }?.let(versions::add)
+        versions.add(DEFAULT_LEGACY_PROTOCOL)
+        var lastError: Exception? = null
+        var index = 0
+        while (index < versions.size) {
+            val version = versions.elementAt(index)
+            try {
+                return doInitialize(version)
+            } catch (e: McpException) {
+                lastError = e
+                if (e.code != -32022) throw e
+                val supported = e.data?.optJSONArray("supported")
+                if (supported != null) {
+                    for (i in 0 until supported.length()) {
+                        supported.optString(i)
+                            .takeIf { it.isNotBlank() && it != MODERN_PROTOCOL }
+                            ?.let(versions::add)
+                    }
+                }
+            }
+            index++
+        }
+        throw lastError ?: McpException("MCP initialize failed")
+    }
+
+    private suspend fun doInitialize(version: String): Session {
         val id = nextId.getAndIncrement()
         val body = gson.toJson(
             mapOf(
@@ -121,7 +235,7 @@ class McpClient(
                 "id" to id,
                 "method" to "initialize",
                 "params" to mapOf(
-                    "protocolVersion" to DEFAULT_PROTOCOL,
+                    "protocolVersion" to version,
                     "capabilities" to emptyMap<String, Any>(),
                     "clientInfo" to mapOf(
                         "name" to "PAI Android",
@@ -130,27 +244,34 @@ class McpClient(
                 )
             )
         )
-        val (json, sessionId) = post(body, null, id)
+        val (json, sessionId) = post(
+            body = body,
+            session = null,
+            expectedId = id,
+            protocolVersion = version
+        )
         val error = json.optJSONObject("error")
         if (error != null) {
             throw McpException(
                 error.optString("message").ifBlank { "MCP initialize failed" },
-                error.optInt("code")
+                error.optInt("code"),
+                error.optJSONObject("data")
             )
         }
         val result = json.optJSONObject("result")
             ?: throw McpException("MCP initialize returned no result")
-        val protocol = result.optString("protocolVersion").ifBlank { DEFAULT_PROTOCOL }
+        val protocol = result.optString("protocolVersion").ifBlank { version }
         val created = Session(
             sessionId = sessionId?.takeIf { it.isNotBlank() },
-            protocolVersion = protocol
+            protocolVersion = protocol,
+            modern = false
         )
-        session = created
         sendInitialized(created)
         return created
     }
 
     private suspend fun sendInitialized(session: Session) {
+        if (session.modern) return
         val body = gson.toJson(
             mapOf(
                 "jsonrpc" to "2.0",
@@ -160,13 +281,22 @@ class McpClient(
         runCatching { post(body, session, null) }
     }
 
+    private fun clientMeta(version: String): Map<String, Any> = mapOf(
+        "io.modelcontextprotocol/protocolVersion" to version,
+        "io.modelcontextprotocol/clientInfo" to mapOf(
+            "name" to "PAI Android",
+            "version" to "0.12.1"
+        ),
+        "io.modelcontextprotocol/clientCapabilities" to emptyMap<String, Any>()
+    )
+
     private suspend fun request(method: String, params: Map<String, Any>): JSONObject {
         val firstSession = ensureSession()
         return try {
             doRequest(method, params, firstSession)
         } catch (e: McpHttpException) {
-            // Сервер мог потерять сессию после перезапуска.
-            if (e.status in 400..404 && firstSession.sessionId != null) {
+            // Сервер мог потерять сессию после перезапуска или обновиться.
+            if (e.status in 400..404) {
                 session = null
                 doRequest(method, params, ensureSession())
             } else {
@@ -181,12 +311,17 @@ class McpClient(
         session: Session
     ): JSONObject {
         val id = nextId.getAndIncrement()
+        val effectiveParams = if (session.modern) {
+            withClientMeta(params, session.protocolVersion)
+        } else {
+            params
+        }
         val body = gson.toJson(
             mapOf(
                 "jsonrpc" to "2.0",
                 "id" to id,
                 "method" to method,
-                "params" to params
+                "params" to effectiveParams
             )
         )
         val (json, _) = post(body, session, id)
@@ -194,27 +329,37 @@ class McpClient(
         if (error != null) {
             throw McpException(
                 error.optString("message").ifBlank { "MCP error" },
-                error.optInt("code")
+                error.optInt("code"),
+                error.optJSONObject("data")
             )
         }
         return json.optJSONObject("result")
             ?: throw McpException("MCP returned no result for $method")
     }
 
+    private fun withClientMeta(params: Map<String, Any>, version: String): Map<String, Any> {
+        val existing = params["_meta"] as? Map<*, *>
+        val existingMap = existing?.entries
+            ?.filter { it.key != null }
+            ?.associate { it.key.toString() to (it.value ?: "") }
+            .orEmpty()
+        val merged = existingMap + clientMeta(version)
+        return params + ("_meta" to merged)
+    }
+
     private fun post(
         body: String,
         session: Session?,
-        expectedId: Long?
+        expectedId: Long?,
+        protocolVersion: String? = session?.protocolVersion
     ): Pair<JSONObject, String?> {
         val builder = Request.Builder()
             .url(config.url)
             .post(body.toRequestBody(JSON))
             .header("Accept", "application/json, text/event-stream")
             .header("User-Agent", "PAI-Android-MCP/0.12.1")
-        session?.let {
-            builder.header("MCP-Protocol-Version", it.protocolVersion)
-            it.sessionId?.let { id -> builder.header("Mcp-Session-Id", id) }
-        }
+        protocolVersion?.let { builder.header("MCP-Protocol-Version", it) }
+        session?.sessionId?.let { id -> builder.header("Mcp-Session-Id", id) }
         if (authValue.isNotBlank()) {
             builder.header(config.authHeader.ifBlank { "Authorization" }, authValue)
         }

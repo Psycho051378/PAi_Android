@@ -253,6 +253,8 @@
     <string name="mcp_test_warning">Инструмент выполнится на MCP-сервере с указанными аргументами.</string>
     <string name="mcp_test_invalid_json">Некорректный JSON аргументов</string>
     <string name="mcp_test_close">Закрыть</string>
+    <string name="mcp_tool_enabled">Инструмент включён</string>
+    <string name="mcp_tool_disabled">Инструмент выключен</string>
     <string name="events_title">События</string>
     <string name="events_intro">Информационные разделы о действиях агента и техническом состоянии.</string>
 

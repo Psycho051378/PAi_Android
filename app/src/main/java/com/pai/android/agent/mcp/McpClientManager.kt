@@ -49,7 +49,7 @@ class McpClientManager @Inject constructor(
             .map { it.id }
             .toSet()
         store.allTools()
-            .filter { it.serverId in enabledIds }
+            .filter { it.serverId in enabledIds && !it.disabled }
             .forEach { info ->
                 val tool = McpTool(this, info)
                 val skill = McpSkill(tool)
@@ -63,6 +63,12 @@ class McpClientManager @Inject constructor(
         if (registered.isNotEmpty()) {
             println("McpClientManager: ${registered.size} MCP tool(s) registered")
         }
+    }
+
+    @Synchronized
+    fun setToolEnabled(info: McpToolInfo, enabled: Boolean) {
+        store.setToolEnabled(info.serverId, info.remoteName, enabled)
+        registerCachedTools()
     }
 
     @Synchronized
@@ -115,7 +121,8 @@ class McpClientManager @Inject constructor(
                     remoteName = remote.name,
                     name = name,
                     description = remote.description,
-                    inputSchema = remote.inputSchema
+                    inputSchema = remote.inputSchema,
+                    disabled = remote.name in config.disabledTools.orEmpty()
                 )
             }
             store.replaceTools(config.id, infos)
@@ -177,7 +184,8 @@ class McpClientManager @Inject constructor(
             val client = clients[info.serverId] ?: clientFor(config).also {
                 clients[info.serverId] = it
             }
-            val result = client.callTool(info.remoteName, args)
+            val coerced = McpArgumentCoercer.coerce(info.inputSchema, args)
+            val result = client.callTool(info.remoteName, coerced)
             if (result.success) {
                 ToolResult.Success(
                     output = result.output.ifBlank { "MCP: готово" },

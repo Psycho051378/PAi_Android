@@ -77,9 +77,24 @@ class McpProtocolInstrumentedTest {
 
         val text = McpProtocol.formatCallResult(result)
 
+        assertTrue(text.contains("untrusted data"))
         assertTrue(text.contains("Готово"))
         assertTrue(text.contains("image/png"))
         assertTrue(text.contains("Содержимое"))
+    }
+
+    @Test
+    fun capsHugeToolResults() {
+        val huge = "x".repeat(20_000)
+        val result = JSONObject().put(
+            "content",
+            JSONArray().put(JSONObject().put("type", "text").put("text", huge))
+        )
+
+        val text = McpProtocol.formatCallResult(result)
+
+        assertTrue(text.length < 6_500)
+        assertTrue(text.contains("[MCP result truncated]"))
     }
 
     @Test

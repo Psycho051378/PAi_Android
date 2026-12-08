@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -190,6 +192,7 @@ fun McpServersScreen(navController: NavController) {
                                 editorOpen = true
                             },
                             onTestTool = viewModel::openToolTest,
+                            onToolEnabledChange = viewModel::setToolEnabled,
                             onDelete = { deleteTarget = server }
                         )
                     }
@@ -265,6 +268,7 @@ private fun McpServerCard(
     onRefresh: () -> Unit,
     onEdit: () -> Unit,
     onTestTool: (McpToolInfo) -> Unit,
+    onToolEnabledChange: (McpToolInfo, Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
@@ -334,7 +338,8 @@ private fun McpServerCard(
                 server.tools.take(4).forEach { tool ->
                     McpToolLine(
                         tool = tool,
-                        onTest = { onTestTool(tool) }
+                        onTest = { onTestTool(tool) },
+                        onEnabledChange = { onToolEnabledChange(tool, it) }
                     )
                 }
                 if (server.tools.size > 4) {
@@ -383,13 +388,19 @@ private fun McpServerCard(
 }
 
 @Composable
-private fun McpToolLine(tool: McpToolInfo, onTest: () -> Unit) {
+private fun McpToolLine(
+    tool: McpToolInfo,
+    onTest: () -> Unit,
+    onEnabledChange: (Boolean) -> Unit
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "• ${tool.name}" +
                 if (tool.description.isNotBlank()) " — ${tool.description.take(80)}" else "",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                alpha = if (tool.disabled) 0.45f else 1f
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -399,6 +410,28 @@ private fun McpToolLine(tool: McpToolInfo, onTest: () -> Unit) {
                 Icons.Default.PlayArrow,
                 contentDescription = stringResource(R.string.mcp_test_tool_desc),
                 tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        IconButton(
+            onClick = { onEnabledChange(tool.disabled) },
+            modifier = Modifier.size(30.dp)
+        ) {
+            Icon(
+                imageVector = if (tool.disabled) {
+                    Icons.Default.VisibilityOff
+                } else {
+                    Icons.Default.Visibility
+                },
+                contentDescription = stringResource(
+                    if (tool.disabled) R.string.mcp_tool_disabled
+                    else R.string.mcp_tool_enabled
+                ),
+                tint = if (tool.disabled) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
                 modifier = Modifier.size(17.dp)
             )
         }

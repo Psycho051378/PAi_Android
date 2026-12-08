@@ -873,6 +873,8 @@
     <string name="mcp_test_warning">The tool will run on the MCP server with the arguments below.</string>
     <string name="mcp_test_invalid_json">Invalid JSON arguments</string>
     <string name="mcp_test_close">Close</string>
+    <string name="mcp_tool_enabled">Tool enabled</string>
+    <string name="mcp_tool_disabled">Tool disabled</string>
     <string name="events_title">Activity</string>
     <string name="events_intro">Informational sections about the agent\'s actions and technical state.</string>
 
