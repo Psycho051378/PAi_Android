@@ -65,7 +65,7 @@
 - **Fact extraction** — Automatic extraction of personal info, preferences, events from chat
 - **Local RAG** — Index text files (txt, md, csv, json, xml, yml, html; up to 2 MB), PDF/DOCX/XLSX (up to 15 MB, extracted with the embedded Python runtime), workspace folders and memory; BM25 retrieval with document titles, page/sheet markers and passages, no external embeddings; automatic context injection when a query matches indexed terms (toggle on the RAG screen)
 - **Office documents** — typed `DocumentSpec` for Excel, Word and PowerPoint: create, read, append and edit; content is planned separately from rendering; the renderer re-opens every file and verifies sheets, row counts, paragraphs, tables or slides before reporting success
-- **Deep research** — multi-round web research with source fetching, an evidence ledger, numbered citations, contradictions/limitations sections, resumable background execution, and export to Markdown, self-contained HTML, DOCX, PPTX, PDF and XLSX appendices
+- **Deep research** — multi-round web research with source fetching, an evidence ledger, numbered citations, contradictions/limitations sections, resumable background execution, four report layouts (editorial, dashboard, brief, academic), and export to Markdown, self-contained HTML, DOCX, PPTX, PDF and XLSX appendices
 
 ### 🏠 Smart Home
 - **Local network** — Wi-Fi scanning, device identification and direct control (WiZ, Yeelight, Shelly, Tasmota, MiIO, TP-Link Kasa)
