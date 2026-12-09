@@ -52,7 +52,9 @@ class ResearchFallbackInstrumentedTest {
 
         report.sections.forEach { section ->
             assertTrue(section.blocks.isNotEmpty())
-            assertTrue(section.blocks.any { it.type == "bullets" })
+            assertTrue(
+                section.blocks.any { it.type == "bullets" || it.type == "chart" }
+            )
         }
         assertTrue(report.keyMetrics.orEmpty().isNotEmpty())
         assertTrue(

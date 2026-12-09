@@ -21,6 +21,7 @@ data class ResearchSession(
     val questions: List<ResearchQuestion> = emptyList(),
     val sources: List<ResearchSource> = emptyList(),
     val evidence: List<ResearchEvidence> = emptyList(),
+    val topicProfile: ResearchTopicProfile? = null,
     val dataPoints: List<ResearchDataPoint>? = null,
     val outline: ResearchOutline? = null,
     val report: ReportDocument? = null,
@@ -49,6 +50,18 @@ data class ResearchQuestion(
     val evidenceIds: List<String> = emptyList(),
     val coverage: Float = 0f,
     val rounds: Int = 0
+)
+
+/**
+ * Универсальный профиль темы, извлечённый из вопроса и подвопросов.
+ * Используется вместо доменных списков в фильтрах и KPI.
+ */
+data class ResearchTopicProfile(
+    val topic: String,
+    val entities: List<String> = emptyList(),
+    val synonyms: Map<String, List<String>> = emptyMap(),
+    val negativeTerms: List<String> = emptyList(),
+    val units: List<String> = emptyList()
 )
 
 data class ResearchSource(

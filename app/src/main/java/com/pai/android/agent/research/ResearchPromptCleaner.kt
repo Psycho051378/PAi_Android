@@ -26,9 +26,10 @@ object ResearchPromptCleaner {
         "какие", "какова", "каковы", "какой", "каким", "какая", "какое", "что",
         "как", "чем", "кто", "где", "когда", "почему", "зачем", "насколько",
         "ли", "же", "бы", "не", "ни", "на", "в", "во", "с", "со", "по", "и",
-        "а", "но", "о", "об", "от", "до", "из", "у", "к", "ко", "за", "над",
-        "под", "про", "без", "для", "при", "через", "после", "перед", "около",
-        "более", "менее", "так", "также", "только", "уже", "ещё", "еще", "это",
+        "а", "но", "или", "нужно", "можно", "также", "только", "очень",
+        "просто", "например", "кроме", "о", "об", "от", "до", "из", "у", "к",
+        "ко", "за", "над", "под", "про", "без", "для", "при", "через",
+        "после", "перед", "около", "более", "менее", "так", "также", "только", "уже", "ещё", "еще", "это",
         "его", "её", "ее", "их", "они", "она", "оно", "мы", "вы", "the", "and",
         "for", "with", "from", "that", "this", "are", "was", "were", "what",
         "which", "who", "how", "why", "when", "where", "of", "to", "in", "on",
@@ -39,8 +40,10 @@ object ResearchPromptCleaner {
         "является", "являются", "имеет", "имеют", "называется", "называют",
         "происходит", "происходят", "составляет", "составляют", "достигает",
         "достигают", "растёт", "растет", "растут", "снижается", "снижаются",
-        "вырос", "выросла", "выросли", "упал", "упала", "упали", "ожидается",
-        "ожидаются", "наблюдается", "наблюдаются", "совпадают", "расходятся",
+        "вырос", "выросла", "выросли", "упал", "упала", "упали", "росли",
+        "росло", "растёт", "растет", "растут", "лидируют", "снизился",
+        "снизилась", "снизились", "ожидается", "ожидаются", "наблюдается",
+        "наблюдаются", "совпадают", "расходятся",
         "отличаются", "зависит", "зависят", "влияет", "влияют", "определяют",
         "определяет", "показывают", "показывает"
     )
@@ -51,14 +54,14 @@ object ResearchPromptCleaner {
         "dynamics", "прогноз", "прогнозы", "прогноза", "forecast", "forecasts",
         "2024", "2025", "2026", "2027", "2028", "год", "года", "году", "гг",
         "year", "years", "report", "отчёт", "отчет", "анализ", "analysis",
-        "данные", "оценки", "темпы", "роста", "снижения", "изменения",
+        "данные", "данных", "оценки", "темпы", "роста", "снижения", "изменения",
         "значения", "абсолютные", "процентные", "ожидаемые", "возможные",
-        "основные", "ключевые", "фактическая", "фактические"
+        "основные", "ключевые", "фактическая", "фактические", "годов",
+        "влияние"
     )
 
     private val acronyms = mapOf(
-        "ddr5" to "DDR5", "ddr4" to "DDR4", "ddr3" to "DDR3", "ddr" to "DDR",
-        "dram" to "DRAM", "hbm" to "HBM", "ssd" to "SSD", "hdd" to "HDD",
+        "ssd" to "SSD", "hdd" to "HDD",
         "gpu" to "GPU", "cpu" to "CPU", "api" to "API", "html" to "HTML",
         "pdf" to "PDF", "usb" to "USB", "nvme" to "NVMe", "pcie" to "PCIe",
         "ai" to "AI", "ии" to "ИИ"
@@ -138,35 +141,6 @@ object ResearchPromptCleaner {
                 }.thenByDescending { it.length }
             )
 
-    /**
-     * Доменные слова, по которым проверяем релевантность источника.
-     * Годы, «прогноз» и «цена» сами по себе слишком общие.
-     */
-    fun strongTerms(raw: String): List<String> {
-        val base = topicTerms(raw).filter {
-            it !in stopWords && it !in genericTerms && it.length >= 2
-        }
-        val expanded = base.flatMap { term ->
-            when (term) {
-                "ddr", "ddr3", "ddr4", "ddr5" ->
-                    listOf(term, "ddr", "ddr4", "ddr5", "dram", "memory", "память")
-                "dram" -> listOf("dram", "ddr", "memory", "память")
-                "hbm" -> listOf("hbm", "dram", "memory", "память")
-                "memory" -> listOf("memory", "dram", "ddr", "память")
-                "память", "памяти" -> listOf("память", "памяти", "memory", "dram", "ddr")
-                else -> listOf(term)
-            }
-        }.distinct()
-        return expanded.ifEmpty { base }.ifEmpty { topicTerms(raw) }
-    }
-
-    fun matchesTopic(text: String, question: String, minHits: Int = 1): Boolean {
-        val strong = strongTerms(question)
-        if (strong.isEmpty()) return true
-        val lower = text.lowercase()
-        return strong.count { lower.contains(it) } >= minHits
-    }
-
     fun isArtifactText(text: String): Boolean {
         val lower = text.lowercase()
         return listOf(
@@ -190,7 +164,7 @@ object ResearchPromptCleaner {
 
     private fun beautify(value: String): String {
         var result = value.replace(
-            Regex("(?i)\\b(ddr[0-9]|ddr|dram|hbm|ssd|hdd|gpu|cpu|api|html|pdf|usb|nvme|pcie|ai|ии)\\b")
+            Regex("(?i)\\b(ssd|hdd|gpu|cpu|api|html|pdf|usb|nvme|pcie|ai|ии)\\b")
         ) { match -> acronyms[match.value.lowercase()] ?: match.value }
         // Частая ошибка после удаления глагола: «динамику» → «динамика».
         result = result.replace(Regex("^динамику\\b", RegexOption.IGNORE_CASE), "динамика")

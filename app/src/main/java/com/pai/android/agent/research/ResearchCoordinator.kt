@@ -79,7 +79,22 @@ class ResearchCoordinator @Inject constructor(
                 )
             }
 
-            session = collectLocalEvidence(session, preset, maxSources)
+            if (session.topicProfile == null) {
+                val profile = buildTopicProfile(session)
+                session = update(
+                    session.copy(
+                        topicProfile = profile,
+                        message = "Профиль темы: ${profile.entities.take(4).joinToString(", ")}"
+                    )
+                )
+            }
+            val profile = session.topicProfile
+                ?: ResearchTopicProfiler.heuristic(
+                    session.brief.question,
+                    session.questions.map { it.text }
+                )
+
+            session = collectLocalEvidence(session, preset, maxSources, profile)
 
             var round = stats.round
             while (round < preset.maxRounds &&
@@ -105,7 +120,8 @@ class ResearchCoordinator @Inject constructor(
                         ?: fallbackQueries(
                             question.text,
                             session.brief.language,
-                            ResearchPromptCleaner.distill(session.brief.question)
+                            ResearchPromptCleaner.distill(session.brief.question),
+                            profile
                         )
                     for (query in queries.take(preset.searchesPerQuestion)) {
                         if (System.currentTimeMillis() >= deadline ||
@@ -150,8 +166,9 @@ class ResearchCoordinator @Inject constructor(
                             ) {
                                 continue
                             }
-                            if (!ResearchPromptCleaner.matchesTopic(
+                            if (!ResearchTopicProfiler.matches(
                                     snippetText,
+                                    profile,
                                     session.brief.question
                                 )
                             ) {
@@ -159,12 +176,14 @@ class ResearchCoordinator @Inject constructor(
                             }
                             val fetched = fetchSource(result)
                             if (fetched == null) continue
-                            if (!ResearchPromptCleaner.matchesTopic(
+                            if (!ResearchTopicProfiler.matches(
                                     fetched.text.take(6_000),
+                                    profile,
                                     session.brief.question
                                 ) &&
-                                !ResearchPromptCleaner.matchesTopic(
+                                !ResearchTopicProfiler.matches(
                                     snippetText,
+                                    profile,
                                     session.brief.question,
                                     minHits = 2
                                 )
@@ -341,14 +360,18 @@ class ResearchCoordinator @Inject constructor(
      * Перед доработкой убираем из старых сессий локальные заметки (если они
      * не были включены явно), нерелевантные источники и мусорные цитаты.
      */
-    private fun cleanSessionForRevision(session: ResearchSession): ResearchSession {
+    private fun cleanSessionForRevision(
+        session: ResearchSession,
+        profile: ResearchTopicProfile
+    ): ResearchSession {
         val allowedSources = session.sources.filter { source ->
             val local = source.site == "Локальные документы"
             if (local && !session.brief.includeLocalRag) {
                 false
             } else {
-                ResearchPromptCleaner.matchesTopic(
+                ResearchTopicProfiler.matches(
                     "${source.title} ${source.snippet}",
+                    profile,
                     session.brief.question
                 )
             }
@@ -359,8 +382,9 @@ class ResearchCoordinator @Inject constructor(
             item.sourceId in allowedIds &&
                 !isJunkEvidence(item.quote) &&
                 !isMetaStatement(item.quote) &&
-                ResearchPromptCleaner.matchesTopic(
+                ResearchTopicProfiler.matches(
                     item.quote,
+                    profile,
                     session.brief.question
                 )
         }
@@ -401,7 +425,11 @@ class ResearchCoordinator @Inject constructor(
             if (instructions.isBlank()) {
                 return@withContext session
             }
-            session = cleanSessionForRevision(session)
+            val profile = session.topicProfile ?: buildTopicProfile(session)
+            session = cleanSessionForRevision(
+                session.copy(topicProfile = profile),
+                profile
+            )
             val version = (session.revisions.orEmpty().maxOfOrNull { it.version } ?: 1) + 1
             session = update(
                 session.copy(
@@ -421,7 +449,7 @@ class ResearchCoordinator @Inject constructor(
                     )
                 )
                 session = update(session.copy(dataPoints = extractDataPoints(session)))
-                val outline = session.outline ?: buildOutline(session, instructions)
+                val outline = buildOutline(session, instructions)
                 val report = buildReport(session, outline, instructions)
                 session = update(
                     session.copy(
@@ -518,7 +546,8 @@ class ResearchCoordinator @Inject constructor(
     private suspend fun collectLocalEvidence(
         session: ResearchSession,
         preset: ResearchPreset,
-        maxSources: Int
+        maxSources: Int,
+        profile: ResearchTopicProfile
     ): ResearchSession {
         if (!session.brief.includeLocalRag) return session
         var current = session
@@ -533,8 +562,9 @@ class ResearchCoordinator @Inject constructor(
                 val key = "${hit.sourceKey}#${hit.chunkIndex}"
                 if (!seen.add(key)) continue
                 if (ResearchPromptCleaner.isArtifactText(hit.text) ||
-                    !ResearchPromptCleaner.matchesTopic(
+                    !ResearchTopicProfiler.matches(
                         hit.text,
+                        profile,
                         session.brief.question
                     )
                 ) {
@@ -661,6 +691,94 @@ class ResearchCoordinator @Inject constructor(
         }
     }
 
+    private suspend fun buildTopicProfile(session: ResearchSession): ResearchTopicProfile {
+        val questionsBlock = session.questions.joinToString("\n") { "- ${it.text}" }
+        val prompt = """
+            Ты строишь профиль темы для глубокого исследования.
+            Верни ТОЛЬКО JSON:
+            {
+              "topic":"...",
+              "entities":["..."],
+              "synonyms":{"термин":["синоним","альтернативное название"]},
+              "negative_terms":["похожий_но_другой_термин"],
+              "units":["%","руб","млрд"]
+            }
+            Язык: ${session.brief.language}.
+            Правила:
+            - entities: 5–20 ключевых объектов, акторов, технологий и показателей темы.
+            - synonyms: альтернативные названия, аббревиатуры и смежные термины ТОЙ ЖЕ сущности.
+            - negative_terms: похожие термины из соседних тем, которые нельзя считать этой темой.
+            - units: ожидаемые единицы измерения.
+            - Только термины из запроса и вопросов, без выдуманных сущностей.
+            - Если сомневаешься — не добавляй термин.
+
+            ЗАПРОС: ${session.brief.question}
+            ВОПРОСЫ:
+            $questionsBlock
+        """.trimIndent()
+        val json = askJson(prompt, "Return only valid JSON for a research topic profile.", 1400)
+        return json?.let { parseTopicProfile(it, session) }
+            ?: ResearchTopicProfiler.heuristic(
+                session.brief.question,
+                session.questions.map { it.text }
+            )
+    }
+
+    private fun parseTopicProfile(
+        json: JsonObject,
+        session: ResearchSession
+    ): ResearchTopicProfile? {
+        fun clean(value: String): String = value.trim()
+            .lowercase(Locale.getDefault())
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val entities = json.array("entities")
+            ?.mapNotNull { element ->
+                if (!element.isJsonPrimitive) null else clean(element.asString)
+            }
+            ?.filter { it.length >= 2 }
+            ?.distinct()
+            ?.take(24)
+            .orEmpty()
+        if (entities.isEmpty()) return null
+        val synonyms = mutableMapOf<String, List<String>>()
+        json.jsonObject("synonyms")?.entrySet()?.take(12)?.forEach { (key, value) ->
+            val values = value.takeIf { it.isJsonArray }?.asJsonArray
+                ?.mapNotNull { element ->
+                    if (!element.isJsonPrimitive) null else clean(element.asString)
+                }
+                ?.filter { it.length >= 2 }
+                ?.distinct()
+                ?.take(8)
+                .orEmpty()
+            if (values.isNotEmpty()) synonyms[clean(key)] = values
+        }
+        val negative = json.array("negative_terms")
+            ?.mapNotNull { element ->
+                if (!element.isJsonPrimitive) null else clean(element.asString)
+            }
+            ?.filter { it.length >= 2 }
+            ?.distinct()
+            ?.take(16)
+            .orEmpty()
+        val units = json.array("units")
+            ?.mapNotNull { element ->
+                if (!element.isJsonPrimitive) null else element.asString.trim()
+            }
+            ?.filter { it.isNotBlank() }
+            ?.distinct()
+            ?.take(16)
+            .orEmpty()
+        return ResearchTopicProfile(
+            topic = json.string("topic")?.let { clean(it) }
+                ?: ResearchPromptCleaner.distill(session.brief.question),
+            entities = entities,
+            synonyms = synonyms,
+            negativeTerms = negative,
+            units = units
+        )
+    }
+
     private suspend fun expandQueries(
         session: ResearchSession,
         preset: ResearchPreset
@@ -691,7 +809,8 @@ class ResearchCoordinator @Inject constructor(
                 map[question.id] = fallbackQueries(
                     question.text,
                     session.brief.language,
-                    ResearchPromptCleaner.distill(session.brief.question)
+                    ResearchPromptCleaner.distill(session.brief.question),
+                    session.topicProfile
                 )
             }
         }
@@ -701,9 +820,11 @@ class ResearchCoordinator @Inject constructor(
     private fun fallbackQueries(
         question: String,
         language: String,
-        topic: String = ""
+        topic: String = "",
+        profile: ResearchTopicProfile? = null
     ): List<String> {
-        val topicTerms = ResearchPromptCleaner.searchTerms(topic).take(4)
+        val topicTerms = profile?.entities.orEmpty().take(4)
+            .ifEmpty { ResearchPromptCleaner.searchTerms(topic).take(4) }
         val questionTerms = ResearchPromptCleaner.searchTerms(question).take(5)
         val allTerms = (topicTerms + questionTerms).distinct()
         val terms = allTerms.take(8).joinToString(" ")
@@ -765,6 +886,18 @@ class ResearchCoordinator @Inject constructor(
         questions: List<ResearchQuestion>
     ): List<ResearchEvidence> {
         val questionBlock = questions.joinToString("\n") { "- ${it.id}: ${it.text}" }
+        val profile = session.topicProfile
+        val profileTerms = ResearchTopicProfiler.terms(profile, session.brief.question)
+        val negativeTerms = profile?.negativeTerms.orEmpty()
+        val profileBlock = buildString {
+            if (profile != null) appendLine("ТЕМА: ${profile.topic}")
+            if (profileTerms.isNotEmpty()) {
+                appendLine("КЛЮЧЕВЫЕ ТЕРМИНЫ: ${profileTerms.take(16).joinToString(", ")}")
+            }
+            if (negativeTerms.isNotEmpty()) {
+                appendLine("НЕ ОТНОСИТСЯ К ТЕМЕ: ${negativeTerms.take(12).joinToString(", ")}")
+            }
+        }
         val prompt = """
             Ты извлекаешь доказательства из источника для исследования.
             Верни ТОЛЬКО JSON: {"evidence":[{"question_id":"q1","quote":"...","claim":"..."}]}.
@@ -773,6 +906,7 @@ class ResearchCoordinator @Inject constructor(
             Для каждого вопроса возьми не более 3 цитат, всего не более 10.
             Приоритет — предложения с цифрами, датами и конкретными показателями.
             Не выдумывай факты. Если источник не относится к вопросу — пропусти его.
+            $profileBlock
 
             ВОПРОСЫ:
             $questionBlock
@@ -817,8 +951,11 @@ class ResearchCoordinator @Inject constructor(
         if (result.isNotEmpty()) return result.take(10)
 
         // Fallback без AI: выбираем содержательные предложения по теме источника.
-        val strongTerms = ResearchPromptCleaner.strongTerms(session.brief.question)
-        val topicTerms = ResearchPromptCleaner.topicTerms(session.brief.question)
+        val strongTerms = ResearchTopicProfiler.terms(
+            session.topicProfile,
+            session.brief.question
+        )
+        val topicTerms = strongTerms
         val questionWords = questions.flatMap {
             it.text.lowercase().split(Regex("\\W+"))
         }.filter { it.length > 4 }
@@ -971,7 +1108,7 @@ class ResearchCoordinator @Inject constructor(
             )
         }.orEmpty()
             .filterNot { it.quote.isNotBlank() && isJunkEvidence(it.quote) }
-            .filterNot { isOffTopicDataPoint(it, session.brief.question) }
+            .filterNot { isOffTopicDataPoint(it, session.topicProfile) }
             .distinctBy {
                 "${normalizeForMatch(it.quote).take(160)}|${it.value.lowercase()}"
             }
@@ -980,20 +1117,15 @@ class ResearchCoordinator @Inject constructor(
 
     private fun isOffTopicDataPoint(
         point: ResearchDataPoint,
-        topic: String
+        profile: ResearchTopicProfile?
     ): Boolean {
-        val lowerTopic = topic.lowercase()
-        val offTopic = if (listOf("ddr5", "ddr4", "dram", "memory", "память")
-                .any { lowerTopic.contains(it) }
-        ) {
-            listOf("nand", "ssd", "hdd", "gddr", "видеокарт", "gpu")
-        } else {
-            emptyList()
-        }
-        if (offTopic.isEmpty() || offTopic.any { lowerTopic.contains(it) }) return false
-        val label = point.label.lowercase()
-        val quote = point.quote.lowercase().take(160)
-        return offTopic.any { label.contains(it) || quote.contains(it) }
+        val negatives = profile?.negativeTerms.orEmpty()
+        if (negatives.isEmpty()) return false
+        val positives = ResearchTopicProfiler.terms(profile, point.label)
+        val text = "${point.label} ${point.quote}"
+        val negativeHit = negatives.any { ResearchTopicProfiler.containsTerm(text, it) }
+        val positiveHit = positives.any { ResearchTopicProfiler.containsTerm(text, it) }
+        return negativeHit && !positiveHit
     }
 
     private fun heuristicDataPoints(session: ResearchSession): List<ResearchDataPoint> {
@@ -1006,7 +1138,7 @@ class ResearchCoordinator @Inject constructor(
                 val rawValue = match.value.trim().trimEnd(',', ';', ':', '.')
                 if (rawValue.any(Char::isDigit).not()) continue
                 val numeric = parseNumericValue(rawValue) ?: continue
-                if (isOffTopicQuantity(text, match.range.first, session.brief.question)) {
+                if (isOffTopicQuantity(text, match.range.first, session.topicProfile)) {
                     continue
                 }
                 val beforeWindow = text.take(match.range.first).takeLast(48).lowercase()
@@ -1028,6 +1160,7 @@ class ResearchCoordinator @Inject constructor(
                     match.range.first,
                     source?.site.orEmpty(),
                     source?.title.orEmpty(),
+                    session.topicProfile,
                     session.brief.question
                 )
                 val point = ResearchDataPoint(
@@ -1041,7 +1174,7 @@ class ResearchCoordinator @Inject constructor(
                     questionId = item.questionId,
                     quote = text.take(300)
                 )
-                if (isOffTopicDataPoint(point, session.brief.question)) continue
+                if (isOffTopicDataPoint(point, session.topicProfile)) continue
                 if (result.none {
                         it.value == point.value && it.sourceId == point.sourceId
                     }
@@ -1057,23 +1190,22 @@ class ResearchCoordinator @Inject constructor(
     private fun isOffTopicQuantity(
         text: String,
         numberStart: Int,
-        topic: String
+        profile: ResearchTopicProfile?
     ): Boolean {
-        val lowerTopic = topic.lowercase()
-        val offTopic = if (listOf("ddr5", "ddr4", "dram", "memory", "память")
-                .any { lowerTopic.contains(it) }
-        ) {
-            listOf("nand", "ssd", "hdd", "gddr", "видеокарт", "gpu")
-        } else {
-            emptyList()
-        }
-        if (offTopic.isEmpty()) return false
-        if (offTopic.any { lowerTopic.contains(it) }) return false
+        val negatives = profile?.negativeTerms.orEmpty()
+        if (negatives.isEmpty()) return false
         val window = text.substring(
-            (numberStart - 90).coerceAtLeast(0),
-            (numberStart + 90).coerceAtMost(text.length)
-        ).lowercase()
-        return offTopic.any { window.contains(it) }
+            (numberStart - 160).coerceAtLeast(0),
+            (numberStart + 160).coerceAtMost(text.length)
+        ).lowercase(Locale.getDefault())
+        val positives = ResearchTopicProfiler.terms(profile, text)
+        val negativeHit = negatives.any { ResearchTopicProfiler.containsTerm(window, it) }
+        val positiveHit = positives.any { ResearchTopicProfiler.containsTerm(window, it) }
+        if (negativeHit && !positiveHit) return true
+        // Если тема известна, а число вообще не окружено её терминами — не KPI.
+        return positives.isNotEmpty() && positives.none {
+            ResearchTopicProfiler.containsTerm(text, it)
+        }
     }
 
     private fun hasNegatedQuantity(text: String): Boolean =
@@ -1086,26 +1218,42 @@ class ResearchCoordinator @Inject constructor(
     private fun subjectMetricLabel(
         text: String,
         numberStart: Int,
-        topic: String
+        profile: ResearchTopicProfile?,
+        fallbackQuestion: String
     ): String? {
         val before = text.take(numberStart)
-        val lowerBefore = before.lowercase()
-        if (lowerBefore.contains("дата-центр") || lowerBefore.contains("data center")) {
-            return "Дата-центры"
-        }
-        val topicTerms = ResearchPromptCleaner.strongTerms(topic)
-        val priority = listOf(
-            "ddr5", "ddr4", "ddr3", "ddr", "dram", "hbm", "gddr6", "gddr",
-            "memory", "память", "памяти"
-        ).filter { it in topicTerms }
-        val term = priority.firstOrNull { lowerBefore.contains(it) }
-            ?: topicTerms.firstOrNull { lowerBefore.contains(it) }
+        val entities = ResearchTopicProfiler.terms(profile, fallbackQuestion)
+            .filter { it.length >= 3 || it.any(Char::isDigit) }
+        if (entities.isEmpty()) return null
+        val localStart = before.lastIndexOfAny(charArrayOf(',', ';')) + 1
+        val local = before.substring(localStart)
+        fun firstEntity(search: String, offset: Int): Triple<String, Int, String>? =
+            entities.mapNotNull { term ->
+                val index = ResearchTopicProfiler.firstTermIndex(search, term)
+                if (index < 0) {
+                    null
+                } else {
+                    Triple(
+                        term,
+                        offset + index,
+                        before.substring(
+                            offset + index,
+                            (offset + index + term.length).coerceAtMost(before.length)
+                        )
+                    )
+                }
+            }.sortedWith(
+                compareByDescending<Triple<String, Int, String>> { candidate ->
+                    val term = candidate.first
+                    term.any(Char::isDigit) || term.any { it in 'a'..'z' }
+                }.thenByDescending { it.first.length }
+                    .thenBy { it.second }
+            ).firstOrNull()
+        val chosen = firstEntity(local, localStart) ?: firstEntity(before, 0)
             ?: return null
-        val index = lowerBefore.lastIndexOf(term)
-        val originalTerm = before.substring(
-            index,
-            (index + term.length).coerceAtMost(before.length)
-        ).ifBlank { term }
+        val term = chosen.first
+        val index = chosen.second
+        val originalTerm = chosen.third.ifBlank { term }
         val prefixSource = before.take(index)
         val lastClauseCut = prefixSource.lastIndexOfAny(charArrayOf(',', ';'))
         val clause = if (lastClauseCut >= 0) {
@@ -1118,17 +1266,20 @@ class ResearchCoordinator @Inject constructor(
             .filter { it.isNotBlank() }
             .takeLast(4)
             .filterNot { word ->
-                val w = word.lowercase().trim(',', ':', ';', '—', '-')
+                val w = word.lowercase(Locale.getDefault())
+                    .trim(',', ':', ';', '—', '-')
                 w in subjectStopWords ||
                     Regex("^[0-9.,%–—-]+$").matches(w) ||
-                    Regex("\\d{4}-\\d{2}-\\d{2}").matches(w) ||
-                    w in setOf(
-                        "память", "памяти", "оперативную", "оперативная",
-                        "оперативной", "чипы", "чипов", "модули", "модулей",
-                        "планки", "планок"
-                    )
+                    Regex("\\d{4}-\\d{2}-\\d{2}").matches(w)
             }
-        val prefix = prefixWords.takeLast(4).joinToString(" ")
+        val hasModelToken = prefixWords.any { word ->
+            word.any { it in 'A'..'Z' } || word.any(Char::isDigit)
+        }
+        val prefix = if (prefixWords.size > 2 && !hasModelToken) {
+            ""
+        } else {
+            prefixWords.takeLast(4).joinToString(" ")
+        }
             .trim()
             .trim('—', '-', ',', ':')
         val label = if (prefix.isBlank()) {
@@ -1154,9 +1305,10 @@ class ResearchCoordinator @Inject constructor(
         numberStart: Int,
         sourceSite: String,
         sourceTitle: String,
-        topic: String
+        profile: ResearchTopicProfile?,
+        fallbackQuestion: String
     ): String {
-        subjectMetricLabel(text, numberStart, topic)?.let { return it }
+        subjectMetricLabel(text, numberStart, profile, fallbackQuestion)?.let { return it }
         val before = text.take(numberStart)
             .replace(Regex("[0-9]+(?:[.,][0-9]+)?\\s*[–—-]?\\s*$"), "")
             .trim()
@@ -1294,7 +1446,7 @@ class ResearchCoordinator @Inject constructor(
             val rawHeading = obj.string("heading", "title") ?: return@mapIndexedNotNull null
             val cleaned = cleanHeading(rawHeading)
             val heading = if (cleaned.endsWith("?") || cleaned.length > 72) {
-                professionalSectionTitle(index, rawHeading, session.brief.language)
+                ResearchTopicProfiler.headingFromQuestion(rawHeading, session.brief.language)
             } else {
                 cleaned
             }
@@ -1314,8 +1466,7 @@ class ResearchCoordinator @Inject constructor(
             sections = mergeSections(
                 session.questions.mapIndexed { index, question ->
                     ResearchOutlineSection(
-                        heading = professionalSectionTitle(
-                            index,
+                        heading = ResearchTopicProfiler.headingFromQuestion(
                             question.text,
                             session.brief.language
                         ),
@@ -1742,7 +1893,7 @@ class ResearchCoordinator @Inject constructor(
             val rawHeading = obj.string("heading", "title") ?: return@mapIndexedNotNull null
             val cleaned = cleanHeading(rawHeading)
             val heading = if (cleaned.endsWith("?") || cleaned.length > 72) {
-                professionalSectionTitle(index, rawHeading, session.brief.language)
+                ResearchTopicProfiler.headingFromQuestion(rawHeading, session.brief.language)
             } else {
                 cleaned
             }
@@ -1772,53 +1923,28 @@ class ResearchCoordinator @Inject constructor(
         )
     }
 
-    private fun sectionAcceptsEvidence(heading: String, text: String): Boolean {
-        val h = heading.lowercase()
-        val t = text.lowercase()
-        val rules = listOf(
-            listOf("контекст", "определен", "context", "definition") to listOf(
-                "udimm", "rdimm", "sodimm", "dimm", "определен", "отлича",
-                "разниц", "тип памяти", "форм-фактор", "definition", "what is",
-                "difference"
-            ),
-            listOf("динамика цен", "price dynamics") to listOf(
-                "цена", "цен ", "стоимост", "price", "cost", "дорожа", "подорож",
-                "рост", "снижен", "падени", "%", "евро", "рубл", "доллар",
-                "usd", "eur", "$", "€", "₽"
-            ),
-            listOf("игрок", "player") to listOf(
-                "samsung", "sk hynix", "micron", "cxmt", "nanya", "игрок",
-                "производител", "поставщик", "supplier", "manufacturer",
-                "wafer", "фабрик", "завод", "мощност", "hbm", "доля",
-                "market share", "конкурент", "производ"
-            ),
-            listOf("спрос", "demand") to listOf(
-                "спрос", "demand", "гиперскейлер", "hyperscaler", "потреблен",
-                "закупк", "сервер", "pc", "смартфон", "обновлен", "парк"
-            ),
-            listOf("предложен", "supply", "мощност", "capacity") to listOf(
-                "предложен", "supply", "мощност", "capacity", "wafer",
-                "фабрик", "завод", "производ", "выпуск", "hbm", "контракт",
-                "capex"
-            ),
-            listOf("риск", "risk", "противореч", "contradiction") to listOf(
-                "риск", "risk", "дефицит", "ограничен", "перепроизвод",
-                "цикл", "геополит", "экспорт", "тариф", "неопределен",
-                "противореч", "мошенник", "подделк", "коррупц", "сбо"
-            ),
-            listOf("сценар", "scenario") to listOf(
-                "сценар", "scenario", "прогноз", "forecast", "ожида", "2027",
-                "оптимист", "пессимист", "базов"
-            ),
-            listOf("прогноз", "forecast", "outlook") to listOf(
-                "прогноз", "forecast", "ожида", "2027", "2026", "цена",
-                "price", "рост", "снижен"
-            )
-        )
-        val rule = rules.firstOrNull { (keys, _) ->
-            keys.any { h.contains(it) }
-        } ?: return true
-        return rule.second.any { t.contains(it) }
+    private fun sectionAcceptsEvidence(
+        session: ResearchSession,
+        section: ResearchOutlineSection,
+        text: String
+    ): Boolean {
+        val questions = session.questions.filter { it.id in section.questionIds }
+        if (questions.isEmpty()) return true
+        val termsByQuestion = session.questions.associate { question ->
+            question.id to ResearchPromptCleaner.searchTerms(question.text).toSet()
+        }
+        val sectionTerms = questions
+            .flatMap { termsByQuestion[it.id].orEmpty() }
+            .distinct()
+            .filter { it.length >= 3 }
+        if (sectionTerms.isEmpty()) return true
+        val distinctive = sectionTerms.filter { term ->
+            session.questions.count { other ->
+                term in termsByQuestion[other.id].orEmpty()
+            } <= 1
+        }
+        val terms = if (distinctive.size >= 2) distinctive else sectionTerms
+        return terms.any { ResearchTopicProfiler.containsTerm(text, it) }
     }
 
     private fun isNoDataSection(section: ReportSection): Boolean {
@@ -1934,7 +2060,7 @@ class ResearchCoordinator @Inject constructor(
         }
 
         // 2. Сравнение показателей из одной фразы источника
-        //    (например, «DDR4 +24%, DDR5 +20%»).
+        //    (например, два сопоставимых значения из одной фразы).
         val comparisonGroups = points.filter {
             it.numericValue != null &&
                 it.unit.isNotBlank() &&
@@ -1989,7 +2115,7 @@ class ResearchCoordinator @Inject constructor(
         val items = evidence.mapNotNull { item ->
             val raw = item.claim.ifBlank { item.quote }
             if (isMetaStatement(raw) || hasNegatedQuantity(raw)) return@mapNotNull null
-            if (!sectionAcceptsEvidence(section.heading, raw)) return@mapNotNull null
+            if (!sectionAcceptsEvidence(session, section, raw)) return@mapNotNull null
             val text = displayEvidenceText(item, session.brief.language)
             if (text.length < 20) return@mapNotNull null
             sourceNumbers[item.sourceId]?.let { "$text [$it]" } ?: text
@@ -2016,16 +2142,18 @@ class ResearchCoordinator @Inject constructor(
         point: ResearchDataPoint,
         strong: List<String>
     ): Int {
-        val label = point.label.lowercase()
+        val label = point.label
+        val labelLower = label.lowercase(Locale.getDefault())
         var score = 0
-        if (strong.any { label.contains(it) }) score += 3
+        if (strong.any { ResearchTopicProfiler.containsTerm(label, it) }) score += 3
         if (point.period.isNotBlank()) score += 1
         if (point.geography.isNotBlank()) score += 1
         if (label.length in 3..40) score += 1
         if (label.any(Char::isDigit)) score -= 2
         if (Regex(
                 "^(январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|" +
-                    "октябр|ноябр|декабр|год|месяц|квартал|в |за |к |на )"
+                    "октябр|ноябр|декабр|год|месяц|квартал|в |за |к |на )",
+                RegexOption.IGNORE_CASE
             ).containsMatchIn(label)
         ) {
             score -= 3
@@ -2033,7 +2161,7 @@ class ResearchCoordinator @Inject constructor(
         if (listOf(
                 "page", "tracker", "tracking", "update", "chart", "kept",
                 "digestion", "inventory", "audits"
-            ).any { label.contains(it) }
+            ).any { labelLower.contains(it) }
         ) {
             score -= 3
         }
@@ -2049,10 +2177,13 @@ class ResearchCoordinator @Inject constructor(
         }.toMap()
         val values = points ?: session.dataPoints.orEmpty()
             .ifEmpty { heuristicDataPoints(session) }
-        val strong = ResearchPromptCleaner.strongTerms(session.brief.question)
+        val strong = ResearchTopicProfiler.terms(
+            session.topicProfile,
+            session.brief.question
+        )
         val ranked = values
             .filter { it.value.any(Char::isDigit) }
-            .filterNot { isOffTopicDataPoint(it, session.brief.question) }
+            .filterNot { isOffTopicDataPoint(it, session.topicProfile) }
             .map { it to metricScore(it, strong) }
             .sortedWith(
                 compareByDescending<Pair<ResearchDataPoint, Int>> { it.second }
@@ -2281,7 +2412,7 @@ class ResearchCoordinator @Inject constructor(
         val lower = text.lowercase()
         val hardJunk = listOf(
             "downside risk", "weekly spot", "spot board", "quick answer",
-            "dramexchange", "price tracking", "price tracker", "memory spot price",
+            "price tracking", "price tracker",
             "unsplash", "magnific", "источник:", "source:", "фото:", "image:",
             "refreshed daily", "amazon creators api"
         )
@@ -2437,63 +2568,9 @@ class ResearchCoordinator @Inject constructor(
             .trim()
             .trim('"', '«', '»')
         if (value.length > 90) value = value.take(90).trimEnd()
-        return value.ifBlank { professionalSectionTitle(0, "", "ru") }
+        return value.ifBlank { "Дополнительный раздел" }
     }
 
-    private fun professionalSectionTitle(index: Int, fallback: String, language: String): String {
-        val english = language.lowercase().startsWith("en")
-        val lower = fallback.lowercase()
-        fun has(vararg terms: String) = terms.any { lower.contains(it) }
-        val intent = when {
-            has("что такое", "отлича", "определен", "definition", "what is", "разница") ->
-                if (english) "Context and definitions" else "Контекст и определения"
-            has("риск", "противореч", "risk", "contradiction") ->
-                if (english) "Risks and contradictions" else "Риски и противоречия"
-            has("сценар", "scenario") ->
-                if (english) "Scenarios and outlook" else "Сценарии и прогнозы"
-            has("спрос", "demand") ->
-                if (english) "Demand drivers" else "Факторы спроса"
-            has("игрок", "участник", "конкурент", "player", "competitor", "распределен") ->
-                if (english) "Key players and market" else "Ключевые игроки и рынок"
-            has("предложен", "supply", "мощност", "capacity", "capex", "фабрик", "завод") ->
-                if (english) "Supply and new capacity" else "Предложение и новые мощности"
-            has("прогноз", "forecast", "ожида", "outlook") ->
-                if (english) "Forecasts and expectations" else "Прогнозы и ожидания"
-            has("цена", "цен ", "стоимост", "price", "cost") ->
-                if (english) "Price dynamics" else "Динамика цен"
-            has("факт", "цифр", "figure", "statistic", "данные") ->
-                if (english) "Key facts and figures" else "Ключевые факты и цифры"
-            has("практич", "вывод", "practical", "implication", "рекоменд") ->
-                if (english) "Practical implications" else "Практические выводы"
-            else -> null
-        }
-        if (intent != null) return intent
-        val titles = if (english) {
-            listOf(
-                "Context and key definitions",
-                "Key facts and figures",
-                "Participants and comparison",
-                "Risks and limitations",
-                "Recent changes and outlook",
-                "Practical implications",
-                "Scenarios and outlook",
-                "Additional findings"
-            )
-        } else {
-            listOf(
-                "Контекст и ключевые определения",
-                "Ключевые факты и цифры",
-                "Участники и сравнение",
-                "Риски и ограничения",
-                "Последние изменения и прогнозы",
-                "Практические выводы",
-                "Сценарии и прогнозы",
-                "Дополнительные выводы"
-            )
-        }
-        return titles.getOrNull(index)
-            ?: (if (english) "Additional findings" else "Дополнительные выводы")
-    }
 
     // ─────────────────────── strings & URLs ───────────────────────
 
