@@ -221,6 +221,13 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `vision is a read-only image analysis`() {
+        assertFalse(policy.classify("vision", mapOf("command" to "capture")).requiresApproval)
+        assertFalse(policy.classify("vision", mapOf("command" to "analyze")).requiresApproval)
+        assertFalse(policy.classify("vision", mapOf("command" to "screenshot")).requiresApproval)
+    }
+
+    @Test
     fun `browser reading is free but form actions require approval`() {
         assertFalse(policy.classify("browser", mapOf("command" to "open", "url" to "https://example.com")).requiresApproval)
         assertFalse(policy.classify("browser", mapOf("command" to "read")).requiresApproval)

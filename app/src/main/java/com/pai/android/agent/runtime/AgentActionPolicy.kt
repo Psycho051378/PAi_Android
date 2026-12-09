@@ -37,6 +37,9 @@ class AgentActionPolicy @Inject constructor() {
             "deep_research" ->
                 decision(StepEffect.READ, RiskLevel.MEDIUM, false, "веб-исследование")
 
+            // Зрение: камера/файл/скриншот, без изменения внешнего мира.
+            "vision" -> decision(StepEffect.READ, RiskLevel.MEDIUM, false, "анализ изображения")
+
             // Суб-агенты безопасны, пока их allowlist состоит из чтения.
             "delegate" -> {
                 val rawTools = params["allowed_tools"]

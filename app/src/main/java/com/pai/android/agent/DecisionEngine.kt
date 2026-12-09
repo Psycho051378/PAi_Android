@@ -1227,6 +1227,7 @@ listOf(
         "browser" to "browser",
         "automation" to "automation",
         "delegate" to "delegate",
+        "vision" to "vision",
         "device_sensors" to "tool_device_sensors"
     )
 
@@ -1261,6 +1262,7 @@ listOf(
 "- browser: interactive web browsing. Accessibility mode: open(url)/read/snapshot/click/type/scroll/back/wait/screenshot in the installed browser. DOM mode: dom_open(url) in a visible embedded WebView, dom_snapshot (element ids), dom_read, dom_click/dom_type by element_id, dom_extract(selector), dom_back/forward/reload/wait/close. Use web_fetch for static pages; DOM mode for forms and complex pages. Passwords are blocked; ask before irreversible forms.\n" +
 "- automation: event-driven rules. command=list/add/remove/enable/disable/run/status. add needs trigger=notification|sms|battery|wifi|app, optional filter/contains, and prompt or notification_text. Time-based schedules use task_scheduler.\n" +
 "- delegate: run up to 4 isolated sub-agents in parallel with an allowlist of tools (default web_search, web_fetch) and optional skills (web_fetch, web_search, weather, location, app_help, rag, office, diagram, email, calendar, contacts, browser). Params: tasks (array), goal, context, allowed_tools, allowed_skills, max_steps, timeout_minutes. The main agent synthesizes their observations; use for independent research branches, not for a single lookup.\n" +
+"- vision: image understanding. command=capture opens a visible camera screen; analyze(path,prompt) reads an image from the workspace; ocr(path) extracts text; translate(path,language) translates visible text; screenshot uses Screen control and analyzes the current screen. Images go only to the configured AI provider.\n" +
 "- app_help: authoritative in-app help. Use for any question about how to configure PAI, its settings, permissions, Yandex Smart Home, Xiaomi tokens, providers, memory, scheduler, Home, router, voice, troubleshooting, or what the agent can do. Required: query=original user question; command=help_search (or help_list/help_article).\n" +
 "- alarm: system alarm/timer. command=set with hour/minute/message/days; command=timer with minutes or seconds; command=show. Do not claim to delete or edit existing alarms silently.\n" +
 "- rag: search and index local documents/notes. command=rag_search with query; rag_index_file with path; rag_index_folder with path (default documents); rag_index_memory; rag_list; rag_status; rag_remove; rag_clear.\n" +

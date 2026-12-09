@@ -1510,6 +1510,67 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "vision",
+            category = HelpCategory.AI,
+            route = null,
+            keywords = listOf(
+                "камера", "сфотографировать", "фото", "изображение", "зрение", "ocr",
+                "распознать текст", "перевести", "скан", "чек", "скриншот", "vision",
+                "camera", "photo", "image", "screenshot", "translate"
+            ),
+            titleRu = "Зрение, камера и OCR",
+            titleEn = "Vision, camera and OCR",
+            summaryRu = "Снимок, анализ изображения, распознавание и перевод текста, скриншот экрана.",
+            summaryEn = "Capture, image analysis, text recognition and translation, screen screenshots.",
+            bodyRu = """
+                Навык vision даёт агенту зрение:
+                • capture — открывает видимый экран камеры; пользователь сам делает снимок;
+                • analyze — анализирует изображение из рабочей папки по prompt;
+                • ocr — извлекает весь видимый текст;
+                • translate — извлекает текст и переводит на указанный язык;
+                • screenshot — делает скриншот текущего экрана через «Управление экраном»
+                  и анализирует его.
+
+                Примеры:
+                • «сфотографируй чек и выпиши сумму и дату»;
+                • «что написано на этой вывеске?»;
+                • «распознай текст с картинки и переведи на русский»;
+                • «посмотри на экран и объясни, что здесь происходит».
+
+                Приватность:
+                • скрытой фоновой съёмки нет: камера всегда открывается видимым экраном;
+                • изображение отправляется только выбранному AI-провайдеру;
+                • локальная модель без vision не сможет проанализировать картинку;
+                • скриншот требует включённого «Управления экраном».
+
+                Если провайдер не поддерживает изображения, агент честно сообщит об ошибке,
+                а не придумает содержимое.
+            """.trimIndent(),
+            bodyEn = """
+                The vision skill gives the agent eyes:
+                • capture — opens a visible camera screen; the user takes the photo;
+                • analyze — analyzes an image from the workspace with a prompt;
+                • ocr — extracts all visible text;
+                • translate — extracts text and translates it to the requested language;
+                • screenshot — captures the current screen through Screen control and analyzes it.
+
+                Examples:
+                • "photograph the receipt and extract the total and date";
+                • "what does this sign say?";
+                • "read the text in this image and translate it into English";
+                • "look at the screen and explain what is happening".
+
+                Privacy:
+                • there is no silent background capture: the camera always opens visibly;
+                • the image is sent only to the configured AI provider;
+                • a local model without vision cannot analyze an image;
+                • screenshots require Screen control.
+
+                If the provider does not support images, the agent reports the error instead of
+                inventing the content.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "automation",
             category = HelpCategory.DATA,
             route = null,

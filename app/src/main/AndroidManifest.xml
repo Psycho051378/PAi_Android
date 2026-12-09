@@ -111,6 +111,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".agent.vision.CameraCaptureActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
             android:name=".agent.mcp.McpOAuthCallbackActivity"
             android:exported="true"
             android:launchMode="singleTask"
