@@ -54,6 +54,7 @@
 - **Screen control** — Accessibility-based `device_ui`: read a compact tree of the active window, click/type/scroll/swipe/tap by visible text, global navigation, wait, screenshots; password fields are blocked and mutating actions require approval
 - **Interactive browser** — `browser` opens a URL in the installed browser and reads/acts on the visible page through Accessibility for forms, logins, pagination and personal accounts; static pages stay on `web_fetch`
 - **Event automations** — rules that run an agent prompt or notification when a notification, SMS or battery event matches a package/sender/text filter, with cooldowns
+- **Parallel sub-agents** — up to four isolated ReAct workers with a shared goal/context and a per-subtask tool allowlist; read-only branches run without approval, write/external tools require it
 
 ### 🔐 Security & privacy
 - **Encrypted secrets** — Email account passwords, Xiaomi MiIO and Yandex IoT tokens, MCP OAuth tokens, MCP auth headers, router and MQTT passwords are encrypted with Android Keystore; legacy plaintext Xiaomi tokens and email accounts are migrated on read
