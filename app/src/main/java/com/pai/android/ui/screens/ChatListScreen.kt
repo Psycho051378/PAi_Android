@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -212,6 +213,7 @@ fun ChatListScreen(
     val state = viewModel.state.collectAsState().value
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val createMenuOpen = remember { androidx.compose.runtime.mutableStateOf(false) }
     
     // Показываем ошибки в snackbar
     LaunchedEffect(state.errorMessage) {
@@ -248,7 +250,7 @@ fun ChatListScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { viewModel.createNewChat() },
+                onClick = { createMenuOpen.value = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)
@@ -303,6 +305,42 @@ fun ChatListScreen(
         }
     }
     
+    }
+
+    if (createMenuOpen.value) {
+        AlertDialog(
+            onDismissRequest = { createMenuOpen.value = false },
+            title = { Text(stringResource(R.string.chat_list_create_title)) },
+            text = {
+                Column {
+                    CreateOptionRow(
+                        icon = Icons.Default.Add,
+                        title = stringResource(R.string.chat_list_new_chat),
+                        description = stringResource(R.string.chat_list_new_chat_desc),
+                        onClick = {
+                            createMenuOpen.value = false
+                            viewModel.createNewChat()
+                        }
+                    )
+                    Spacer(Modifier.size(10.dp))
+                    CreateOptionRow(
+                        icon = Icons.Default.Science,
+                        title = stringResource(R.string.chat_list_new_research),
+                        description = stringResource(R.string.chat_list_new_research_desc),
+                        onClick = {
+                            createMenuOpen.value = false
+                            navController?.navigate(com.pai.android.ui.navigation.Screen.Research.route)
+                        }
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                OutlinedButton(onClick = { createMenuOpen.value = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     // Диалог подтверждения удаления чата
@@ -427,5 +465,49 @@ fun ChatItem(
 fun ChatListScreenPreview() {
     MaterialTheme {
         ChatListScreen()
+    }
+}
+@Composable
+private fun CreateOptionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }

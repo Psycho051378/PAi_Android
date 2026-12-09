@@ -924,8 +924,11 @@
     <string name="provider_auto_unload_desc_custom">Model unloads after %d s of network inactivity</string>
 
     <!-- MQTT smart home -->
-    <string name="settings_research">Research</string>
-    <string name="settings_research_desc">Deep reports with sources and citations</string>
+    <string name="chat_list_create_title">Create</string>
+    <string name="chat_list_new_chat">New chat</string>
+    <string name="chat_list_new_chat_desc">A regular conversation with the agent</string>
+    <string name="chat_list_new_research">Research</string>
+    <string name="chat_list_new_research_desc">Deep search and a report with sources</string>
     <string name="research_title">Research</string>
     <string name="research_intro">The agent runs several search rounds, fetches sources, extracts evidence with quotes and builds a report. Export to MD, HTML, DOCX, PPTX, PDF and XLSX.</string>
     <string name="research_new">New research</string>

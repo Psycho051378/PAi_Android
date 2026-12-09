@@ -727,7 +727,7 @@ object AppHelpCatalog {
                 Глубокое исследование — отдельный фоновый процесс, а не один ответ модели.
 
                 Как запустить:
-                • Настройки → Исследования → «Новое исследование»;
+                • Чаты → «+» → «Исследование» → «Новое исследование»;
                 • или попросите агента: «исследуй рынок … и подготовь отчёт»;
                 • выберите глубину: Быстро, Стандарт или Глубоко;
                 • отметьте форматы: MD, HTML, DOCX, PPTX, PDF, XLSX.
@@ -754,7 +754,7 @@ object AppHelpCatalog {
                 Deep research is a separate background process, not a single model answer.
 
                 Start it:
-                • Settings → Research → "New research";
+                • Chats → "+" → "Research" → "New research";
                 • or ask the agent: "research the market for … and prepare a report";
                 • choose depth: Quick, Standard or Deep;
                 • select formats: MD, HTML, DOCX, PPTX, PDF, XLSX.
@@ -1506,7 +1506,7 @@ object AppHelpCatalog {
         • Дом: Настройки → Дом → сканирование, комнаты, группы ламп, источники.
         • MQTT: Дом → шестерёнка «Настройки сети» → MQTT; брокер, топики, привязки по IP.
         • Office: Excel/Word/PPTX через навык office; количество строк и слайдов проверяется после записи.
-        • Исследования: Настройки → Исследования; глубокий поиск, цитаты и отчёты MD/HTML/DOCX/PPTX/PDF/XLSX.
+        • Исследования: Чаты → «+» → Исследование; глубокий поиск, цитаты и отчёты MD/HTML/DOCX/PPTX/PDF/XLSX.
         • Авторизация производителей: Дом → шестерёнка «Настройки сети» → вниз.
         • Yandex Smart Home: OAuth-токен со scopes iot:view и iot:control.
         • Xiaomi: 32-символьный MiIO-токен на каждое устройство.
@@ -1527,7 +1527,7 @@ object AppHelpCatalog {
         • Home: Settings → Home → scan, rooms, lamp groups, sources.
         • MQTT: Home → gear "Network settings" → MQTT; broker, topics, IP bindings.
         • Office: Excel/Word/PPTX through the office skill; row and slide counts are verified after writing.
-        • Research: Settings → Research; deep search, citations and MD/HTML/DOCX/PPTX/PDF/XLSX reports.
+        • Research: Chats → "+" → Research; deep search, citations and MD/HTML/DOCX/PPTX/PDF/XLSX reports.
         • Manufacturer auth: Home → gear "Network settings" → scroll down.
         • Yandex Smart Home: OAuth token with iot:view and iot:control scopes.
         • Xiaomi: 32-character MiIO token per device.

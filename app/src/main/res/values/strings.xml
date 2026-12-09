@@ -956,8 +956,11 @@
     <string name="provider_auto_unload_desc_custom">Модель выгрузится через %dс бездействия сети</string>
 
     <!-- MQTT smart home -->
-    <string name="settings_research">Исследования</string>
-    <string name="settings_research_desc">Глубокие отчёты с источниками и цитатами</string>
+    <string name="chat_list_create_title">Создать</string>
+    <string name="chat_list_new_chat">Новый чат</string>
+    <string name="chat_list_new_chat_desc">Обычный диалог с агентом</string>
+    <string name="chat_list_new_research">Исследование</string>
+    <string name="chat_list_new_research_desc">Глубокий поиск и отчёт с источниками</string>
     <string name="research_title">Исследования</string>
     <string name="research_intro">Агент проведёт несколько раундов поиска, загрузит источники, извлечёт доказательства с цитатами и соберёт отчёт. Можно экспортировать в MD, HTML, DOCX, PPTX, PDF и XLSX.</string>
     <string name="research_new">Новое исследование</string>
