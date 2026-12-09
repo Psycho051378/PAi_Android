@@ -141,6 +141,15 @@ class ResearchCoordinator @Inject constructor(
                                 continue
                             }
                             val snippetText = "${result.title} ${result.snippet}"
+                            val resultSite = hostOf(canonical)
+                            val resultTitleKey = normalizeForMatch(result.title).take(80)
+                            if (resultTitleKey.isNotBlank() && session.sources.any {
+                                    it.site == resultSite &&
+                                        normalizeForMatch(it.title).take(80) == resultTitleKey
+                                }
+                            ) {
+                                continue
+                            }
                             if (!ResearchPromptCleaner.matchesTopic(
                                     snippetText,
                                     session.brief.question
@@ -166,7 +175,7 @@ class ResearchCoordinator @Inject constructor(
                                 id = "S${session.sources.size + 1}",
                                 url = result.link,
                                 canonicalUrl = canonical,
-                                title = result.title.ifBlank { fetched.title },
+                                title = cleanSourceTitle(result.title.ifBlank { fetched.title }),
                                 site = hostOf(canonical),
                                 snippet = result.snippet,
                                 query = query,
@@ -197,17 +206,25 @@ class ResearchCoordinator @Inject constructor(
                                 text = fetched.text,
                                 questions = session.questions
                             )
-                            if (extracted.isNotEmpty()) {
-                                newEvidence += extracted.size
+                            val seenQuotes = session.evidence
+                                .map { normalizeForMatch(it.quote).take(180) }
+                                .toSet()
+                            val fresh = extracted
+                                .distinctBy { normalizeForMatch(it.quote).take(180) }
+                                .filter {
+                                    normalizeForMatch(it.quote).take(180) !in seenQuotes
+                                }
+                            if (fresh.isNotEmpty()) {
+                                newEvidence += fresh.size
                                 session = update(
                                     session.copy(
-                                        evidence = session.evidence + extracted,
+                                        evidence = session.evidence + fresh,
                                         questions = applyEvidenceToQuestions(
                                             session.questions,
-                                            extracted,
+                                            fresh,
                                             preset
                                         ),
-                                        message = "Доказательств: ${session.evidence.size + extracted.size}"
+                                        message = "Доказательств: ${session.evidence.size + fresh.size}"
                                     )
                                 )
                             }
@@ -339,7 +356,13 @@ class ResearchCoordinator @Inject constructor(
         if (allowedSources.isEmpty()) return session
         val allowedIds = allowedSources.map { it.id }.toSet()
         val cleanedEvidence = session.evidence.filter { item ->
-            item.sourceId in allowedIds && !isJunkEvidence(item.quote)
+            item.sourceId in allowedIds &&
+                !isJunkEvidence(item.quote) &&
+                !isMetaStatement(item.quote) &&
+                ResearchPromptCleaner.matchesTopic(
+                    item.quote,
+                    session.brief.question
+                )
         }
         if (cleanedEvidence.isEmpty()) return session
         val evidenceIds = cleanedEvidence.map { it.id }.toSet()
@@ -348,14 +371,12 @@ class ResearchCoordinator @Inject constructor(
                 evidenceIds = question.evidenceIds.filter { it in evidenceIds }
             )
         }
-        val cleanedPoints = session.dataPoints.orEmpty()
-            .filter { it.sourceId in allowedIds }
-            .takeIf { it.isNotEmpty() }
         return session.copy(
             sources = allowedSources,
             evidence = cleanedEvidence,
             questions = cleanedQuestions,
-            dataPoints = cleanedPoints
+            // Пересоберём цифры по очищенным доказательствам.
+            dataPoints = null
         )
     }
 
@@ -393,6 +414,13 @@ class ResearchCoordinator @Inject constructor(
                 )
             )
             try {
+                session = update(
+                    session.copy(
+                        message = "Обновляю цифры",
+                        progress = 0.35f
+                    )
+                )
+                session = update(session.copy(dataPoints = extractDataPoints(session)))
                 val outline = session.outline ?: buildOutline(session, instructions)
                 val report = buildReport(session, outline, instructions)
                 session = update(
@@ -520,7 +548,7 @@ class ResearchCoordinator @Inject constructor(
                     id = id,
                     url = hit.sourceKey.ifBlank { canonical },
                     canonicalUrl = canonical,
-                    title = hit.documentTitle,
+                    title = cleanSourceTitle(hit.documentTitle),
                     site = "Локальные документы",
                     snippet = hit.text.take(240),
                     questionId = question.id,
@@ -544,16 +572,24 @@ class ResearchCoordinator @Inject constructor(
                     text = hit.text,
                     questions = listOf(question)
                 )
-                if (extracted.isNotEmpty()) {
+                val seenQuotes = current.evidence
+                    .map { normalizeForMatch(it.quote).take(180) }
+                    .toSet()
+                val fresh = extracted
+                    .distinctBy { normalizeForMatch(it.quote).take(180) }
+                    .filter {
+                        normalizeForMatch(it.quote).take(180) !in seenQuotes
+                    }
+                if (fresh.isNotEmpty()) {
                     current = update(
                         current.copy(
-                            evidence = current.evidence + extracted,
+                            evidence = current.evidence + fresh,
                             questions = applyEvidenceToQuestions(
                                 current.questions,
-                                extracted,
+                                fresh,
                                 preset
                             ),
-                            message = "Доказательства из локальных документов: ${current.evidence.size + extracted.size}"
+                            message = "Доказательства из локальных документов: ${current.evidence.size + fresh.size}"
                         )
                     )
                 }
@@ -934,8 +970,30 @@ class ResearchCoordinator @Inject constructor(
                 quote = obj.string("quote")?.let { cleanEvidenceText(it) }?.take(300).orEmpty()
             )
         }.orEmpty()
-            .distinctBy { "${it.label.lowercase()}|${it.value.lowercase()}" }
+            .filterNot { it.quote.isNotBlank() && isJunkEvidence(it.quote) }
+            .filterNot { isOffTopicDataPoint(it, session.brief.question) }
+            .distinctBy {
+                "${normalizeForMatch(it.quote).take(160)}|${it.value.lowercase()}"
+            }
             .take(16)
+    }
+
+    private fun isOffTopicDataPoint(
+        point: ResearchDataPoint,
+        topic: String
+    ): Boolean {
+        val lowerTopic = topic.lowercase()
+        val offTopic = if (listOf("ddr5", "ddr4", "dram", "memory", "память")
+                .any { lowerTopic.contains(it) }
+        ) {
+            listOf("nand", "ssd", "hdd", "gddr", "видеокарт", "gpu")
+        } else {
+            emptyList()
+        }
+        if (offTopic.isEmpty() || offTopic.any { lowerTopic.contains(it) }) return false
+        val label = point.label.lowercase()
+        val quote = point.quote.lowercase().take(160)
+        return offTopic.any { label.contains(it) || quote.contains(it) }
     }
 
     private fun heuristicDataPoints(session: ResearchSession): List<ResearchDataPoint> {
@@ -948,6 +1006,9 @@ class ResearchCoordinator @Inject constructor(
                 val rawValue = match.value.trim().trimEnd(',', ';', ':', '.')
                 if (rawValue.any(Char::isDigit).not()) continue
                 val numeric = parseNumericValue(rawValue) ?: continue
+                if (isOffTopicQuantity(text, match.range.first, session.brief.question)) {
+                    continue
+                }
                 val beforeWindow = text.take(match.range.first).takeLast(48).lowercase()
                 if (Regex("\\bне\\b").containsMatchIn(beforeWindow) ||
                     Regex("\\bnot\\b").containsMatchIn(beforeWindow)
@@ -956,14 +1017,18 @@ class ResearchCoordinator @Inject constructor(
                     continue
                 }
                 val unit = unitOf(rawValue)
-                val period = Regex("\\b(19|20)[0-9]{2}\\b").find(text)
-                    ?.value.orEmpty()
+                val yearPattern = Regex("\\b(19|20)[0-9]{2}\\b")
+                val period = yearPattern.findAll(text.take(match.range.first))
+                    .lastOrNull()?.value
+                    ?: yearPattern.find(text.substring(match.range.first))?.value
+                    .orEmpty()
                 val source = session.sources.firstOrNull { it.id == item.sourceId }
                 val label = metricLabel(
                     text,
                     match.range.first,
                     source?.site.orEmpty(),
-                    source?.title.orEmpty()
+                    source?.title.orEmpty(),
+                    session.brief.question
                 )
                 val point = ResearchDataPoint(
                     id = "D${result.size + 1}",
@@ -976,6 +1041,7 @@ class ResearchCoordinator @Inject constructor(
                     questionId = item.questionId,
                     quote = text.take(300)
                 )
+                if (isOffTopicDataPoint(point, session.brief.question)) continue
                 if (result.none {
                         it.value == point.value && it.sourceId == point.sourceId
                     }
@@ -988,6 +1054,28 @@ class ResearchCoordinator @Inject constructor(
         return result
     }
 
+    private fun isOffTopicQuantity(
+        text: String,
+        numberStart: Int,
+        topic: String
+    ): Boolean {
+        val lowerTopic = topic.lowercase()
+        val offTopic = if (listOf("ddr5", "ddr4", "dram", "memory", "память")
+                .any { lowerTopic.contains(it) }
+        ) {
+            listOf("nand", "ssd", "hdd", "gddr", "видеокарт", "gpu")
+        } else {
+            emptyList()
+        }
+        if (offTopic.isEmpty()) return false
+        if (offTopic.any { lowerTopic.contains(it) }) return false
+        val window = text.substring(
+            (numberStart - 90).coerceAtLeast(0),
+            (numberStart + 90).coerceAtMost(text.length)
+        ).lowercase()
+        return offTopic.any { window.contains(it) }
+    }
+
     private fun hasNegatedQuantity(text: String): Boolean =
         numberToken.findAll(text).any { match ->
             val window = text.take(match.range.first).takeLast(48).lowercase()
@@ -995,12 +1083,80 @@ class ResearchCoordinator @Inject constructor(
                 Regex("\\bnot\\b").containsMatchIn(window)
         }
 
+    private fun subjectMetricLabel(
+        text: String,
+        numberStart: Int,
+        topic: String
+    ): String? {
+        val before = text.take(numberStart)
+        val lowerBefore = before.lowercase()
+        if (lowerBefore.contains("дата-центр") || lowerBefore.contains("data center")) {
+            return "Дата-центры"
+        }
+        val topicTerms = ResearchPromptCleaner.strongTerms(topic)
+        val priority = listOf(
+            "ddr5", "ddr4", "ddr3", "ddr", "dram", "hbm", "gddr6", "gddr",
+            "memory", "память", "памяти"
+        ).filter { it in topicTerms }
+        val term = priority.firstOrNull { lowerBefore.contains(it) }
+            ?: topicTerms.firstOrNull { lowerBefore.contains(it) }
+            ?: return null
+        val index = lowerBefore.lastIndexOf(term)
+        val originalTerm = before.substring(
+            index,
+            (index + term.length).coerceAtMost(before.length)
+        ).ifBlank { term }
+        val prefixSource = before.take(index)
+        val lastClauseCut = prefixSource.lastIndexOfAny(charArrayOf(',', ';'))
+        val clause = if (lastClauseCut >= 0) {
+            prefixSource.substring(lastClauseCut + 1)
+        } else {
+            prefixSource
+        }
+        val prefixWords = clause
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .takeLast(4)
+            .filterNot { word ->
+                val w = word.lowercase().trim(',', ':', ';', '—', '-')
+                w in subjectStopWords ||
+                    Regex("^[0-9.,%–—-]+$").matches(w) ||
+                    Regex("\\d{4}-\\d{2}-\\d{2}").matches(w) ||
+                    w in setOf(
+                        "память", "памяти", "оперативную", "оперативная",
+                        "оперативной", "чипы", "чипов", "модули", "модулей",
+                        "планки", "планок"
+                    )
+            }
+        val prefix = prefixWords.takeLast(4).joinToString(" ")
+            .trim()
+            .trim('—', '-', ',', ':')
+        val label = if (prefix.isBlank()) {
+            originalTerm.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        } else {
+            "$prefix $originalTerm"
+        }
+        if (label.length !in 3..80) return null
+        return label.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString()
+        }
+    }
+
+    private val subjectStopWords = setOf(
+        "as", "at", "on", "на", "в", "во", "с", "со", "по", "для", "из", "от", "до", "к", "ко",
+        "за", "над", "под", "про", "без", "при", "через", "после", "перед",
+        "около", "более", "менее", "и", "а", "но", "the", "and", "for", "with",
+        "in", "of", "to", "by", "from", "about", "around"
+    )
+
     private fun metricLabel(
         text: String,
         numberStart: Int,
         sourceSite: String,
-        sourceTitle: String
+        sourceTitle: String,
+        topic: String
     ): String {
+        subjectMetricLabel(text, numberStart, topic)?.let { return it }
         val before = text.take(numberStart)
             .replace(Regex("[0-9]+(?:[.,][0-9]+)?\\s*[–—-]?\\s*$"), "")
             .trim()
@@ -1054,7 +1210,8 @@ class ResearchCoordinator @Inject constructor(
     private fun unitOf(raw: String): String {
         val match = Regex(
             "%|‰|млрд|млн|трлн|тыс\\.?|тысяч|million|billion|trillion|percent|" +
-                "га|км²|км2|Гт|т|м³|м3|руб\\.?|долл\\.?|USD|EUR",
+                "га|км²|км2|Гт|т|м³|м3|рублей|рубль|руб\\.?|долларов|доллар|долл\\.?|" +
+                "USD|EUR|евро|euro",
             RegexOption.IGNORE_CASE
         ).find(raw)
         return match?.value.orEmpty()
@@ -1064,7 +1221,8 @@ class ResearchCoordinator @Inject constructor(
         "(?<![\\p{L}\\p{N}])(?:\\$|€|₽|£)?\\s?" +
             "[0-9][0-9\\s\\u00A0.,–—-]*\\s?" +
             "(?:%|‰|млрд|млн|трлн|тыс\\.?|тысяч|million|billion|trillion|percent|" +
-            "га|км²|км2|Гт|т|м³|м3|руб\\.?|долл\\.?|USD|EUR)" +
+            "га|км²|км2|Гт|т|м³|м3|рублей|рубль|руб\\.?|долларов|доллар|долл\\.?|" +
+            "USD|EUR|евро|euro)" +
             "(?![\\p{L}\\p{N}])",
         RegexOption.IGNORE_CASE
     )
@@ -1614,6 +1772,55 @@ class ResearchCoordinator @Inject constructor(
         )
     }
 
+    private fun sectionAcceptsEvidence(heading: String, text: String): Boolean {
+        val h = heading.lowercase()
+        val t = text.lowercase()
+        val rules = listOf(
+            listOf("контекст", "определен", "context", "definition") to listOf(
+                "udimm", "rdimm", "sodimm", "dimm", "определен", "отлича",
+                "разниц", "тип памяти", "форм-фактор", "definition", "what is",
+                "difference"
+            ),
+            listOf("динамика цен", "price dynamics") to listOf(
+                "цена", "цен ", "стоимост", "price", "cost", "дорожа", "подорож",
+                "рост", "снижен", "падени", "%", "евро", "рубл", "доллар",
+                "usd", "eur", "$", "€", "₽"
+            ),
+            listOf("игрок", "player") to listOf(
+                "samsung", "sk hynix", "micron", "cxmt", "nanya", "игрок",
+                "производител", "поставщик", "supplier", "manufacturer",
+                "wafer", "фабрик", "завод", "мощност", "hbm", "доля",
+                "market share", "конкурент", "производ"
+            ),
+            listOf("спрос", "demand") to listOf(
+                "спрос", "demand", "гиперскейлер", "hyperscaler", "потреблен",
+                "закупк", "сервер", "pc", "смартфон", "обновлен", "парк"
+            ),
+            listOf("предложен", "supply", "мощност", "capacity") to listOf(
+                "предложен", "supply", "мощност", "capacity", "wafer",
+                "фабрик", "завод", "производ", "выпуск", "hbm", "контракт",
+                "capex"
+            ),
+            listOf("риск", "risk", "противореч", "contradiction") to listOf(
+                "риск", "risk", "дефицит", "ограничен", "перепроизвод",
+                "цикл", "геополит", "экспорт", "тариф", "неопределен",
+                "противореч", "мошенник", "подделк", "коррупц", "сбо"
+            ),
+            listOf("сценар", "scenario") to listOf(
+                "сценар", "scenario", "прогноз", "forecast", "ожида", "2027",
+                "оптимист", "пессимист", "базов"
+            ),
+            listOf("прогноз", "forecast", "outlook") to listOf(
+                "прогноз", "forecast", "ожида", "2027", "2026", "цена",
+                "price", "рост", "снижен"
+            )
+        )
+        val rule = rules.firstOrNull { (keys, _) ->
+            keys.any { h.contains(it) }
+        } ?: return true
+        return rule.second.any { t.contains(it) }
+    }
+
     private fun isNoDataSection(section: ReportSection): Boolean {
         if (section.blocks.size != 1) return false
         val block = section.blocks.first()
@@ -1695,7 +1902,7 @@ class ResearchCoordinator @Inject constructor(
                 it.period.isNotBlank()
         }.groupBy { it.unit.lowercase() to it.label.lowercase().take(40) }
             .filter { (_, group) ->
-                group.map { it.period }.distinct().size >= 3
+                group.map { it.period }.distinct().size >= 2
             }
         val timeSeries = timeSeriesGroups.maxByOrNull { it.value.size }?.value
         if (timeSeries != null) {
@@ -1705,12 +1912,12 @@ class ResearchCoordinator @Inject constructor(
             }.distinctBy { it.first }
                 .sortedBy { it.first }
                 .take(12)
-            if (pairs.size >= 3) {
+            if (pairs.size >= 2) {
                 val unit = timeSeries.first().unit
                 val metric = timeSeries.first().label
                 return FallbackChart(
                     spec = ChartSpec(
-                        type = "line",
+                        type = if (pairs.size >= 3) "line" else "bar",
                         title = if (english) "Dynamics: $metric" else "Динамика: $metric",
                         labels = pairs.map { it.first },
                         series = listOf(
@@ -1777,11 +1984,12 @@ class ResearchCoordinator @Inject constructor(
     ): ReportSection {
         var evidence = session.evidence.filter {
             it.questionId in section.questionIds && it.id !in usedEvidence
-        }.take(4)
+        }.take(6)
         usedEvidence += evidence.map { it.id }
         val items = evidence.mapNotNull { item ->
             val raw = item.claim.ifBlank { item.quote }
             if (isMetaStatement(raw) || hasNegatedQuantity(raw)) return@mapNotNull null
+            if (!sectionAcceptsEvidence(section.heading, raw)) return@mapNotNull null
             val text = displayEvidenceText(item, session.brief.language)
             if (text.length < 20) return@mapNotNull null
             sourceNumbers[item.sourceId]?.let { "$text [$it]" } ?: text
@@ -1804,6 +2012,34 @@ class ResearchCoordinator @Inject constructor(
         return ReportSection(section.heading, blocks)
     }
 
+    private fun metricScore(
+        point: ResearchDataPoint,
+        strong: List<String>
+    ): Int {
+        val label = point.label.lowercase()
+        var score = 0
+        if (strong.any { label.contains(it) }) score += 3
+        if (point.period.isNotBlank()) score += 1
+        if (point.geography.isNotBlank()) score += 1
+        if (label.length in 3..40) score += 1
+        if (label.any(Char::isDigit)) score -= 2
+        if (Regex(
+                "^(январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|" +
+                    "октябр|ноябр|декабр|год|месяц|квартал|в |за |к |на )"
+            ).containsMatchIn(label)
+        ) {
+            score -= 3
+        }
+        if (listOf(
+                "page", "tracker", "tracking", "update", "chart", "kept",
+                "digestion", "inventory", "audits"
+            ).any { label.contains(it) }
+        ) {
+            score -= 3
+        }
+        return score
+    }
+
     private fun fallbackMetrics(
         session: ResearchSession,
         points: List<ResearchDataPoint>? = null
@@ -1813,11 +2049,21 @@ class ResearchCoordinator @Inject constructor(
         }.toMap()
         val values = points ?: session.dataPoints.orEmpty()
             .ifEmpty { heuristicDataPoints(session) }
-        return values
+        val strong = ResearchPromptCleaner.strongTerms(session.brief.question)
+        val ranked = values
             .filter { it.value.any(Char::isDigit) }
-            .sortedByDescending { it.period }
+            .filterNot { isOffTopicDataPoint(it, session.brief.question) }
+            .map { it to metricScore(it, strong) }
+            .sortedWith(
+                compareByDescending<Pair<ResearchDataPoint, Int>> { it.second }
+                    .thenByDescending { it.first.period }
+            )
+        val selected = ranked.filter { it.second >= 2 }
+            .ifEmpty { ranked }
+            .map { it.first }
             .distinctBy { it.label.lowercase() }
             .take(4)
+        return selected
             .map { point ->
                 val context = listOfNotNull(
                     point.period.takeIf { it.isNotBlank() },
@@ -1885,7 +2131,10 @@ class ResearchCoordinator @Inject constructor(
             "this article", "this report examines", "this report aims",
             "this report provides", "this short report", "the report examines",
             "the report is complemented", "this edition includes",
-            "in this report", "read online", "executive summary"
+            "in this report", "read online", "executive summary",
+            "this page tracks", "we track", "we've compiled",
+            "tracked side by side", "ранее мы рассказывали",
+            "refreshed daily", "amazon creators api"
         )
         return markers.any { lower.startsWith(it) || lower.contains(it) }
     }
@@ -1994,6 +2243,13 @@ class ResearchCoordinator @Inject constructor(
 
     private fun cleanEvidenceText(raw: String): String {
         var value = raw.replace(Regex("\\s+"), " ").trim()
+        value = value.replace(
+            Regex(
+                "^(quick answer|answer|short answer|короткий ответ|ответ)\\s*:\\s*",
+                RegexOption.IGNORE_CASE
+            ),
+            ""
+        )
         value = value.replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), " ")
         value = value.replace(Regex("\\[([^\\]]+)]\\([^)]*\\)"), "$1")
         value = value.replace(Regex("\\*\\*([^*]+)\\*\\*"), "$1")
@@ -2008,6 +2264,7 @@ class ResearchCoordinator @Inject constructor(
         value = value.replace(Regex("\\[\\d{1,3}]"), " ")
         value = value.replace(Regex("^[\\s>*#•\\-–—]+"), "")
         value = value.replace(Regex("^\\d{1,2}[.)]\\s+"), "")
+        value = value.replace(Regex("(\\d)\\s+(\\d{1,3})(\\s?%)"), "$1–$2$3")
         value = value.replace(Regex("\\s+\\d{1,3}\\s+\\.$"), ".")
         value = value.replace(Regex("\\s+"), " ").trim()
         return value.trim('"', '«', '»', ' ', '-', '–', '—')
@@ -2022,6 +2279,15 @@ class ResearchCoordinator @Inject constructor(
         if (text.length < 40) return true
         if (ResearchPromptCleaner.isArtifactText(text)) return true
         val lower = text.lowercase()
+        val hardJunk = listOf(
+            "downside risk", "weekly spot", "spot board", "quick answer",
+            "dramexchange", "price tracking", "price tracker", "memory spot price",
+            "unsplash", "magnific", "источник:", "source:", "фото:", "image:",
+            "refreshed daily", "amazon creators api"
+        )
+        if (hardJunk.any { lower.contains(it) }) return true
+        if (looksLikeScrapedTable(text)) return true
+        if (looksLikeHeading(text)) return true
         val junk = listOf(
             "read online", "cookie policy", "subscribe to", "sign in",
             "log in", "all rights reserved", "privacy policy", "terms of use",
@@ -2031,6 +2297,27 @@ class ResearchCoordinator @Inject constructor(
         if (lower.count { it == '/' } > 5) return true
         if (Regex("^[^\\p{L}\\p{N}]+$").matches(text)) return true
         return false
+    }
+
+    private fun looksLikeScrapedTable(text: String): Boolean {
+        val dates = Regex("\\b20[0-9]{2}-[0-9]{2}-[0-9]{2}\\b").findAll(text).count()
+        val digits = text.count { it.isDigit() }
+        val semicolons = text.count { it == ';' }
+        return dates >= 1 && digits >= 10 && semicolons >= 2 && text.length < 450
+    }
+
+    private fun looksLikeHeading(text: String): Boolean {
+        val value = text.trim()
+        if (value.length > 140) return false
+        val endsSentence = value.any { it == '.' || it == '!' || it == '?' }
+        if (endsSentence) {
+            return value.endsWith("?") && Regex(
+                "^(what|how|when|which|who|why|как|что|какие|какой|когда|почему|сколько)\\b",
+                RegexOption.IGNORE_CASE
+            ).containsMatchIn(value)
+        }
+        val words = value.split(Regex("\\s+")).count { it.isNotBlank() }
+        return words <= 20
     }
 
     private fun matchesLanguage(text: String, language: String): Boolean {
@@ -2250,6 +2537,17 @@ class ResearchCoordinator @Inject constructor(
             }
         }.getOrDefault(raw)
     }
+
+    private fun cleanSourceTitle(raw: String): String = raw
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(200)
 
     private fun hostOf(url: String): String = runCatching {
         URI(url).host?.removePrefix("www.").orEmpty().ifBlank { url.take(80) }

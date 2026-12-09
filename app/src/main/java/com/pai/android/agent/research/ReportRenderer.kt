@@ -247,7 +247,7 @@ class ReportRenderer @Inject constructor(
         appendLine("## Источники")
         appendLine()
         sources.forEach { entry ->
-            val title = entry.source.title.ifBlank { entry.source.url }
+            val title = cleanSourceTitle(entry.source.title.ifBlank { entry.source.url })
             if (entry.source.url.startsWith("http")) {
                 appendLine(
                     "${entry.number}. [$title](${entry.source.url}) — " +
@@ -386,7 +386,7 @@ class ReportRenderer @Inject constructor(
                 appendLine("<li class=\"source-item\" id=\"source-${entry.number}\">")
                 appendLine("<span class=\"source-index\">${entry.number}</span>")
                 appendLine("<div class=\"source-body\">")
-                appendLine("<a class=\"source-title\"$href>${escapeHtml(entry.source.title.ifBlank { url })}</a>")
+                appendLine("<a class=\"source-title\"$href>${escapeHtml(cleanSourceTitle(entry.source.title.ifBlank { url }))}</a>")
                 appendLine(
                     "<div class=\"source-meta\">${escapeHtml(sourceDomain(entry.source))}" +
                         " · ${formatDate(entry.source.fetchedAt)}</div>"
@@ -660,7 +660,7 @@ $body
         return if (source == null) {
             "<span class=\"cite\">$number</span>"
         } else {
-            """<a class="cite" href="#source-$number" title="${escapeHtml(source.title)}">$number</a>"""
+            """<a class="cite" href="#source-$number" title="${escapeHtml(cleanSourceTitle(source.title))}">$number</a>"""
         }
     }
 
@@ -958,7 +958,7 @@ $body
             )
         }
         val sourceParagraphs = sources.map { entry ->
-            "[${entry.number}] ${entry.source.title} — ${entry.source.url}"
+            "[${entry.number}] ${cleanSourceTitle(entry.source.title)} — ${entry.source.url}"
         }
         if (sourceParagraphs.isNotEmpty()) {
             sections += SectionSpec(heading = "Источники", paragraphs = sourceParagraphs)
@@ -1096,7 +1096,7 @@ $body
         val sourceRows = sources.map { entry ->
             listOf<Any?>(
                 entry.number,
-                entry.source.title,
+                cleanSourceTitle(entry.source.title),
                 entry.source.url,
                 entry.source.site
             )
@@ -1434,7 +1434,7 @@ $body
             if (number == null || source == null) {
                 match.value
             } else {
-                val title = escapeHtml(source.title)
+                val title = escapeHtml(cleanSourceTitle(source.title))
                 """<a class="cite" href="#source-$number" title="$title">$number</a>"""
             }
         }
@@ -1446,7 +1446,7 @@ $body
                 if (source == null) {
                     "<span class=\"cite\">$number</span>"
                 } else {
-                    """<a class="cite" href="#source-$number" title="${escapeHtml(source.title)}">$number</a>"""
+                    """<a class="cite" href="#source-$number" title="${escapeHtml(cleanSourceTitle(source.title))}">$number</a>"""
                 }
             }
         }
@@ -1466,6 +1466,33 @@ $body
             .filter { it.length > 30 }
             .take(limit)
             .ifEmpty { listOf(text.take(200)) }
+    }
+
+    private fun cleanSourceTitle(raw: String): String {
+        var value = raw.trim()
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+        value = value.replace(Regex("&#x([0-9a-fA-F]+);")) { match ->
+            match.groupValues[1].toIntOrNull(16)
+                ?.let { code -> String(Character.toChars(code)) }
+                ?: match.value
+        }
+        value = value.replace(Regex("&#([0-9]+);")) { match ->
+            match.groupValues[1].toIntOrNull()
+                ?.let { code -> String(Character.toChars(code)) }
+                ?: match.value
+        }
+        val parts = value.split(Regex("\\s+[-|–—]\\s+"))
+        if (parts.size >= 3 &&
+            parts.last().equals(parts[parts.size - 2], ignoreCase = true)
+        ) {
+            value = parts.dropLast(1).joinToString(" - ")
+        }
+        return value.replace(Regex("\\s+"), " ").trim().take(200)
     }
 
     private fun escapeHtml(value: String): String = value
