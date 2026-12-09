@@ -961,6 +961,7 @@
     <string name="chat_list_new_chat_desc">Обычный диалог с агентом</string>
     <string name="chat_list_new_research">Исследование</string>
     <string name="chat_list_new_research_desc">Глубокий поиск и отчёт с источниками</string>
+    <string name="research_source_fallback">источник</string>
     <string name="research_title">Исследования</string>
     <string name="research_intro">Агент проведёт несколько раундов поиска, загрузит источники, извлечёт доказательства с цитатами и соберёт отчёт. Можно экспортировать в MD, HTML, DOCX, PPTX, PDF и XLSX.</string>
     <string name="research_new">Новое исследование</string>

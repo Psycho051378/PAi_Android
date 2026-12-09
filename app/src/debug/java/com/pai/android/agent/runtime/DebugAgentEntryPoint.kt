@@ -8,6 +8,7 @@ import com.pai.android.agent.FileManager
 import com.pai.android.agent.skills.OfficeSkill
 import com.pai.android.agent.rag.RagIndexer
 import com.pai.android.agent.research.ReportRenderer
+import com.pai.android.agent.research.ResearchCoordinator
 import com.pai.android.agent.research.ResearchRepository
 import com.pai.android.agent.research.ResearchSkill
 import dagger.hilt.EntryPoint
@@ -30,6 +31,7 @@ interface DebugAgentEntryPoint {
     fun fileManager(): FileManager
     fun officeSkill(): OfficeSkill
     fun researchRepository(): ResearchRepository
+    fun researchCoordinator(): ResearchCoordinator
     fun reportRenderer(): ReportRenderer
     fun researchSkill(): ResearchSkill
 }

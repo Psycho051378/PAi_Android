@@ -51,7 +51,7 @@ class ReportRenderer @Inject constructor(
             val path = repository.saveReportText(
                 session.id,
                 "md",
-                renderMarkdown(report, sources)
+                renderMarkdown(report, sources, session.brief.question)
             )
             reports["md"] = path
         }
@@ -59,7 +59,7 @@ class ReportRenderer @Inject constructor(
             val path = repository.saveReportText(
                 session.id,
                 "html",
-                renderHtml(report, sources)
+                renderHtml(report, sources, session.brief.question)
             )
             reports["html"] = path
         }
@@ -84,14 +84,41 @@ class ReportRenderer @Inject constructor(
 
     // ─────────────────────── Markdown ───────────────────────
 
-    fun renderMarkdown(report: ReportDocument, sources: List<NumberedSource>): String = buildString {
+    fun renderMarkdown(
+        report: ReportDocument,
+        sources: List<NumberedSource>,
+        question: String = ""
+    ): String = buildString {
         appendLine("# ${report.title}")
-        if (report.subtitle.isNotBlank()) appendLine().appendLine("*${report.subtitle}*")
+        appendLine()
+        if (report.subtitle.isNotBlank()) {
+            appendLine("> ${report.subtitle}")
+            appendLine()
+        }
+        questionLine(report.title, report.subtitle, question)?.let {
+            appendLine("**Вопрос исследования:** $it")
+            appendLine()
+        }
+        appendLine(
+            "_${formatDate(report.generatedAt)} · ${sources.size} " +
+                "${sourcesWord(sources.size, report.language)} · " +
+                "~${readingMinutes(report)} мин чтения_"
+        )
         appendLine()
         if (report.executiveSummary.isNotBlank()) {
-            appendLine("## Краткое резюме")
+            appendLine("## Главное")
             appendLine()
-            appendLine(report.executiveSummary)
+            summaryPoints(report.executiveSummary).forEach {
+                appendLine("- $it")
+            }
+            appendLine()
+        }
+        if (report.sections.isNotEmpty()) {
+            appendLine("## Содержание")
+            appendLine()
+            report.sections.forEachIndexed { index, section ->
+                appendLine("${index + 1}. ${section.heading}")
+            }
             appendLine()
         }
         if (report.methodology.isNotBlank()) {
@@ -100,32 +127,40 @@ class ReportRenderer @Inject constructor(
             appendLine(report.methodology)
             appendLine()
         }
-        report.sections.forEach { section ->
-            appendLine("## ${section.heading}")
+        report.sections.forEachIndexed { index, section ->
+            appendLine("## ${index + 1}. ${section.heading}")
             appendLine()
             section.blocks.forEach { block ->
                 when (block.type) {
-                    "bullets" -> block.items.forEach { item ->
-                        appendLine("- ${item}${citations(block.citations)}")
+                    "bullets" -> {
+                        block.items.forEach { item ->
+                            appendLine("- ${withCitations(item, block.citations)}")
+                        }
+                        appendLine()
                     }
                     "table" -> {
                         if (block.columns.isNotEmpty()) {
-                            appendLine("| ${block.columns.joinToString(" | ")} |")
+                            appendLine("| ${block.columns.joinToString(" | ") { mdCell(it) }} |")
                             appendLine("|${block.columns.joinToString("|") { "---" }}|")
                             block.rows.forEach { row ->
-                                appendLine("| ${row.joinToString(" | ")} |")
+                                appendLine("| ${row.joinToString(" | ") { mdCell(it) }} |")
                             }
+                            appendLine()
                         }
                     }
                     "quote" -> {
-                        appendLine("> ${block.text}${citations(block.citations)}")
+                        appendLine("> ${withCitations(block.text, block.citations)}")
+                        appendLine()
                     }
                     "callout" -> {
-                        appendLine("> **Важно:** ${block.text}${citations(block.citations)}")
+                        appendLine("> **Важно.** ${withCitations(block.text, block.citations)}")
+                        appendLine()
                     }
-                    else -> appendLine("${block.text}${citations(block.citations)}")
+                    else -> {
+                        appendLine(withCitations(block.text, block.citations))
+                        appendLine()
+                    }
                 }
-                appendLine()
             }
         }
         if (report.contradictions.isNotBlank()) {
@@ -149,64 +184,135 @@ class ReportRenderer @Inject constructor(
         appendLine("## Источники")
         appendLine()
         sources.forEach { entry ->
-            appendLine("[${entry.number}] ${entry.source.title} — ${entry.source.url}")
+            val title = entry.source.title.ifBlank { entry.source.url }
+            if (entry.source.url.startsWith("http")) {
+                appendLine(
+                    "${entry.number}. [$title](${entry.source.url}) — " +
+                        sourceDomain(entry.source)
+                )
+            } else {
+                appendLine("${entry.number}. $title — ${entry.source.url}")
+            }
         }
         appendLine()
-        appendLine("_Отчёт сгенерирован ${formatDate(report.generatedAt)}_")
+        appendLine("_Отчёт подготовлен PAI · ${formatDate(report.generatedAt)}_")
     }
 
     // ─────────────────────── HTML ───────────────────────
 
-    fun renderHtml(report: ReportDocument, sources: List<NumberedSource>): String {
+    fun renderHtml(
+        report: ReportDocument,
+        sources: List<NumberedSource>,
+        question: String = ""
+    ): String {
+        val sourceNumbers = sources.associate { it.number to it.source }
         val toc = report.sections.mapIndexed { index, section ->
-            """<li><a href="#section-${index + 1}">${escapeHtml(section.heading)}</a></li>"""
+            """<li><a href="#section-${index + 1}"><span>${index + 1}</span>${escapeHtml(section.heading)}</a></li>"""
         }.joinToString("")
+        val takeaways = summaryPoints(report.executiveSummary).joinToString("") {
+            "<li>${richText(it, emptyList(), sourceNumbers)}</li>"
+        }
         val body = buildString {
-            appendLine("<header class=\"report-header\">")
+            appendLine("<header class=\"hero\">")
+            appendLine("<div class=\"eyebrow\">Исследовательский отчёт · PAI</div>")
             appendLine("<h1>${escapeHtml(report.title)}</h1>")
             if (report.subtitle.isNotBlank()) {
                 appendLine("<p class=\"subtitle\">${escapeHtml(report.subtitle)}</p>")
             }
-            appendLine("<p class=\"meta\">Сгенерировано ${formatDate(report.generatedAt)}</p>")
+            questionLine(report.title, report.subtitle, question)?.let {
+                appendLine("<p class=\"question\">Вопрос: ${escapeHtml(it)}</p>")
+            }
+            appendLine("<div class=\"meta-grid\">")
+            appendLine("<div><span>Дата</span><strong>${formatDate(report.generatedAt)}</strong></div>")
+            appendLine("<div><span>Источники</span><strong>${sources.size}</strong></div>")
+            appendLine("<div><span>Разделы</span><strong>${report.sections.size}</strong></div>")
+            appendLine("<div><span>Чтение</span><strong>~${readingMinutes(report)} мин</strong></div>")
+            appendLine("</div>")
             appendLine("</header>")
-            if (toc.isNotBlank()) {
-                appendLine("<nav class=\"toc\"><h2>Содержание</h2><ol>$toc</ol></nav>")
-            }
-            if (report.executiveSummary.isNotBlank()) {
-                appendLine("<section><h2>Краткое резюме</h2>")
-                appendLine("<p>${escapeHtml(report.executiveSummary)}</p></section>")
-            }
-            if (report.methodology.isNotBlank()) {
-                appendLine("<section><h2>Методология</h2>")
-                appendLine("<p>${escapeHtml(report.methodology)}</p></section>")
-            }
-            report.sections.forEachIndexed { index, section ->
-                appendLine("<section id=\"section-${index + 1}\">")
-                appendLine("<h2>${escapeHtml(section.heading)}</h2>")
-                section.blocks.forEach { block -> append(renderHtmlBlock(block)) }
+
+            if (takeaways.isNotBlank()) {
+                appendLine("<section class=\"takeaways\">")
+                appendLine("<div class=\"section-eyebrow\">Главное</div>")
+                appendLine("<ul>$takeaways</ul>")
                 appendLine("</section>")
             }
-            if (report.contradictions.isNotBlank()) {
-                appendLine("<section><h2>Противоречия</h2>")
-                appendLine("<p>${escapeHtml(report.contradictions)}</p></section>")
+
+            if (toc.isNotBlank()) {
+                appendLine("<nav class=\"toc\">")
+                appendLine("<div class=\"section-eyebrow\">Содержание</div>")
+                appendLine("<ol>$toc</ol>")
+                appendLine("</nav>")
             }
-            if (report.limitations.isNotBlank()) {
-                appendLine("<section><h2>Ограничения и пробелы</h2>")
-                appendLine("<p>${escapeHtml(report.limitations)}</p></section>")
+
+            if (report.methodology.isNotBlank()) {
+                appendLine("<section class=\"methodology\">")
+                appendLine("<h2>Методология</h2>")
+                appendLine("<p>${richText(report.methodology, emptyList(), sourceNumbers)}</p>")
+                appendLine("</section>")
             }
+
+            report.sections.forEachIndexed { index, section ->
+                appendLine("<section class=\"chapter\" id=\"section-${index + 1}\">")
+                appendLine("<div class=\"chapter-head\">")
+                appendLine("<span class=\"chapter-number\">${index + 1}</span>")
+                appendLine("<h2>${escapeHtml(section.heading)}</h2>")
+                appendLine("</div>")
+                section.blocks.forEach { block ->
+                    append(renderHtmlBlock(block, sourceNumbers))
+                }
+                appendLine("</section>")
+            }
+
+            if (report.contradictions.isNotBlank() || report.limitations.isNotBlank()) {
+                appendLine("<div class=\"notes\">")
+                if (report.contradictions.isNotBlank()) {
+                    appendLine("<section class=\"note-card note-warn\">")
+                    appendLine("<h2>Противоречия</h2>")
+                    appendLine("<p>${richText(report.contradictions, emptyList(), sourceNumbers)}</p>")
+                    appendLine("</section>")
+                }
+                if (report.limitations.isNotBlank()) {
+                    appendLine("<section class=\"note-card note-muted\">")
+                    appendLine("<h2>Ограничения и пробелы</h2>")
+                    appendLine("<p>${richText(report.limitations, emptyList(), sourceNumbers)}</p>")
+                    appendLine("</section>")
+                }
+                appendLine("</div>")
+            }
+
             if (report.conclusion.isNotBlank()) {
-                appendLine("<section><h2>Вывод</h2>")
-                appendLine("<p>${escapeHtml(report.conclusion)}</p></section>")
+                appendLine("<section class=\"conclusion\">")
+                appendLine("<div class=\"section-eyebrow\">Вывод</div>")
+                appendLine("<p>${richText(report.conclusion, emptyList(), sourceNumbers)}</p>")
+                appendLine("</section>")
             }
-            appendLine("<section class=\"sources\"><h2>Источники</h2><ol class=\"source-list\">")
+
+            appendLine("<section class=\"sources\">")
+            appendLine("<div class=\"chapter-head\"><span class=\"chapter-number\">§</span><h2>Источники</h2></div>")
+            appendLine("<ol class=\"source-list\">")
             sources.forEach { entry ->
+                val url = entry.source.url
+                val isWeb = url.startsWith("http")
+                val href = if (isWeb) {
+                    """ href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer""""
+                } else ""
+                appendLine("<li class=\"source-item\" id=\"source-${entry.number}\">")
+                appendLine("<span class=\"source-index\">${entry.number}</span>")
+                appendLine("<div class=\"source-body\">")
+                appendLine("<a class=\"source-title\"$href>${escapeHtml(entry.source.title.ifBlank { url })}</a>")
                 appendLine(
-                    "<li id=\"source-${entry.number}\"><a href=\"${escapeHtml(entry.source.url)}\">" +
-                        "${escapeHtml(entry.source.title)}</a> " +
-                        "<span>${escapeHtml(entry.source.site)}</span></li>"
+                    "<div class=\"source-meta\">${escapeHtml(sourceDomain(entry.source))}" +
+                        " · ${formatDate(entry.source.fetchedAt)}</div>"
                 )
+                if (isWeb) {
+                    appendLine("<div class=\"source-url\">${escapeHtml(url)}</div>")
+                }
+                appendLine("</div>")
+                appendLine("</li>")
             }
-            appendLine("</ol></section>")
+            appendLine("</ol>")
+            appendLine("</section>")
+            appendLine("<footer class=\"footer\">Отчёт подготовлен PAI · ${formatDate(report.generatedAt)}</footer>")
         }
         return """<!doctype html>
 <html lang="${escapeHtml(report.language)}">
@@ -215,51 +321,127 @@ class ReportRenderer @Inject constructor(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(report.title)}</title>
 <style>
-:root{color-scheme:light dark;--bg:#f7f8fa;--fg:#1c2430;--muted:#667085;--card:#ffffff;--accent:#0b7a75;--border:#dfe3ea}
-@media (prefers-color-scheme:dark){:root{--bg:#0f141b;--fg:#e6edf5;--muted:#9aa8b8;--card:#161d27;--accent:#63d6cc;--border:#2a3645}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 20px 64px}
-.report-header{border-bottom:1px solid var(--border);margin-bottom:28px;padding-bottom:20px}
-h1{font-size:2.1rem;line-height:1.2;margin:0 0 8px}h2{margin-top:32px;font-size:1.35rem}h3{margin-top:24px}
-.subtitle{color:var(--muted);font-size:1.15rem;margin:0 0 8px}.meta{color:var(--muted);font-size:.85rem}
-.toc{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 20px;margin:24px 0}
-.toc h2{margin:0 0 8px;font-size:1rem}.toc ol{margin:0;padding-left:20px}
-section{margin-bottom:8px}p{margin:10px 0}
-ul,ol{padding-left:24px}
-table{border-collapse:collapse;width:100%;margin:16px 0;background:var(--card)}
-th,td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
-blockquote{margin:16px 0;padding:12px 16px;border-left:4px solid var(--accent);background:var(--card);color:var(--fg)}
-.callout{border:1px solid var(--accent);border-radius:10px;padding:12px 16px;background:var(--card)}
-sup a{color:var(--accent);text-decoration:none;font-weight:600}
-.sources{font-size:.92rem}.source-list li{margin:6px 0}.source-list span{color:var(--muted)}
+:root{
+  color-scheme:light dark;
+  --bg:#f3f0e9;--paper:#fffdf8;--ink:#1d292d;--muted:#68767b;--line:#ded8cb;
+  --accent:#0f766e;--accent-soft:#e2f1ee;--warn:#8a5a12;--warn-soft:#fbf1df;
+  --shadow:0 18px 50px rgba(29,41,45,.08);--radius:20px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1216;--paper:#141c21;--ink:#e7eff1;--muted:#9aabb0;--line:#27353b;
+  --accent:#63d6ca;--accent-soft:#14322f;--warn:#e2b568;--warn-soft:#2b2417;
+  --shadow:0 18px 50px rgba(0,0,0,.35);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.report{max-width:920px;margin:0 auto;padding:52px 24px 80px}
+.hero{padding:8px 0 34px;border-bottom:1px solid var(--line)}
+.eyebrow,.section-eyebrow,.meta-grid span{text-transform:uppercase;letter-spacing:.14em;font-size:.72rem;font-weight:700;color:var(--accent)}
+.eyebrow{margin-bottom:14px}
+h1,h2{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;font-weight:600;letter-spacing:-.015em}
+h1{font-size:clamp(2.1rem,5vw,3.25rem);line-height:1.1;margin:0 0 12px;text-wrap:balance}
+h2{font-size:1.55rem;line-height:1.25;margin:0}
+.subtitle{font-size:1.16rem;line-height:1.55;color:var(--muted);margin:0 0 12px;max-width:760px}
+.question{font-size:.95rem;color:var(--muted);margin:0 0 26px;font-style:italic}
+.meta-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin-top:20px}
+.meta-grid div{display:flex;flex-direction:column;gap:4px}
+.meta-grid strong{font-size:.95rem;font-weight:600}
+.takeaways{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px 26px;margin:30px 0}
+.takeaways ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:12px}
+.takeaways li{position:relative;padding-left:24px;font-size:1.02rem;line-height:1.65}
+.takeaways li::before{content:"";position:absolute;left:2px;top:.62em;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.toc{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:22px 26px;margin:26px 0 8px}
+.toc ol{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;counter-reset:toc}
+.toc li{counter-increment:toc}
+.toc a{display:flex;gap:10px;align-items:baseline;color:var(--ink);text-decoration:none;font-size:.94rem;line-height:1.45}
+.toc a span{font-family:Georgia,serif;color:var(--accent);font-size:.85rem;min-width:16px}
+.toc a:hover{color:var(--accent)}
+.methodology{background:var(--paper);border-left:3px solid var(--accent);padding:18px 22px;margin:28px 0;color:var(--muted);font-size:.93rem}
+.methodology h2{font-size:1rem;color:var(--ink);margin-bottom:6px}
+.chapter{margin:46px 0;scroll-margin-top:24px}
+.chapter-head{display:flex;align-items:baseline;gap:16px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:18px}
+.chapter-number{font-family:Georgia,serif;font-size:1.05rem;color:var(--accent);min-width:24px}
+.chapter p{margin:12px 0;font-size:1.02rem;line-height:1.78}
+.chapter ul,.chapter ol{margin:12px 0;padding-left:24px}
+.chapter li{margin:7px 0}
+.chapter strong{font-weight:650}
+.chapter code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--accent-soft);padding:1px 5px;border-radius:5px}
+.table-wrap{overflow-x:auto;margin:18px 0}
+.chapter table{border-collapse:collapse;width:100%;min-width:480px;margin:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.chapter th,.chapter td{border-bottom:1px solid var(--line);padding:11px 13px;text-align:left;vertical-align:top;font-size:.94rem}
+.chapter th{background:var(--accent-soft);color:var(--accent);font-size:.78rem;text-transform:uppercase;letter-spacing:.08em}
+.chapter tr:last-child td{border-bottom:0}
+.chapter blockquote{margin:18px 0;padding:16px 20px;border-left:3px solid var(--accent);background:var(--paper);border-radius:0 12px 12px 0;color:var(--muted);font-size:1.02rem}
+.callout{margin:18px 0;padding:14px 18px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-soft)}
+.cite{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;padding:0 5px;margin:0 2px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:.7rem;font-weight:700;text-decoration:none;vertical-align:super;line-height:1}
+.cite:hover{background:var(--accent);color:var(--paper)}
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:40px 0}
+.note-card:only-child{grid-column:1/-1}
+.note-card{border:1px solid var(--line);border-radius:16px;padding:20px 22px;background:var(--paper)}
+.note-card h2{font-size:1.12rem;margin-bottom:8px}
+.note-card p{margin:0;color:var(--muted);font-size:.95rem;line-height:1.65}
+.note-warn{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
+.note-warn h2{color:var(--warn)}
+.conclusion{margin:40px 0;padding:26px 28px;border-radius:var(--radius);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line))}
+.conclusion p{margin:10px 0 0;font-size:1.08rem;line-height:1.72}
+.sources{margin-top:52px;border-top:1px solid var(--line);padding-top:30px}
+.source-list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
+.source-item{display:flex;gap:14px;align-items:flex-start;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.source-index{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:.8rem}
+.source-body{min-width:0}
+.source-title{display:block;color:var(--ink);text-decoration:none;font-weight:600;font-size:.96rem;line-height:1.4}
+.source-title:hover{color:var(--accent)}
+.source-meta{color:var(--muted);font-size:.78rem;margin-top:3px}
+.source-url{color:var(--muted);font-size:.76rem;margin-top:5px;overflow-wrap:anywhere}
+.footer{margin-top:42px;color:var(--muted);font-size:.78rem;text-align:center}
 a{color:var(--accent)}
-@media print{body{background:#fff;color:#000}main{max-width:none;padding:0}.toc{break-after:page}}
+@media (max-width:720px){
+  .report{padding:32px 16px 56px}
+  .meta-grid{grid-template-columns:1fr 1fr}
+  .toc ol{grid-template-columns:1fr}
+  .notes{grid-template-columns:1fr}
+  .takeaways,.toc,.conclusion{padding:20px}
+}
+@media print{
+  body{background:#fff;color:#000}
+  .report{max-width:none;padding:0}
+  .hero{border-bottom:2px solid #000}
+  .takeaways,.toc,.methodology,.note-card,.conclusion,.source-item{box-shadow:none;background:#fff;border:1px solid #bbb}
+  .chapter{break-inside:avoid}
+  .cite{background:none;color:#000;border:1px solid #999}
+  a{color:#000;text-decoration:none}
+}
 </style>
 </head>
-<body><main>
+<body><div class="report">
 $body
-</main></body>
+</div></body>
 </html>"""
     }
 
-    private fun renderHtmlBlock(block: ReportBlock): String = when (block.type) {
+    private fun renderHtmlBlock(
+        block: ReportBlock,
+        sources: Map<Int, ResearchSource>
+    ): String = when (block.type) {
         "bullets" -> "<ul>${block.items.joinToString("") {
-            "<li>${escapeHtml(it)}${htmlCitations(block.citations)}</li>"
+            "<li>${richText(it, block.citations, sources)}</li>"
         }}</ul>"
         "table" -> buildString {
-            append("<table><thead><tr>")
+            append("<div class=\"table-wrap\"><table><thead><tr>")
             block.columns.forEach { append("<th>${escapeHtml(it)}</th>") }
             append("</tr></thead><tbody>")
             block.rows.forEach { row ->
                 append("<tr>")
-                row.forEach { append("<td>${escapeHtml(it)}</td>") }
+                row.forEach { append("<td>${richText(it, emptyList(), sources)}</td>") }
                 append("</tr>")
             }
-            append("</tbody></table>")
+            append("</tbody></table></div>")
         }
-        "quote" -> "<blockquote>${escapeHtml(block.text)}${htmlCitations(block.citations)}</blockquote>"
-        "callout" -> "<div class=\"callout\">${escapeHtml(block.text)}${htmlCitations(block.citations)}</div>"
-        else -> "<p>${escapeHtml(block.text)}${htmlCitations(block.citations)}</p>"
+        "quote" -> "<blockquote>${richText(block.text, block.citations, sources)}</blockquote>"
+        "callout" -> "<div class=\"callout\">${richText(block.text, block.citations, sources)}</div>"
+        else -> "<p>${richText(block.text, block.citations, sources)}</p>"
     }
 
     // ─────────────────────── DOCX / PPTX ───────────────────────
@@ -619,10 +801,142 @@ $body
     private fun citations(numbers: List<Int>): String =
         if (numbers.isEmpty()) "" else " " + numbers.joinToString(" ") { "[$it]" }
 
-    private fun htmlCitations(numbers: List<Int>): String =
-        if (numbers.isEmpty()) "" else " " + numbers.joinToString(" ") {
-            "<sup><a href=\"#source-$it\">[$it]</a></sup>"
+    private fun withCitations(text: String, numbers: List<Int>): String {
+        val body = text.trim()
+        if (numbers.isEmpty()) return body
+        val missing = numbers.filterNot { body.contains("[$it]") }
+        return if (missing.isEmpty()) {
+            body
+        } else {
+            "$body ${missing.joinToString(" ") { "[$it]" }}"
         }
+    }
+
+    private fun mdCell(value: String): String = value
+        .replace("|", "\\|")
+        .replace("\n", " ")
+        .trim()
+
+    private fun summaryPoints(text: String, limit: Int = 5): List<String> {
+        val cleaned = text.replace("\r", "").trim()
+        if (cleaned.isBlank()) return emptyList()
+        val lines = cleaned.split(Regex("\\n+"))
+            .map { cleanSummaryPoint(it) }
+            .filter { it.length > 24 }
+        val points = if (lines.size >= 2) {
+            lines.take(limit)
+        } else {
+            cleaned.split(Regex("(?<=[.!?])\\s+"))
+                .map { cleanSummaryPoint(it) }
+                .filter { it.length > 24 }
+                .take(limit)
+        }
+        return if (points.size >= 2) points else listOf(cleanSummaryPoint(cleaned).take(600))
+    }
+
+    private fun cleanSummaryPoint(raw: String): String {
+        var value = raw.trim()
+            .replace(Regex("^[-–—•*\\s]+"), "")
+            .replace(Regex("\\s+\\d{1,3}\\s+\\.$"), ".")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val leadingCitations = Regex("^((?:\\[\\d{1,3}]\\s*)+)(.*)$").find(value)
+        if (leadingCitations != null && leadingCitations.groupValues[2].isNotBlank()) {
+            value = leadingCitations.groupValues[2].trim() + " " +
+                leadingCitations.groupValues[1].trim()
+        }
+        return value
+    }
+
+    private fun questionLine(title: String, subtitle: String, question: String): String? {
+        val value = question.trim()
+        if (value.isBlank()) return null
+        if (title.contains(value, ignoreCase = true)) return null
+        if (subtitle.contains(value, ignoreCase = true)) return null
+        return value
+    }
+
+    private fun readingMinutes(report: ReportDocument): Int {
+        val text = buildString {
+            append(report.title).append(' ')
+            append(report.executiveSummary).append(' ')
+            append(report.methodology).append(' ')
+            report.sections.forEach { section ->
+                append(section.heading).append(' ')
+                section.blocks.forEach { block ->
+                    append(block.text).append(' ')
+                    append(block.items.joinToString(" ")).append(' ')
+                    append(block.rows.joinToString(" ") { it.joinToString(" ") }).append(' ')
+                }
+            }
+            append(report.contradictions).append(' ')
+            append(report.limitations).append(' ')
+            append(report.conclusion)
+        }
+        val words = text.split(Regex("\\s+")).count { it.isNotBlank() }
+        return (words / 180).coerceAtLeast(1)
+    }
+
+    private fun richText(
+        text: String,
+        citations: List<Int>,
+        sources: Map<Int, ResearchSource>
+    ): String {
+        var html = escapeHtml(text.trim())
+        html = html.replace(Regex("(?m)^#{1,6}\\s*"), "")
+        html = html.replace(Regex("!\\[([^\\]]*)]\\(([^)]*)\\)"), "")
+        html = html.replace(Regex("\\*\\*(.+?)\\*\\*")) {
+            "<strong>${it.groupValues[1]}</strong>"
+        }
+        html = html.replace(
+            Regex("(?<![\\p{L}\\p{N}*])\\*([^*\\n]{1,400})\\*(?![*])")
+        ) {
+            "<em>${it.groupValues[1]}</em>"
+        }
+        html = html.replace(
+            Regex("(?<![\\p{L}\\p{N}_])_([^_\\n]{1,400})_(?![\\p{L}\\p{N}_])")
+        ) {
+            "<em>${it.groupValues[1]}</em>"
+        }
+        html = html.replace(Regex("`([^`\\n]+)`")) {
+            "<code>${it.groupValues[1]}</code>"
+        }
+        html = html.replace(
+            Regex("\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)")
+        ) {
+            """<a href="${it.groupValues[2]}" target="_blank" rel="noopener noreferrer">${it.groupValues[1]}</a>"""
+        }
+        html = html.replace(Regex("\\[([0-9]+)]")) { match ->
+            val number = match.groupValues[1].toIntOrNull()
+            val source = number?.let { sources[it] }
+            if (number == null || source == null) {
+                match.value
+            } else {
+                val title = escapeHtml(source.title)
+                """<a class="cite" href="#source-$number" title="$title">$number</a>"""
+            }
+        }
+        html = html.replace(Regex("\\s+\\d{1,3}\\s+\\.(?=\\s|$)"), ".")
+        val missing = citations.filterNot { text.contains("[$it]") }
+        if (missing.isNotEmpty()) {
+            html += " " + missing.joinToString(" ") { number ->
+                val source = sources[number]
+                if (source == null) {
+                    "<span class=\"cite\">$number</span>"
+                } else {
+                    """<a class="cite" href="#source-$number" title="${escapeHtml(source.title)}">$number</a>"""
+                }
+            }
+        }
+        return html.replace("\n", "<br>")
+    }
+
+    private fun sourceDomain(source: ResearchSource): String {
+        if (source.site.isNotBlank()) return source.site
+        return runCatching {
+            java.net.URI(source.url).host?.removePrefix("www.").orEmpty()
+        }.getOrDefault(source.url.take(80))
+    }
 
     private fun splitPoints(text: String, limit: Int): List<String> {
         return text.split(Regex("(?<=[.!?])\\s+"))
@@ -638,6 +952,20 @@ $body
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
         .replace("'", "&#39;")
+
+    private fun sourcesWord(count: Int, language: String): String {
+        if (language.lowercase().startsWith("en")) {
+            return if (count == 1) "source" else "sources"
+        }
+        val mod100 = count % 100
+        val mod10 = count % 10
+        return when {
+            mod100 in 11..14 -> "источников"
+            mod10 == 1 -> "источник"
+            mod10 in 2..4 -> "источника"
+            else -> "источников"
+        }
+    }
 
     private fun formatDate(timestamp: Long): String =
         SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))

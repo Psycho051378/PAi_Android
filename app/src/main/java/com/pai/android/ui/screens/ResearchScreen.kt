@@ -31,6 +31,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -448,11 +449,12 @@ private fun ResearchDetailsDialog(
             ) {
                 Text(
                     text = session.brief.question,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "${statusLabel(session.status)} · ${session.stage}",
+                    text = "${statusLabel(session.status)} · " +
+                        depthLabel(session.brief.depth) + " · " + session.stage,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -471,30 +473,78 @@ private fun ResearchDetailsDialog(
                         modifier = Modifier.padding(top = 6.dp)
                     )
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "${stringResource(R.string.research_sources)}: ${session.sources.size} · " +
-                        "${stringResource(R.string.research_evidence)}: ${session.evidence.size}",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                session.sources.take(20).forEach { source ->
-                    Column(modifier = Modifier.padding(top = 8.dp)) {
+
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        text = "${stringResource(R.string.research_sources)}: ${session.sources.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${stringResource(R.string.research_evidence)}: ${session.evidence.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                if (session.sources.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = stringResource(R.string.research_sources),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    val sourceDateFormat = remember {
+                        SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
+                    }
+                    session.sources.take(12).forEachIndexed { index, source ->
+                        Row(modifier = Modifier.padding(top = 10.dp)) {
+                            Text(
+                                text = "${index + 1}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.width(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = source.title.ifBlank { source.site },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = source.site.ifBlank { stringResource(R.string.research_source_fallback) } + " · " +
+                                        sourceDateFormat.format(Date(source.fetchedAt)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (source.url.startsWith("http")) {
+                                    Text(
+                                        text = source.url,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (session.sources.size > 12) {
                         Text(
-                            text = source.title.ifBlank { source.site },
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = source.url,
+                            text = "+${session.sources.size - 12}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.padding(top = 6.dp)
                         )
                     }
                 }
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider()
                 Spacer(Modifier.height(12.dp))
                 if (session.reports.isEmpty()) {
                     Text(
@@ -505,7 +555,8 @@ private fun ResearchDetailsDialog(
                 } else {
                     Text(
                         text = stringResource(R.string.research_reports),
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     session.reports.entries.sortedBy { it.key }.forEach { (format, path) ->
                         OutlinedButton(
@@ -514,7 +565,11 @@ private fun ResearchDetailsDialog(
                                 .fillMaxWidth()
                                 .padding(top = 6.dp)
                         ) {
-                            Text("${format.uppercase()} · $path")
+                            Text(
+                                text = "${format.uppercase()} · " +
+                                    path.substringAfterLast('/'),
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                     }
                 }
@@ -526,6 +581,13 @@ private fun ResearchDetailsDialog(
             }
         }
     )
+}
+
+@Composable
+private fun depthLabel(depth: String): String = when (depth.lowercase()) {
+    "quick" -> stringResource(R.string.research_depth_quick)
+    "deep" -> stringResource(R.string.research_depth_deep)
+    else -> stringResource(R.string.research_depth_standard)
 }
 
 @Composable

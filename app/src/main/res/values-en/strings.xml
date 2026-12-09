@@ -929,6 +929,7 @@
     <string name="chat_list_new_chat_desc">A regular conversation with the agent</string>
     <string name="chat_list_new_research">Research</string>
     <string name="chat_list_new_research_desc">Deep search and a report with sources</string>
+    <string name="research_source_fallback">source</string>
     <string name="research_title">Research</string>
     <string name="research_intro">The agent runs several search rounds, fetches sources, extracts evidence with quotes and builds a report. Export to MD, HTML, DOCX, PPTX, PDF and XLSX.</string>
     <string name="research_new">New research</string>

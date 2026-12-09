@@ -79,12 +79,13 @@ class ResearchSkill @Inject constructor(
             language = params["language"]?.toString()?.takeIf { it.isNotBlank() } ?: "ru",
             formats = formats,
             maxSources = (params["max_sources"] as? Number)?.toInt() ?: 0,
-            deadlineMinutes = (params["deadline_minutes"] as? Number)?.toInt() ?: 15
+            deadlineMinutes = (params["deadline_minutes"] as? Number)?.toInt() ?: 0
         )
         val session = repository.create(brief)
         ResearchWorker.enqueue(context, session.id)
 
-        val timeoutMs = (brief.deadlineMinutes.coerceIn(3, 45) + 3) * 60_000L
+        val preset = ResearchPresets.forDepth(brief.depth, brief.deadlineMinutes)
+        val timeoutMs = (preset.deadlineMinutes.coerceIn(3, 45) + 3) * 60_000L
         val deadline = System.currentTimeMillis() + timeoutMs
         var current = session
         while (System.currentTimeMillis() < deadline) {

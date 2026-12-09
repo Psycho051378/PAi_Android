@@ -8,6 +8,7 @@ import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,6 +91,32 @@ class ReportRendererInstrumentedTest {
         assertTrue(html.contains("<!doctype html>"))
         assertTrue(html.contains("href=\"#source-1\""))
         assertTrue(html.contains("https://example.com/report"))
+    }
+
+    @Test
+    fun htmlFormatsMarkdownAndSkipsRepeatedQuestion() {
+        val session = sampleSession()
+        val sources = session.sources.mapIndexed { index, source ->
+            ReportRenderer.NumberedSource(index + 1, source)
+        }
+        val report = session.report!!.copy(
+            title = "Исследование: Тестовый вопрос",
+            subtitle = "Дайджест подтверждённых фрагментов",
+            executiveSummary = "Первый подтверждённый факт из источника [1].\n" +
+                "Второй *важный* факт также подтверждён источником [1]."
+        )
+
+        val html = renderer.renderHtml(report, sources, "Тестовый вопрос")
+        assertFalse(html.contains("class=\"question\""))
+        assertTrue(html.contains("<em>важный</em>"))
+        assertFalse(html.contains("*важный*"))
+        assertTrue(html.contains("<li>Первый подтверждённый факт"))
+        assertTrue(html.contains("<li>Второй "))
+
+        val markdown = renderer.renderMarkdown(report, sources, "Тестовый вопрос")
+        assertFalse(markdown.contains("Вопрос исследования"))
+        assertTrue(markdown.contains("Первый подтверждённый факт"))
+        assertTrue(markdown.contains("Второй *важный* факт"))
     }
 
     @Test

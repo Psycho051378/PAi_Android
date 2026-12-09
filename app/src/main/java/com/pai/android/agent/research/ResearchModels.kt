@@ -34,7 +34,8 @@ data class ResearchBrief(
     val formats: List<String> = listOf("md", "html", "docx"),
     /** 0 — взять пресет глубины. */
     val maxSources: Int = 0,
-    val deadlineMinutes: Int = 15,
+    /** 0 — взять дедлайн из пресета глубины. */
+    val deadlineMinutes: Int = 0,
     val includeLocalRag: Boolean = true
 )
 
