@@ -51,9 +51,12 @@
 - **Notification listener** — Real-time notification processing with importance scoring
 - **Context engine** — Circular buffer of recent events fed to AI for contextual awareness
 - **Notification system status** — Always included in AI context: listener active, proactive mode, forward-to-chat, buffer size
+- **Screen control** — Accessibility-based `device_ui`: read a compact tree of the active window, click/type/scroll/swipe/tap by visible text, global navigation, wait, screenshots; password fields are blocked and mutating actions require approval
+- **Interactive browser** — `browser` opens a URL in the installed browser and reads/acts on the visible page through Accessibility for forms, logins, pagination and personal accounts; static pages stay on `web_fetch`
+- **Event automations** — rules that run an agent prompt or notification when a notification, SMS or battery event matches a package/sender/text filter, with cooldowns
 
 ### 🔐 Security & privacy
-- **Encrypted secrets** — Xiaomi MiIO and Yandex IoT tokens, MCP OAuth tokens, MCP auth headers, router and MQTT passwords are encrypted with Android Keystore; legacy plaintext Xiaomi tokens are migrated on startup
+- **Encrypted secrets** — Email account passwords, Xiaomi MiIO and Yandex IoT tokens, MCP OAuth tokens, MCP auth headers, router and MQTT passwords are encrypted with Android Keystore; legacy plaintext Xiaomi tokens and email accounts are migrated on read
 - **Scoped approvals** — Ask / Balanced / Autonomous policies per task, with Allow / Decline notifications for background work; scope rules cover rooms, devices, folders, MCP servers/tools and scheduled tasks, with expiry and an audit reason
 - **Action audit log** — Local log of auto-approved, confirmed, rejected and expired dangerous steps; secrets and message content are redacted
 - **Local data** — Memory, chats and the audit log stay on the device; cloud requests go only to the configured AI provider

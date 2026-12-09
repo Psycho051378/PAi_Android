@@ -1435,6 +1435,133 @@ object AppHelpCatalog {
                 If the phone is lost, change passwords and reissue tokens.
                 Where to find the log: Settings → Activity → Action log.
             """.trimIndent()
+        ),
+        HelpArticle(
+            id = "screen_control",
+            category = HelpCategory.SYSTEM,
+            route = null,
+            keywords = listOf(
+                "управление экраном", "экран", "accessibility", "специальные возможности",
+                "нажать", "клик", "ввод", "браузер", "screen control", "tap", "click",
+                "browser", "device_ui", "автоматизация приложений"
+            ),
+            titleRu = "Управление экраном и браузер",
+            titleEn = "Screen control and browser",
+            summaryRu = "Как агент читает экран, нажимает элементы и работает в браузере.",
+            summaryEn = "How the agent reads the screen, taps elements and works in the browser.",
+            bodyRu = """
+                PAI может работать с любым приложением через системную службу
+                «Управление экраном» (Accessibility). Это не сценарии под конкретные
+                приложения, а примитивы: снимок экрана, нажатие, ввод, прокрутка,
+                свайп, системные кнопки, ожидание текста и скриншот.
+
+                Как включить:
+                1. Настройки → Специальные возможности (Accessibility).
+                2. Найдите PAI → «Управление экраном».
+                3. Включите службу и подтвердите системный запрос.
+
+                Как это использует агент:
+                • сначала делает snapshot — компактное дерево активного окна;
+                • затем нажимает по видимому тексту/описанию/id, а не по координатам;
+                • после действия снова читает экран и проверяет результат;
+                • для сайтов использует навык browser: open → read/snapshot → click/type;
+                • для статей и справки остаются web_search и web_fetch.
+
+                Безопасность:
+                • поля паролей не читаются и не заполняются;
+                • нажатия и ввод требуют подтверждения, пока в настройках
+                  подтверждений не разрешены внешние действия;
+                • перед покупкой, оплатой, удалением или отправкой сообщения
+                  агент обязан спросить пользователя.
+
+                Если служба выключена, команда device_ui может открыть настройки
+                Accessibility и объяснить, что включить.
+            """.trimIndent(),
+            bodyEn = """
+                PAI can operate any app through Android Accessibility. This is not a set
+                of app-specific scripts, but primitives: screen snapshot, tap, type,
+                scroll, swipe, global navigation, wait for text and screenshot.
+
+                How to enable:
+                1. Settings → Accessibility.
+                2. Find PAI → "Screen control".
+                3. Enable the service and confirm the system prompt.
+
+                How the agent uses it:
+                • first takes a snapshot — a compact tree of the active window;
+                • then taps by visible text/description/id instead of coordinates;
+                • reads the screen again after an action to verify the result;
+                • for websites uses the browser skill: open → read/snapshot → click/type;
+                • static articles still use web_search and web_fetch.
+
+                Safety:
+                • password fields are never read or filled;
+                • taps and typing require approval unless external actions are
+                  auto-approved in settings;
+                • before a purchase, payment, deletion or sending a message the
+                  agent must ask the user.
+
+                If the service is off, device_ui can open Accessibility settings
+                and explain what to enable.
+            """.trimIndent()
+        ),
+        HelpArticle(
+            id = "automation",
+            category = HelpCategory.DATA,
+            route = null,
+            keywords = listOf(
+                "автоматизация", "automation", "когда", "событие", "уведомление",
+                "sms", "батарея", "зарядка", "правило", "trigger", "notification"
+            ),
+            titleRu = "Событийные автоматизации",
+            titleEn = "Event automations",
+            summaryRu = "Правила «когда X — сделай Y» для уведомлений, SMS и батареи.",
+            summaryEn = "When-X-then-Y rules for notifications, SMS and battery.",
+            bodyRu = """
+                Автоматизации запускают агента или уведомление по событию, а не по
+                расписанию. Расписание и cron остаются в «Задачах» (task_scheduler).
+
+                Поддерживаемые события:
+                • notification — входящее уведомление; фильтр по пакету и тексту;
+                • sms — входящее SMS; фильтр по отправителю и тексту;
+                • battery — charging, discharging, low, okay;
+                • wifi и app — зарезервированы для следующих версий.
+
+                Примеры:
+                • «когда придёт SMS от банка со словом перевод — уведоми меня»;
+                • «когда Telegram пришлёт сообщение со словом срочно — запусти агента»;
+                • «когда поставлю на зарядку — напомни проверить задачи».
+
+                Создание: попросите агента «создай автоматизацию…» либо используйте
+                навык automation с command=add, trigger, filter, contains и prompt
+                или notification_text. cooldown_minutes защищает от повторов.
+
+                Правила хранятся локально. Запуск агента идёт через тот же
+                supervised-рантайм, что и фоновые задачи, поэтому опасные действия
+                по-прежнему требуют подтверждения.
+            """.trimIndent(),
+            bodyEn = """
+                Automations run the agent or post a notification on an event, not on a
+                schedule. Schedules and cron stay in Tasks (task_scheduler).
+
+                Supported events:
+                • notification — incoming notification; filter by package and text;
+                • sms — incoming SMS; filter by sender and text;
+                • battery — charging, discharging, low, okay;
+                • wifi and app — reserved for later versions.
+
+                Examples:
+                • "when a bank SMS contains transfer — notify me";
+                • "when Telegram receives a message containing urgent — run the agent";
+                • "when I plug in the charger — remind me to review tasks".
+
+                Create with natural language ("create an automation…") or the
+                automation skill: command=add, trigger, filter, contains and either
+                prompt or notification_text. cooldown_minutes prevents repeats.
+
+                Rules are local. Agent runs use the same supervised runtime as
+                background tasks, so dangerous actions still require approval.
+            """.trimIndent()
         )
     )
 
