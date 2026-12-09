@@ -56,7 +56,24 @@ class AgentActionPolicy @Inject constructor() {
                     "notif_listener", "clipboard", "maps", "device_sensors",
                     "document_analysis", "project_analyzer"
                 )
-                if (tools.isEmpty() || tools.all { it in readOnly }) {
+                val rawSkills = params["allowed_skills"]
+                val skills = when (rawSkills) {
+                    is List<*> -> rawSkills.mapNotNull { it?.toString()?.trim()?.lowercase() }
+                    null -> emptyList()
+                    else -> rawSkills.toString()
+                        .removeSurrounding("[", "]")
+                        .replace("\"", "")
+                        .replace("'", "")
+                        .split(',', ';', ' ')
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotBlank() }
+                }
+                val readOnlySkills = setOf(
+                    "web_search", "web_fetch", "weather", "location", "app_help"
+                )
+                if ((tools.isEmpty() || tools.all { it in readOnly }) &&
+                    (skills.isEmpty() || skills.all { it in readOnlySkills })
+                ) {
                     decision(StepEffect.READ, RiskLevel.MEDIUM, false, "параллельное чтение/исследование")
                 } else {
                     decision(

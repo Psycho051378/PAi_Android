@@ -245,6 +245,18 @@ class AgentActionPolicyTest {
                 mapOf("tasks" to listOf("a"), "allowed_tools" to listOf("file_system"))
             ).requiresApproval
         )
+        assertFalse(
+            policy.classify(
+                "delegate",
+                mapOf("tasks" to listOf("a"), "allowed_skills" to listOf("web_fetch"))
+            ).requiresApproval
+        )
+        assertTrue(
+            policy.classify(
+                "delegate",
+                mapOf("tasks" to listOf("a"), "allowed_skills" to listOf("browser"))
+            ).requiresApproval
+        )
     }
 
     @Test

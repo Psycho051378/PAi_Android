@@ -1525,16 +1525,22 @@ object AppHelpCatalog {
                 • notification — входящее уведомление; фильтр по пакету и тексту;
                 • sms — входящее SMS; фильтр по отправителю и тексту;
                 • battery — charging, discharging, low, okay;
-                • wifi и app — зарезервированы для следующих версий.
+                • wifi — подключение/отключение; фильтр по SSID или слову disconnected
+                  (для SSID нужно разрешение на геолокацию);
+                • app — выход приложения на передний план; работает, когда включено
+                  «Управление экраном», фильтр — имя пакета.
 
                 Примеры:
                 • «когда придёт SMS от банка со словом перевод — уведоми меня»;
                 • «когда Telegram пришлёт сообщение со словом срочно — запусти агента»;
-                • «когда поставлю на зарядку — напомни проверить задачи».
+                • «когда подключусь к HomeWiFi — напомни проверить задачи»;
+                • «когда откроется приложение банка — не делай ничего, просто уведоми».
 
-                Создание: попросите агента «создай автоматизацию…» либо используйте
-                навык automation с command=add, trigger, filter, contains и prompt
-                или notification_text. cooldown_minutes защищает от повторов.
+                Создание: попросите агента «создай автоматизацию…» либо откройте
+                Задачи → иконка молнии: список правил, переключатели, запуск,
+                удаление и форма добавления. В навыке automation: command=add,
+                trigger, filter, contains и prompt или notification_text.
+                cooldown_minutes защищает от повторов.
 
                 Правила хранятся локально. Запуск агента идёт через тот же
                 supervised-рантайм, что и фоновые задачи, поэтому опасные действия
@@ -1548,16 +1554,21 @@ object AppHelpCatalog {
                 • notification — incoming notification; filter by package and text;
                 • sms — incoming SMS; filter by sender and text;
                 • battery — charging, discharging, low, okay;
-                • wifi and app — reserved for later versions.
+                • wifi — connect/disconnect; filter by SSID or the word disconnected
+                  (SSID requires location permission);
+                • app — an app comes to the foreground; works while Screen control is
+                  enabled, filter is the package name.
 
                 Examples:
                 • "when a bank SMS contains transfer — notify me";
                 • "when Telegram receives a message containing urgent — run the agent";
-                • "when I plug in the charger — remind me to review tasks".
+                • "when I connect to HomeWiFi — remind me to review tasks";
+                • "when the banking app opens — just notify me".
 
-                Create with natural language ("create an automation…") or the
-                automation skill: command=add, trigger, filter, contains and either
-                prompt or notification_text. cooldown_minutes prevents repeats.
+                Create with natural language ("create an automation…") or open
+                Tasks → lightning icon: rule list, toggles, run, delete and an add
+                form. In the automation skill: command=add, trigger, filter, contains
+                and either prompt or notification_text. cooldown_minutes prevents repeats.
 
                 Rules are local. Agent runs use the same supervised runtime as
                 background tasks, so dangerous actions still require approval.

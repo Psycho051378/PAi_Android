@@ -299,6 +299,24 @@
 
     <!-- SchedulerTasksScreen -->
     <string name="scheduler_title">Scheduled Tasks</string>
+    <string name="automation_title">Automations</string>
+    <string name="automation_empty">No rules yet. Add a reaction to a notification, SMS, Wi-Fi or charging event.</string>
+    <string name="automation_add">Add rule</string>
+    <string name="automation_name">Name</string>
+    <string name="automation_trigger">Event</string>
+    <string name="automation_filter">Filter: package, sender or SSID</string>
+    <string name="automation_contains">Contains text</string>
+    <string name="automation_prompt">Agent prompt</string>
+    <string name="automation_notification">Notification text</string>
+    <string name="automation_cooldown">Cooldown between runs, min</string>
+    <string name="automation_run">Run</string>
+    <string name="automation_enabled">Enabled</string>
+    <string name="automation_hint">Fill in either the prompt or the notification text.</string>
+    <string name="automation_trigger_notification">Notification</string>
+    <string name="automation_trigger_sms">SMS</string>
+    <string name="automation_trigger_battery">Battery</string>
+    <string name="automation_trigger_wifi">Wi-Fi</string>
+    <string name="automation_trigger_app">App</string>
     <string name="scheduler_empty">No scheduled tasks</string>
     <string name="scheduler_add_task">Add task</string>
     <string name="scheduler_delete_title">Delete task</string>

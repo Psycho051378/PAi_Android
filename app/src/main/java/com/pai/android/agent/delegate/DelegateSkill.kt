@@ -5,8 +5,13 @@ import com.pai.android.agent.Intent
 import com.pai.android.agent.ReActAgent
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.Skill
+import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ToolRegistry
+import com.pai.android.agent.capability.Capability
+import com.pai.android.agent.capability.SkillCapability
+import com.pai.android.agent.capability.ToolCapability
+import com.pai.android.agent.runtime.AgentActionPolicy
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +28,9 @@ import kotlinx.coroutines.withTimeout
 @Singleton
 class DelegateSkill @Inject constructor(
     private val reactAgent: ReActAgent,
-    private val toolRegistry: ToolRegistry
+    private val toolRegistry: ToolRegistry,
+    private val skillRegistry: SkillRegistry,
+    private val actionPolicy: AgentActionPolicy
 ) : Skill {
 
     override val name: String = "delegate"
@@ -55,6 +62,11 @@ class DelegateSkill @Inject constructor(
               "items": {"type": "string"},
               "description": "Tool allowlist. Default: web_search, web_fetch. Use only read-oriented tools unless the user explicitly asked for writes."
             },
+            "allowed_skills": {
+              "type": "array",
+              "items": {"type": "string"},
+              "description": "Optional skill allowlist (web_fetch, web_search, weather, location, app_help, rag, office, diagram, email, calendar, contacts, browser). Dangerous commands still stop for approval."
+            },
             "parallel": {"type": "boolean", "description": "Run subtasks in parallel, default true."},
             "max_steps": {"type": "integer", "description": "Max ReAct steps per sub-agent, default 12."},
             "timeout_minutes": {"type": "integer", "description": "Per-subtask timeout, default 5 minutes."}
@@ -71,17 +83,32 @@ class DelegateSkill @Inject constructor(
         if (tasks.size > 4) {
             return SkillResult.Error("Максимум 4 суб-агента за один вызов, получено ${tasks.size}")
         }
-        val requested = parseTools(params["allowed_tools"])
-        val available = toolRegistry.getToolNames()
-        val allowed = (requested.ifEmpty { DEFAULT_TOOLS })
-            .filter { it in available }
-            .toSet()
-        if (allowed.isEmpty()) {
+        val requestedTools = parseTools(params["allowed_tools"])
+        val requestedSkills = parseTools(params["allowed_skills"])
+        val toolNames = if (requestedTools.isEmpty() && requestedSkills.isEmpty()) {
+            DEFAULT_TOOLS
+        } else {
+            requestedTools.filter { it in toolRegistry.getToolNames() }.toSet()
+        }
+        val knownSkills = requestedSkills.filter { it in SUBAGENT_SAFE_SKILLS }
+        val capabilities = buildList {
+            toolNames.forEach { name ->
+                toolRegistry.getTool(name)?.let { add(ToolCapability(it)) }
+            }
+            knownSkills.forEach { name ->
+                skillRegistry.getSkill(name)
+                    ?.takeIf { it.getToolSchema() != null }
+                    ?.let { add(SkillCapability(it, actionPolicy)) }
+            }
+        }.distinctBy { it.name }
+        if (capabilities.isEmpty()) {
             return SkillResult.Error(
-                "Ни один из инструментов не зарегистрирован: ${requested.joinToString()}",
-                details = "Доступны: ${available.sorted().joinToString()}"
+                "Ни один из запрошенных инструментов/навыков не доступен",
+                details = "tools: ${requestedTools.joinToString()}; skills: ${requestedSkills.joinToString()}. " +
+                    "Доступные навыки для суб-агентов: ${SUBAGENT_SAFE_SKILLS.sorted().joinToString()}"
             )
         }
+        val allowedNames = capabilities.map { it.name }.toSet()
         val goal = params["goal"]?.toString()?.trim().orEmpty()
         val sharedContext = params["context"]?.toString()?.trim().orEmpty().take(4_000)
         val maxSteps = intParam(params, "max_steps")?.coerceIn(5, 30) ?: 12
@@ -99,12 +126,14 @@ class DelegateSkill @Inject constructor(
         val results = if (parallel) {
             supervisorScope {
                 tasks.mapIndexed { index, task ->
-                    async(Dispatchers.IO) { runOne(index, task, context, allowed, maxSteps, timeoutMs) }
+                    async(Dispatchers.IO) {
+                        runOne(index, task, context, capabilities, maxSteps, timeoutMs)
+                    }
                 }.awaitAll()
             }
         } else {
             tasks.mapIndexed { index, task ->
-                runOne(index, task, context, allowed, maxSteps, timeoutMs)
+                runOne(index, task, context, capabilities, maxSteps, timeoutMs)
             }
         }
 
@@ -131,7 +160,7 @@ class DelegateSkill @Inject constructor(
             mapOf(
                 "count" to results.size,
                 "succeeded" to succeeded,
-                "allowed_tools" to allowed.sorted(),
+                "allowed_tools" to allowedNames.sorted(),
                 "results" to results.map {
                     mapOf(
                         "task" to it.task,
@@ -148,7 +177,7 @@ class DelegateSkill @Inject constructor(
         index: Int,
         task: String,
         context: String,
-        allowed: Set<String>,
+        capabilities: List<Capability>,
         maxSteps: Int,
         timeoutMs: Long
     ): SubAgentResult {
@@ -158,7 +187,7 @@ class DelegateSkill @Inject constructor(
                     query = task,
                     context = context,
                     maxSteps = maxSteps,
-                    allowedTools = allowed
+                    capabilities = capabilities
                 )
             }
             when (response) {
@@ -240,5 +269,14 @@ class DelegateSkill @Inject constructor(
 
     companion object {
         private val DEFAULT_TOOLS = setOf("web_search", "web_fetch")
+
+        /**
+         * Навыки, которые можно отдавать суб-агенту. Опасные команды внутри
+         * них всё равно останавливаются SkillCapability по AgentActionPolicy.
+         */
+        private val SUBAGENT_SAFE_SKILLS = setOf(
+            "web_fetch", "web_search", "weather", "location", "app_help",
+            "rag", "office", "diagram", "email", "calendar", "contacts", "browser"
+        )
     }
 }

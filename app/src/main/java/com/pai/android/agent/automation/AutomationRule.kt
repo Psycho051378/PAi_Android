@@ -46,13 +46,16 @@ object AutomationMatcher {
     fun matches(rule: AutomationRule, source: String, text: String): Boolean {
         if (rule.filter.isNotBlank()) {
             val filter = rule.filter.trim()
-            val sourceMatches = if (rule.trigger == AutomationRule.TRIGGER_BATTERY) {
-                filter.split(',', ';')
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .any { it.equals(source, ignoreCase = true) }
-            } else {
-                source.contains(filter, ignoreCase = true)
+            val sourceMatches = when (rule.trigger) {
+                AutomationRule.TRIGGER_BATTERY ->
+                    filter.split(',', ';')
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .any { it.equals(source, ignoreCase = true) }
+                AutomationRule.TRIGGER_WIFI ->
+                    source.contains(filter, ignoreCase = true) ||
+                        text.contains(filter, ignoreCase = true)
+                else -> source.contains(filter, ignoreCase = true)
             }
             if (!sourceMatches) return false
         }

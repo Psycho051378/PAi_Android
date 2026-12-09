@@ -465,6 +465,24 @@
 
     <!-- SchedulerTasksScreen -->
     <string name="scheduler_title">Запланированные задачи</string>
+    <string name="automation_title">Автоматизации</string>
+    <string name="automation_empty">Правил пока нет. Добавьте реакцию на уведомление, SMS, Wi-Fi или зарядку.</string>
+    <string name="automation_add">Добавить правило</string>
+    <string name="automation_name">Название</string>
+    <string name="automation_trigger">Событие</string>
+    <string name="automation_filter">Фильтр: пакет, отправитель или SSID</string>
+    <string name="automation_contains">Содержит текст</string>
+    <string name="automation_prompt">Что сделать агенту</string>
+    <string name="automation_notification">Текст уведомления</string>
+    <string name="automation_cooldown">Пауза между срабатываниями, мин</string>
+    <string name="automation_run">Запустить</string>
+    <string name="automation_enabled">Включено</string>
+    <string name="automation_hint">Достаточно заполнить промпт или текст уведомления.</string>
+    <string name="automation_trigger_notification">Уведомление</string>
+    <string name="automation_trigger_sms">SMS</string>
+    <string name="automation_trigger_battery">Батарея</string>
+    <string name="automation_trigger_wifi">Wi-Fi</string>
+    <string name="automation_trigger_app">Приложение</string>
     <string name="scheduler_empty">Нет запланированных задач</string>
     <string name="scheduler_add_task">Добавить задачу</string>
     <string name="scheduler_delete_title">Удалить задачу</string>

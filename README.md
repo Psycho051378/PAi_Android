@@ -53,8 +53,8 @@
 - **Notification system status** — Always included in AI context: listener active, proactive mode, forward-to-chat, buffer size
 - **Screen control** — Accessibility-based `device_ui`: read a compact tree of the active window, click/type/scroll/swipe/tap by visible text, global navigation, wait, screenshots; password fields are blocked and mutating actions require approval
 - **Interactive browser** — `browser` opens a URL in the installed browser and reads/acts on the visible page through Accessibility for forms, logins, pagination and personal accounts; static pages stay on `web_fetch`
-- **Event automations** — rules that run an agent prompt or notification when a notification, SMS or battery event matches a package/sender/text filter, with cooldowns
-- **Parallel sub-agents** — up to four isolated ReAct workers with a shared goal/context and a per-subtask tool allowlist; read-only branches run without approval, write/external tools require it
+- **Event automations** — rules that run an agent prompt or notification when a notification, SMS, battery, Wi-Fi or app-foreground event matches a package/sender/SSID/text filter, with cooldowns; managed from the lightning icon on the Tasks screen or through the automation skill
+- **Parallel sub-agents** — up to four isolated ReAct workers with a shared goal/context, a tool allowlist and an optional skill allowlist through CapabilityScope; read-only branches run without approval, write/external capabilities stop for approval
 
 ### 🔐 Security & privacy
 - **Encrypted secrets** — Email account passwords, Xiaomi MiIO and Yandex IoT tokens, MCP OAuth tokens, MCP auth headers, router and MQTT passwords are encrypted with Android Keystore; legacy plaintext Xiaomi tokens and email accounts are migrated on read

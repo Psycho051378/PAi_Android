@@ -20,7 +20,8 @@ import javax.inject.Singleton
 @Singleton
 class AutomationSkill @Inject constructor(
     private val store: AutomationStore,
-    private val engine: AutomationEngine
+    private val engine: AutomationEngine,
+    private val wifiTriggerMonitor: WifiTriggerMonitor
 ) : Skill {
 
     override val name: String = "automation"
@@ -130,6 +131,7 @@ class AutomationSkill @Inject constructor(
             cooldownMinutes = intParam(params, "cooldown_minutes") ?: 5
         )
         store.upsert(rule)
+        wifiTriggerMonitor.refresh()
         return SkillResult.Success(
             "✅ Автоматизация создана: ${rule.name}\nID: ${rule.id}\n" +
                 "Триггер: ${rule.trigger}${if (rule.filter.isNotBlank()) " · ${rule.filter}" else ""}",
@@ -141,6 +143,7 @@ class AutomationSkill @Inject constructor(
     private fun remove(params: Map<String, Any>): SkillResult {
         val rule = findRule(params) ?: return SkillResult.Error(ruleNotFound(params))
         return if (store.remove(rule.id)) {
+            wifiTriggerMonitor.refresh()
             SkillResult.Success(
                 "Удалено: ${rule.name.ifBlank { rule.id }}",
                 mapOf("rule_id" to rule.id, "removed" to true),
@@ -154,6 +157,7 @@ class AutomationSkill @Inject constructor(
     private fun setEnabled(params: Map<String, Any>, enabled: Boolean): SkillResult {
         val rule = findRule(params) ?: return SkillResult.Error(ruleNotFound(params))
         store.upsert(rule.copy(enabled = enabled))
+        wifiTriggerMonitor.refresh()
         return SkillResult.Success(
             "${if (enabled) "Включено" else "Выключено"}: ${rule.name.ifBlank { rule.id }}",
             mapOf("rule_id" to rule.id, "enabled" to enabled),

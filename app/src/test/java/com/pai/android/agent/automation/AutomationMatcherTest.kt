@@ -37,6 +37,24 @@ class AutomationMatcherTest {
     }
 
     @Test
+    fun wifiMatchesSsidOrConnectionState() {
+        val bySsid = AutomationRule(
+            name = "home wifi",
+            trigger = AutomationRule.TRIGGER_WIFI,
+            filter = "HomeWiFi"
+        )
+        assertTrue(AutomationMatcher.matches(bySsid, "HomeWiFi", "connected"))
+        assertFalse(AutomationMatcher.matches(bySsid, "OfficeWiFi", "connected"))
+
+        val byState = AutomationRule(
+            name = "wifi lost",
+            trigger = AutomationRule.TRIGGER_WIFI,
+            filter = "disconnected"
+        )
+        assertTrue(AutomationMatcher.matches(byState, "HomeWiFi", "disconnected"))
+    }
+
+    @Test
     fun smsSenderFilterIsCaseInsensitive() {
         val rule = AutomationRule(
             name = "bank",

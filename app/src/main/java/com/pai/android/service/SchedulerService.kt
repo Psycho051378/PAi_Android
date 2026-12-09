@@ -11,6 +11,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.pai.android.MainActivity
 import com.pai.android.agent.TaskScheduler
+import com.pai.android.agent.automation.WifiTriggerMonitor
 import com.pai.android.data.repository.ProviderSettingsRepository
 import com.pai.android.data.repository.RoleRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -33,6 +34,9 @@ class SchedulerService : Service() {
     @Inject
     lateinit var roleRepository: RoleRepository
 
+    @Inject
+    lateinit var wifiTriggerMonitor: WifiTriggerMonitor
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -51,6 +55,7 @@ class SchedulerService : Service() {
                 runCatching { settingsRepository.initializeDefaultProviders() }
                 runCatching { roleRepository.initializeDefaultRoles() }
                 taskScheduler.start(serviceScope)
+                wifiTriggerMonitor.refresh()
             }
         }
         return START_STICKY
@@ -60,6 +65,7 @@ class SchedulerService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        wifiTriggerMonitor.stop()
         taskScheduler.stop()
         serviceScope.cancel()
         super.onDestroy()
