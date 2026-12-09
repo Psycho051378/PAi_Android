@@ -1294,10 +1294,14 @@ class ResearchCoordinator @Inject constructor(
     }
 
     private val subjectStopWords = setOf(
-        "as", "at", "on", "на", "в", "во", "с", "со", "по", "для", "из", "от", "до", "к", "ко",
-        "за", "над", "под", "про", "без", "при", "через", "после", "перед",
-        "около", "более", "менее", "и", "а", "но", "the", "and", "for", "with",
-        "in", "of", "to", "by", "from", "about", "around"
+        "a", "an", "as", "at", "on", "на", "в", "во", "с", "со", "по", "для",
+        "из", "от", "до", "к", "ко", "за", "над", "под", "про", "без", "при",
+        "через", "после", "перед", "около", "более", "менее", "и", "а", "но",
+        "или", "что", "это", "как", "какие", "какова", "нужно", "можно",
+        "также", "только", "the", "and", "for", "with", "in", "of", "to",
+        "by", "from", "about", "around", "estimates", "estimate", "projects",
+        "project", "projected", "said", "says", "according", "tight",
+        "expected", "expects", "report", "reports", "while", "which", "their"
     )
 
     private fun metricLabel(
@@ -2150,6 +2154,15 @@ class ResearchCoordinator @Inject constructor(
         if (point.geography.isNotBlank()) score += 1
         if (label.length in 3..40) score += 1
         if (label.any(Char::isDigit)) score -= 2
+        val labelWords = label.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+        if (labelWords > 4) score -= 1
+        if (labelLower.contains(':')) score -= 1
+        if (listOf(
+                "estimates", "projects", "tight", "said", "according", "expected"
+            ).any { labelLower.contains(it) }
+        ) {
+            score -= 2
+        }
         if (Regex(
                 "^(январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|" +
                     "октябр|ноябр|декабр|год|месяц|квартал|в |за |к |на )",
@@ -2372,8 +2385,37 @@ class ResearchCoordinator @Inject constructor(
             section.blocks.any { it.citations.isNotEmpty() }
         }
 
+    private fun decodeHtmlEntities(raw: String): String {
+        var value = raw
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&nbsp;", " ")
+            .replace("&#8220;", "\"")
+            .replace("&#8221;", "\"")
+            .replace("&#8216;", "'")
+            .replace("&#8217;", "'")
+            .replace("&#8212;", "—")
+            .replace("&#8211;", "–")
+            .replace("&#8230;", "…")
+        value = value.replace(Regex("&#x([0-9a-fA-F]+);")) { match ->
+            match.groupValues[1].toIntOrNull(16)
+                ?.let { code -> String(Character.toChars(code)) }
+                ?: match.value
+        }
+        value = value.replace(Regex("&#([0-9]+);")) { match ->
+            match.groupValues[1].toIntOrNull()
+                ?.let { code -> String(Character.toChars(code)) }
+                ?: match.value
+        }
+        return value
+    }
+
     private fun cleanEvidenceText(raw: String): String {
-        var value = raw.replace(Regex("\\s+"), " ").trim()
+        var value = decodeHtmlEntities(raw).replace(Regex("\\s+"), " ").trim()
         value = value.replace(
             Regex(
                 "^(quick answer|answer|short answer|короткий ответ|ответ)\\s*:\\s*",
@@ -2409,12 +2451,15 @@ class ResearchCoordinator @Inject constructor(
     private fun isJunkEvidence(text: String): Boolean {
         if (text.length < 40) return true
         if (ResearchPromptCleaner.isArtifactText(text)) return true
+        val replacements = text.count { it == '�' }
+        if (replacements >= 3 || replacements * 100 > text.length) return true
         val lower = text.lowercase()
         val hardJunk = listOf(
             "downside risk", "weekly spot", "spot board", "quick answer",
             "price tracking", "price tracker",
             "unsplash", "magnific", "источник:", "source:", "фото:", "image:",
-            "refreshed daily", "amazon creators api"
+            "refreshed daily", "amazon creators api", "поделитесь с друзьями",
+            "share with friends", "revised april", "updated with the latest"
         )
         if (hardJunk.any { lower.contains(it) }) return true
         if (looksLikeScrapedTable(text)) return true
@@ -2615,13 +2660,7 @@ class ResearchCoordinator @Inject constructor(
         }.getOrDefault(raw)
     }
 
-    private fun cleanSourceTitle(raw: String): String = raw
-        .replace("&amp;", "&")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
+    private fun cleanSourceTitle(raw: String): String = decodeHtmlEntities(raw)
         .replace(Regex("\\s+"), " ")
         .trim()
         .take(200)

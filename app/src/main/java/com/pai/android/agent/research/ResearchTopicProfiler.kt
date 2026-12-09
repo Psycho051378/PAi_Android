@@ -163,6 +163,9 @@ object ResearchTopicProfiler {
             "является", "являются", "имеет", "имеют", "происходит",
             "происходят", "зафиксировать", "учесть", "понять", "оценить",
             "сравнить", "выбрать", "наиболее", "обоснованы", "распределены",
+            "формируются", "формируется", "существуют", "существует",
+            "важны", "важно", "важен", "значимы", "значимо", "складываются",
+            "определяются", "зависят", "меняются",
             "should", "must", "need", "can", "could", "would", "is", "are"
         )
         var words = value.split(Regex("\\s+"))
@@ -175,7 +178,7 @@ object ResearchTopicProfiler {
         } else if (cutIndex > 1) {
             words = words.take(cutIndex)
         }
-        val selected = words.take(8).toMutableList()
+        val selected = words.take(12).toMutableList()
         while (selected.isNotEmpty() &&
             selected.last().lowercase(Locale.getDefault())
                 .trim(',', ':', ';', '—', '-') in stopTail
