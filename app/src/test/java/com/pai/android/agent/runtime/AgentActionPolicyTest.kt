@@ -221,6 +221,22 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `browser reading is free but form actions require approval`() {
+        assertFalse(policy.classify("browser", mapOf("command" to "open", "url" to "https://example.com")).requiresApproval)
+        assertFalse(policy.classify("browser", mapOf("command" to "read")).requiresApproval)
+        assertTrue(policy.classify("browser", mapOf("command" to "click", "target" to "Buy")).requiresApproval)
+        assertTrue(policy.classify("browser", mapOf("command" to "type", "value" to "hi")).requiresApproval)
+    }
+
+    @Test
+    fun `automation editing is local but running it needs approval`() {
+        assertFalse(policy.classify("automation", mapOf("command" to "list")).requiresApproval)
+        assertFalse(policy.classify("automation", mapOf("command" to "add")).requiresApproval)
+        assertFalse(policy.classify("automation", mapOf("command" to "disable")).requiresApproval)
+        assertTrue(policy.classify("automation", mapOf("command" to "run")).requiresApproval)
+    }
+
+    @Test
     fun `scheduler list is safe but mutations require approval`() {
         assertFalse(
             policy.classify("task_scheduler", mapOf("command" to "list")).requiresApproval

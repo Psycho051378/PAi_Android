@@ -37,6 +37,16 @@ class AgentActionPolicy @Inject constructor() {
             "deep_research" ->
                 decision(StepEffect.READ, RiskLevel.MEDIUM, false, "веб-исследование")
 
+            // Событийные правила: правка локальна, запуск может дёрнуть агента.
+            "automation" -> when (command) {
+                "list", "status" -> decision(StepEffect.READ, RiskLevel.LOW, false, "список автоматизаций")
+                "add", "remove", "delete", "enable", "disable" ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "правило автоматизации")
+                "run", "test" ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "запуск автоматизации")
+                else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "правило автоматизации")
+            }
+
             // Управление экраном: чтение безопасно, действия могут менять внешний мир.
             "device_ui" -> when (command) {
                 "status", "snapshot", "wait", "screenshot", "open_settings", "scroll" ->
@@ -53,6 +63,25 @@ class AgentActionPolicy @Inject constructor() {
                     RiskLevel.HIGH,
                     true,
                     "управление экраном телефона"
+                )
+            }
+
+            // Интерактивный браузер: открытие/чтение безопасно, ввод и клики — внешние.
+            "browser" -> when (command) {
+                "status", "read", "snapshot", "wait", "screenshot", "scroll", "back", "open" ->
+                    decision(StepEffect.READ, RiskLevel.MEDIUM, false, "чтение страницы")
+                "click", "type" ->
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.HIGH,
+                        true,
+                        "действие на веб-странице"
+                    )
+                else -> decision(
+                    StepEffect.EXTERNAL,
+                    RiskLevel.HIGH,
+                    true,
+                    "интерактивный браузер"
                 )
             }
 

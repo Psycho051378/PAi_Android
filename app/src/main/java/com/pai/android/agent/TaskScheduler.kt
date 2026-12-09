@@ -424,6 +424,25 @@ class TaskScheduler @Inject constructor(
         }
     }
 
+    /**
+     * Немедленный запуск произвольного промпта (событийная автоматизация).
+     * Задача не сохраняется в списке планировщика и не участвует в расписании.
+     */
+    suspend fun runPromptNow(
+        name: String,
+        prompt: String,
+        approvalMode: String = "BALANCED"
+    ): String? {
+        if (prompt.isBlank()) return null
+        val task = ScheduledTask(
+            id = "automation_${java.util.UUID.randomUUID()}",
+            name = name.ifBlank { "Automation" },
+            prompt = prompt,
+            approvalMode = approvalMode
+        )
+        return executeTask(task, System.currentTimeMillis(), deliver = true)
+    }
+
     private fun markAwaitingApproval(task: ScheduledTask, nowMs: Long) {
         updateTask(task.id) {
             it.copy(

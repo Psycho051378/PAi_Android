@@ -16,6 +16,7 @@ import com.pai.android.data.repository.AiRepository
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.ContextEngine
 import com.pai.android.agent.ProactiveTrigger
+import com.pai.android.agent.automation.AutomationEngine
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,9 @@ class NotificationListener : NotificationListenerService() {
 
     @Inject
     lateinit var proactiveNotifier: ProactiveNotifier
+
+    @Inject
+    lateinit var automationEngine: AutomationEngine
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var isConnected = false
@@ -130,6 +134,15 @@ class NotificationListener : NotificationListenerService() {
         val result = processEvent(event)
         if (result.shouldNotifyAgent) notifyAgent(event)
         if (result.shouldStore) storeEvent(event)
+        scope.launch {
+            runCatching {
+                automationEngine.onEvent(
+                    trigger = "notification",
+                    source = packageName,
+                    text = "${title.orEmpty()} ${text.orEmpty()}".trim()
+                )
+            }
+        }
 
         Log.d(TAG, "📬 $packageName: ${title ?: ""} — ${text?.take(50) ?: ""}")
     }

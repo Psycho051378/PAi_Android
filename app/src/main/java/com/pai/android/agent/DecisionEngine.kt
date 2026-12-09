@@ -1224,6 +1224,8 @@ listOf(
         "alarm" to "alarm",
         "rag" to "rag",
         "device_ui" to "device_ui",
+        "browser" to "browser",
+        "automation" to "automation",
         "device_sensors" to "tool_device_sensors"
     )
 
@@ -1255,6 +1257,8 @@ listOf(
 "- clipboard: read/write device clipboard content. Use action=read when user asks about clipboard/buffer. Provides actual text in clipboard.\n" +
 "- device_sensors: read phone hardware sensors (battery temperature, ambient temperature, light level, pressure, proximity, humidity). Use action=all for all sensors, or action=battery_temp / ambient_temp / light / pressure / proximity / humidity for specific one.\n" +
 "- device_ui: read and control the phone screen via Accessibility. Use command=snapshot first; then click/type/scroll/swipe/tap by text from the snapshot. global=back|home|recents|notifications|quick_settings. screenshot saves a PNG. If the service is off, command=open_settings guides the user. Never type into password fields; ask before purchases, deletions, sending money or messages.\n" +
+"- browser: interactive web browsing in the installed browser. command=open with url; read returns visible page text; snapshot returns the raw Accessibility tree; click/type/scroll/back/wait/screenshot act on it. Use web_fetch for static pages.\n" +
+"- automation: event-driven rules. command=list/add/remove/enable/disable/run/status. add needs trigger=notification|sms|battery|wifi|app, optional filter/contains, and prompt or notification_text. Time-based schedules use task_scheduler.\n" +
 "- app_help: authoritative in-app help. Use for any question about how to configure PAI, its settings, permissions, Yandex Smart Home, Xiaomi tokens, providers, memory, scheduler, Home, router, voice, troubleshooting, or what the agent can do. Required: query=original user question; command=help_search (or help_list/help_article).\n" +
 "- alarm: system alarm/timer. command=set with hour/minute/message/days; command=timer with minutes or seconds; command=show. Do not claim to delete or edit existing alarms silently.\n" +
 "- rag: search and index local documents/notes. command=rag_search with query; rag_index_file with path; rag_index_folder with path (default documents); rag_index_memory; rag_list; rag_status; rag_remove; rag_clear.\n" +
