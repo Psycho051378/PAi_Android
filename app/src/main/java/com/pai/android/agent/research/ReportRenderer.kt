@@ -53,12 +53,13 @@ class ReportRenderer @Inject constructor(
         val errors = mutableListOf<String>()
         val displayQuestion = ResearchPromptCleaner.distill(session.brief.question)
             .ifBlank { session.brief.question }
+        val style = ResearchReportStyle.normalize(session.brief.reportStyle)
 
         if ("md" in formats || "markdown" in formats) {
             val path = repository.saveReportText(
                 session.id,
                 "md",
-                renderMarkdown(report, sources, displayQuestion),
+                renderMarkdown(report, sources, displayQuestion, style),
                 version
             )
             reports["md"] = path
@@ -67,21 +68,21 @@ class ReportRenderer @Inject constructor(
             val path = repository.saveReportText(
                 session.id,
                 "html",
-                renderHtml(report, sources, displayQuestion),
+                renderHtml(report, sources, displayQuestion, style),
                 version
             )
             reports["html"] = path
         }
         if ("docx" in formats || "doc" in formats) {
-            val docx = renderDocx(session, report, sources, version)
+            val docx = renderDocx(session, report, sources, version, style)
             if (docx != null) reports["docx"] = docx else errors += "DOCX: не удалось создать файл"
         }
         if ("pptx" in formats) {
-            val pptx = renderPptx(session, report, sources, version)
+            val pptx = renderPptx(session, report, sources, version, style)
             if (pptx != null) reports["pptx"] = pptx else errors += "PPTX: не удалось создать файл"
         }
         if ("pdf" in formats) {
-            val pdf = renderPdf(session, report, sources, version)
+            val pdf = renderPdf(session, report, sources, version, style)
             if (pdf != null) reports["pdf"] = pdf else errors += "PDF: не удалось создать файл"
         }
         if ("xlsx" in formats) {
@@ -96,7 +97,8 @@ class ReportRenderer @Inject constructor(
     fun renderMarkdown(
         report: ReportDocument,
         sources: List<NumberedSource>,
-        question: String = ""
+        question: String = "",
+        style: String = ResearchReportStyle.EDITORIAL
     ): String = buildString {
         appendLine("# ${report.title}")
         appendLine()
@@ -134,7 +136,7 @@ class ReportRenderer @Inject constructor(
             }
             appendLine()
         }
-        if (report.sections.isNotEmpty()) {
+        if (style != ResearchReportStyle.BRIEF && report.sections.isNotEmpty()) {
             appendLine("## Содержание")
             appendLine()
             report.sections.forEachIndexed { index, section ->
@@ -142,13 +144,13 @@ class ReportRenderer @Inject constructor(
             }
             appendLine()
         }
-        if (report.methodology.isNotBlank()) {
+        if (style != ResearchReportStyle.BRIEF && report.methodology.isNotBlank()) {
             appendLine("## Методология")
             appendLine()
             appendLine(report.methodology)
             appendLine()
         }
-        report.sections.forEachIndexed { index, section ->
+        if (style != ResearchReportStyle.BRIEF) report.sections.forEachIndexed { index, section ->
             appendLine("## ${index + 1}. ${section.heading}")
             appendLine()
             section.blocks.forEach { block ->
@@ -226,13 +228,13 @@ class ReportRenderer @Inject constructor(
                 }
             }
         }
-        if (report.contradictions.isNotBlank()) {
+        if (style != ResearchReportStyle.BRIEF && report.contradictions.isNotBlank()) {
             appendLine("## Противоречия")
             appendLine()
             appendLine(report.contradictions)
             appendLine()
         }
-        if (report.limitations.isNotBlank()) {
+        if (style != ResearchReportStyle.BRIEF && report.limitations.isNotBlank()) {
             appendLine("## Ограничения и пробелы")
             appendLine()
             appendLine(report.limitations)
@@ -266,8 +268,11 @@ class ReportRenderer @Inject constructor(
     fun renderHtml(
         report: ReportDocument,
         sources: List<NumberedSource>,
-        question: String = ""
+        question: String = "",
+        style: String = ResearchReportStyle.EDITORIAL
     ): String {
+        val styleKey = ResearchReportStyle.normalize(style)
+        val isBrief = styleKey == ResearchReportStyle.BRIEF
         val sourceNumbers = sources.associate { it.number to it.source }
         val toc = report.sections.mapIndexed { index, section ->
             """<li><a href="#section-${index + 1}"><span>${index + 1}</span>${escapeHtml(section.heading)}</a></li>"""
@@ -286,6 +291,7 @@ class ReportRenderer @Inject constructor(
               </div>
             </nav>
         """.trimIndent()
+        val topNavHtml = if (isBrief) "" else topNav
         val body = buildString {
             appendLine("<header class=\"hero\">")
             appendLine("<div class=\"eyebrow\">Исследовательский отчёт · PAI</div>")
@@ -323,14 +329,14 @@ class ReportRenderer @Inject constructor(
                 appendLine("</section>")
             }
 
-            if (toc.isNotBlank()) {
+            if (!isBrief && toc.isNotBlank()) {
                 appendLine("<nav class=\"toc\">")
                 appendLine("<div class=\"section-eyebrow\">Содержание</div>")
                 appendLine("<ol>$toc</ol>")
                 appendLine("</nav>")
             }
 
-            if (report.methodology.isNotBlank()) {
+            if (!isBrief && report.methodology.isNotBlank()) {
                 appendLine("<section class=\"methodology\">")
                 appendLine("<h2>Методология</h2>")
                 appendLine("<p>${richText(report.methodology, emptyList(), sourceNumbers)}</p>")
@@ -338,7 +344,7 @@ class ReportRenderer @Inject constructor(
             }
 
             var blockCounter = 0
-            report.sections.forEachIndexed { index, section ->
+            if (!isBrief) report.sections.forEachIndexed { index, section ->
                 appendLine("<section class=\"chapter\" id=\"section-${index + 1}\">")
                 appendLine("<div class=\"chapter-head\">")
                 appendLine("<span class=\"chapter-number\">${index + 1}</span>")
@@ -350,7 +356,7 @@ class ReportRenderer @Inject constructor(
                 appendLine("</section>")
             }
 
-            if (report.contradictions.isNotBlank() || report.limitations.isNotBlank()) {
+            if (!isBrief && (report.contradictions.isNotBlank() || report.limitations.isNotBlank())) {
                 appendLine("<div class=\"notes\">")
                 if (report.contradictions.isNotBlank()) {
                     appendLine("<section class=\"note-card note-warn\">")
@@ -471,6 +477,51 @@ h2{font-size:1.55rem;line-height:1.25;margin:0}
 .table-tools{display:flex;justify-content:flex-end;margin:0 0 8px}
 .table-filter{font:inherit;font-size:.82rem;padding:7px 11px;border-radius:9px;border:1px solid var(--line);background:var(--paper);color:var(--ink);min-width:220px;max-width:100%}
 .table-filter:focus{outline:2px solid var(--accent);outline-offset:1px}
+/* ── dashboard ── */
+.style-dashboard{--bg:#edf1ef;--paper:#fff;--line:#d7e0dc}
+.style-dashboard .report{max-width:1180px;padding-top:34px}
+.style-dashboard h1{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-weight:800;letter-spacing:-.035em;font-size:clamp(2.2rem,4.4vw,3.6rem)}
+.style-dashboard .hero{padding-bottom:22px}
+.style-dashboard .meta-grid{padding:12px 0;margin-top:14px}
+.style-dashboard .kpi-section{margin:20px 0 6px}
+.style-dashboard .kpi-grid{gap:16px}
+.style-dashboard .kpi-card{border-radius:14px;box-shadow:0 10px 26px rgba(18,38,34,.08)}
+.style-dashboard .kpi-value{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-weight:800;color:var(--ink)}
+.style-dashboard .takeaways{border-radius:16px;box-shadow:none}
+.style-dashboard .toc{display:none}
+.style-dashboard .methodology{margin:18px 0;background:color-mix(in srgb,var(--accent-soft) 55%,var(--paper))}
+.style-dashboard .chapter{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:24px 26px;box-shadow:0 10px 30px rgba(18,38,34,.07);margin:24px 0}
+.style-dashboard .chapter-head{border-bottom-color:var(--line)}
+.style-dashboard .chart-card{background:color-mix(in srgb,var(--accent-soft) 30%,var(--paper));border-radius:14px}
+/* ── brief ── */
+.style-brief .report{max-width:840px;padding-top:34px}
+.style-brief .topnav,.style-brief .reading-progress,.style-brief .toc,
+.style-brief .methodology,.style-brief .chapter,.style-brief .notes{display:none}
+.style-brief .hero{padding-bottom:22px}
+.style-brief .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.style-brief .takeaways{margin:24px 0}
+.style-brief .conclusion{margin-top:28px}
+.style-brief .sources{margin-top:30px;padding-top:20px}
+.style-brief .source-item{padding:10px 12px}
+.style-brief .source-url{display:none}
+.style-brief .footer{margin-top:24px}
+/* ── academic ── */
+.style-academic{--bg:#fff;--paper:#fff;--ink:#111;--muted:#555;--line:#c9c9c9;--accent:#1f3a5f;--accent-soft:#eef2f7;--shadow:none;background:#fff;color:#111;font-family:Georgia,"Times New Roman",serif}
+.style-academic .topnav,.style-academic .reading-progress{display:none}
+.style-academic .report{max-width:800px;padding-top:38px}
+.style-academic h1,.style-academic h2{font-family:Georgia,"Times New Roman",serif;font-weight:700}
+.style-academic h1{font-size:2.25rem}
+.style-academic .hero{border-bottom:1px solid #999}
+.style-academic .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.style-academic .kpi-card,.style-academic .takeaways,.style-academic .toc,
+.style-academic .methodology,.style-academic .chart-card,.style-academic .note-card,
+.style-academic .conclusion,.style-academic .source-item{border-radius:0;box-shadow:none;background:#fff;border:1px solid #ccc}
+.style-academic .kpi-value{font-family:Georgia,"Times New Roman",serif;color:#111;font-size:1.8rem}
+.style-academic .chapter{border-top:1px solid #999;padding-top:16px;margin:32px 0}
+.style-academic .chapter-head{border-bottom:none}
+.style-academic .chart-card{padding:12px}
+.style-academic .cite{background:none;color:#1f3a5f;border:1px solid #aaa}
+
 .takeaways{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px 26px;margin:30px 0}
 .takeaways ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:12px}
 .takeaways li{position:relative;padding-left:24px;font-size:1.02rem;line-height:1.65}
@@ -533,6 +584,10 @@ a{color:var(--accent)}
   .metric-grid{grid-template-columns:1fr}
   .kpi-value{font-size:1.55rem}
   .chart-card{padding:14px 10px 10px}
+  .style-dashboard .report,.style-brief .report,.style-academic .report{padding-top:24px}
+  .style-dashboard .chapter{padding:18px 16px}
+  .style-dashboard h1{font-size:2.2rem}
+  .style-academic h1{font-size:1.9rem}
 }
 @media print{
   body{background:#fff;color:#000}
@@ -548,9 +603,9 @@ a{color:var(--accent)}
 }
 </style>
 </head>
-<body>
+<body class="style-$styleKey">
 <div class="reading-progress" id="reading-progress"></div>
-$topNav
+$topNavHtml
 <div class="report" id="top">
 $body
 </div>
@@ -870,8 +925,10 @@ $body
         session: ResearchSession,
         report: ReportDocument,
         sources: List<NumberedSource>,
-        version: Int
+        version: Int,
+        style: String
     ): String? {
+        val isBrief = ResearchReportStyle.normalize(style) == ResearchReportStyle.BRIEF
         val sections = mutableListOf<SectionSpec>()
         if (report.executiveSummary.isNotBlank()) {
             sections += SectionSpec(
@@ -892,13 +949,13 @@ $body
                 }
             )
         }
-        if (report.methodology.isNotBlank()) {
+        if (!isBrief && report.methodology.isNotBlank()) {
             sections += SectionSpec(
                 heading = "Методология",
                 paragraphs = listOf(report.methodology)
             )
         }
-        report.sections.forEach { section ->
+        if (!isBrief) report.sections.forEach { section ->
             val paragraphs = mutableListOf<String>()
             val bullets = mutableListOf<String>()
             val tables = mutableListOf<TableSpec>()
@@ -939,13 +996,13 @@ $body
                 )
             }
         }
-        if (report.contradictions.isNotBlank()) {
+        if (!isBrief && report.contradictions.isNotBlank()) {
             sections += SectionSpec(
                 heading = "Противоречия",
                 paragraphs = listOf(report.contradictions)
             )
         }
-        if (report.limitations.isNotBlank()) {
+        if (!isBrief && report.limitations.isNotBlank()) {
             sections += SectionSpec(
                 heading = "Ограничения и пробелы",
                 paragraphs = listOf(report.limitations)
@@ -985,8 +1042,10 @@ $body
         session: ResearchSession,
         report: ReportDocument,
         sources: List<NumberedSource>,
-        version: Int
+        version: Int,
+        style: String
     ): String? {
+        val isBrief = ResearchReportStyle.normalize(style) == ResearchReportStyle.BRIEF
         val slides = mutableListOf<SlideSpec>()
         slides += SlideSpec(
             layout = "title",
@@ -1012,7 +1071,7 @@ $body
                 }
             )
         }
-        report.sections.take(8).forEach { section ->
+        if (!isBrief) report.sections.take(8).forEach { section ->
             val points = section.blocks.flatMap { block ->
                 when (block.type) {
                     "bullets" -> block.items
@@ -1189,9 +1248,11 @@ $body
         session: ResearchSession,
         report: ReportDocument,
         sources: List<NumberedSource>,
-        version: Int
+        version: Int,
+        style: String
     ): String? {
         return runCatching {
+            val isBrief = ResearchReportStyle.normalize(style) == ResearchReportStyle.BRIEF
             val document = PdfDocument()
             val pageWidth = 595
             val pageHeight = 842
@@ -1261,11 +1322,11 @@ $body
                     )
                 }
             }
-            if (report.methodology.isNotBlank()) {
+            if (!isBrief && report.methodology.isNotBlank()) {
                 drawText("Методология", headingPaint)
                 drawText(report.methodology, textPaint)
             }
-            report.sections.forEach { section ->
+            if (!isBrief) report.sections.forEach { section ->
                 drawText(section.heading, headingPaint)
                 section.blocks.forEach { block ->
                     when (block.type) {
@@ -1290,11 +1351,11 @@ $body
                     }
                 }
             }
-            if (report.contradictions.isNotBlank()) {
+            if (!isBrief && report.contradictions.isNotBlank()) {
                 drawText("Противоречия", headingPaint)
                 drawText(report.contradictions, textPaint)
             }
-            if (report.limitations.isNotBlank()) {
+            if (!isBrief && report.limitations.isNotBlank()) {
                 drawText("Ограничения и пробелы", headingPaint)
                 drawText(report.limitations, textPaint)
             }

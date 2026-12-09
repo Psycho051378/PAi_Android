@@ -972,6 +972,11 @@
     <string name="research_depth_standard">Стандарт</string>
     <string name="research_depth_deep">Глубоко</string>
     <string name="research_formats">Форматы отчёта</string>
+    <string name="research_style">Оформление отчёта</string>
+    <string name="research_style_editorial">Редакционный</string>
+    <string name="research_style_dashboard">Дашборд</string>
+    <string name="research_style_brief">Кратко</string>
+    <string name="research_style_academic">Академический</string>
     <string name="research_include_local">Искать в локальных документах</string>
     <string name="research_include_local_hint">Заметки, PDF и файлы из RAG. Выключено по умолчанию.</string>
     <string name="research_start">Запустить</string>

@@ -40,7 +40,9 @@ data class ResearchBrief(
     /** 0 — взять дедлайн из пресета глубины. */
     val deadlineMinutes: Int = 0,
     /** Локальные RAG-документы подключаются только по явному запросу. */
-    val includeLocalRag: Boolean = false
+    val includeLocalRag: Boolean = false,
+    /** editorial | dashboard | brief | academic */
+    val reportStyle: String? = null
 )
 
 data class ResearchQuestion(

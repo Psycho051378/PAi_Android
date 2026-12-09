@@ -67,6 +67,7 @@ import com.pai.android.R
 import com.pai.android.agent.research.ResearchSession
 import com.pai.android.agent.research.ResearchStatus
 import com.pai.android.agent.research.ResearchSummary
+import com.pai.android.agent.research.ResearchReportStyle
 import com.pai.android.presentation.research.ResearchUiState
 import com.pai.android.presentation.research.ResearchViewModel
 import com.pai.android.ui.theme.PaiAmbientBackground
@@ -182,8 +183,8 @@ fun ResearchScreen(navController: NavController) {
     if (startOpen) {
         StartResearchDialog(
             onDismiss = { startOpen = false },
-            onStart = { question, depth, formats, includeLocalRag ->
-                viewModel.start(question, depth, formats, includeLocalRag)
+            onStart = { question, depth, formats, includeLocalRag, style ->
+                viewModel.start(question, depth, formats, includeLocalRag, style)
                 startOpen = false
             }
         )
@@ -379,12 +380,13 @@ private fun ResearchSessionCard(
 @Composable
 private fun StartResearchDialog(
     onDismiss: () -> Unit,
-    onStart: (String, String, List<String>, Boolean) -> Unit
+    onStart: (String, String, List<String>, Boolean, String) -> Unit
 ) {
     var question by remember { mutableStateOf("") }
     var depth by remember { mutableStateOf("standard") }
     var formats by remember { mutableStateOf(setOf("md", "html", "docx")) }
     var includeLocalRag by remember { mutableStateOf(false) }
+    var style by remember { mutableStateOf(ResearchReportStyle.EDITORIAL) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -441,6 +443,28 @@ private fun StartResearchDialog(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.research_style),
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                ) {
+                    listOf(
+                        ResearchReportStyle.EDITORIAL to R.string.research_style_editorial,
+                        ResearchReportStyle.DASHBOARD to R.string.research_style_dashboard,
+                        ResearchReportStyle.BRIEF to R.string.research_style_brief,
+                        ResearchReportStyle.ACADEMIC to R.string.research_style_academic
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = style == value,
+                            onClick = { style = value },
+                            label = { Text(stringResource(label)) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = includeLocalRag,
@@ -463,7 +487,7 @@ private fun StartResearchDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    onStart(question, depth, formats.toList(), includeLocalRag)
+                    onStart(question, depth, formats.toList(), includeLocalRag, style)
                 },
                 enabled = question.isNotBlank() && formats.isNotEmpty()
             ) {

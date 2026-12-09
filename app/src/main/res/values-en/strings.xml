@@ -940,6 +940,11 @@
     <string name="research_depth_standard">Standard</string>
     <string name="research_depth_deep">Deep</string>
     <string name="research_formats">Report formats</string>
+    <string name="research_style">Report layout</string>
+    <string name="research_style_editorial">Editorial</string>
+    <string name="research_style_dashboard">Dashboard</string>
+    <string name="research_style_brief">Brief</string>
+    <string name="research_style_academic">Academic</string>
     <string name="research_include_local">Search local documents</string>
     <string name="research_include_local_hint">Notes, PDFs and files from RAG. Off by default.</string>
     <string name="research_start">Start</string>

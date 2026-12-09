@@ -140,6 +140,48 @@ class ReportRendererInstrumentedTest {
     }
 
     @Test
+    fun htmlStylesChangeLayoutAndBriefSkipsChapters() {
+        val session = sampleSession()
+        val sources = session.sources.mapIndexed { index, source ->
+            ReportRenderer.NumberedSource(index + 1, source)
+        }
+        val report = session.report!!
+
+        ResearchReportStyle.all.forEach { style ->
+            val html = renderer.renderHtml(report, sources, style = style)
+            assertTrue("$style body class", html.contains("<body class=\"style-$style\">"))
+        }
+
+        val brief = renderer.renderHtml(report, sources, style = ResearchReportStyle.BRIEF)
+        assertFalse(brief.contains("id=\"section-1\""))
+        assertFalse(brief.contains("class=\"toc\""))
+        assertTrue(brief.contains("Краткое резюме"))
+        assertTrue(brief.contains("class=\"sources\""))
+        assertTrue(brief.contains("Итог."))
+
+        val dashboard = renderer.renderHtml(report, sources, style = ResearchReportStyle.DASHBOARD)
+        assertTrue(dashboard.contains("id=\"section-1\""))
+        assertTrue(dashboard.contains("<h2>Выводы</h2>"))
+    }
+
+    @Test
+    fun briefMarkdownKeepsSummaryAndDropsChapters() {
+        val session = sampleSession()
+        val sources = session.sources.mapIndexed { index, source ->
+            ReportRenderer.NumberedSource(index + 1, source)
+        }
+        val brief = renderer.renderMarkdown(
+            session.report!!,
+            sources,
+            style = ResearchReportStyle.BRIEF
+        )
+        assertTrue(brief.contains("Краткое резюме"))
+        assertTrue(brief.contains("Итог."))
+        assertFalse(brief.contains("## Выводы"))
+        assertFalse(brief.contains("## Методология"))
+    }
+
+    @Test
     fun renderAllWritesMdAndHtml() = runBlocking {
         val session = sampleSession()
         val result = renderer.renderAll(session)

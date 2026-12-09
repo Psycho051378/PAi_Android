@@ -30,6 +30,7 @@ class ResearchSkill @Inject constructor(
     override val name: String = "deep_research"
     override val description: String =
         "Глубокое исследование: поиск и чтение источников, доказательства, цитаты и отчёт в MD/HTML/DOCX/PPTX/PDF. " +
+            "Оформление отчёта: editorial (журнальный), dashboard (дашборд), brief (кратко), academic (академический). " +
             "Может доработать готовый отчёт по замечаниям пользователя."
 
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
@@ -53,6 +54,7 @@ class ResearchSkill @Inject constructor(
             "deadline_minutes": {"type": "integer"},
             "max_sources": {"type": "integer"},
             "include_local_rag": {"type": "boolean"},
+            "style": {"enum": ["editorial", "dashboard", "brief", "academic"]},
             "session_id": {"type": "string"}
           },
           "required": ["action"]
@@ -84,7 +86,8 @@ class ResearchSkill @Inject constructor(
             formats = formats,
             maxSources = (params["max_sources"] as? Number)?.toInt() ?: 0,
             deadlineMinutes = (params["deadline_minutes"] as? Number)?.toInt() ?: 0,
-            includeLocalRag = parseBoolean(params["include_local_rag"])
+            includeLocalRag = parseBoolean(params["include_local_rag"]),
+            reportStyle = ResearchReportStyle.normalize(params["style"]?.toString())
         )
         val session = repository.create(brief)
         ResearchWorker.enqueue(context, session.id)
@@ -203,15 +206,20 @@ class ResearchSkill @Inject constructor(
         }
         val formats = parseFormats(params["formats"])
             .ifEmpty { session.brief.formats }
+        val style = params["style"]?.toString()?.takeIf { it.isNotBlank() }
+        val brief = session.brief.copy(
+            formats = formats,
+            reportStyle = style?.let { ResearchReportStyle.normalize(it) } ?: session.brief.reportStyle
+        )
         val version = session.revisions.orEmpty()
             .maxOfOrNull { it.version }
             ?: 1
         val rendered = reportRenderer.renderAll(
-            session.copy(brief = session.brief.copy(formats = formats)),
+            session.copy(brief = brief),
             version = version
         )
         val updated = session.copy(
-            brief = session.brief.copy(formats = formats),
+            brief = brief,
             reports = session.reports + rendered.reports,
             message = if (rendered.errors.isEmpty()) session.message
             else "Экспорт с замечаниями: ${rendered.errors.joinToString("; ")}"

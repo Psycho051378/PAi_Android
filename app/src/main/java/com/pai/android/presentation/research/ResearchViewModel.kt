@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pai.android.agent.research.ResearchBrief
 import com.pai.android.agent.research.ResearchRepository
+import com.pai.android.agent.research.ResearchReportStyle
 import com.pai.android.agent.research.ResearchSession
 import com.pai.android.agent.research.ResearchStatus
 import com.pai.android.agent.research.ResearchSummary
@@ -73,7 +74,8 @@ class ResearchViewModel @Inject constructor(
         question: String,
         depth: String,
         formats: List<String>,
-        includeLocalRag: Boolean = false
+        includeLocalRag: Boolean = false,
+        style: String = ResearchReportStyle.EDITORIAL
     ) {
         if (question.isBlank()) return
         viewModelScope.launch {
@@ -83,7 +85,8 @@ class ResearchViewModel @Inject constructor(
                         question = question.trim(),
                         depth = depth,
                         formats = formats.ifEmpty { listOf("md", "html", "docx") },
-                        includeLocalRag = includeLocalRag
+                        includeLocalRag = includeLocalRag,
+                        reportStyle = ResearchReportStyle.normalize(style)
                     )
                 )
             }
