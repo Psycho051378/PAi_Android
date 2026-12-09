@@ -100,6 +100,7 @@ class ReportRenderer @Inject constructor(
         question: String = "",
         style: String = ResearchReportStyle.EDITORIAL
     ): String = buildString {
+        val isBrief = ResearchReportStyle.normalize(style) == ResearchReportStyle.BRIEF
         appendLine("# ${report.title}")
         appendLine()
         if (report.subtitle.isNotBlank()) {
@@ -136,7 +137,7 @@ class ReportRenderer @Inject constructor(
             }
             appendLine()
         }
-        if (style != ResearchReportStyle.BRIEF && report.sections.isNotEmpty()) {
+        if (!isBrief && report.sections.isNotEmpty()) {
             appendLine("## Содержание")
             appendLine()
             report.sections.forEachIndexed { index, section ->
@@ -144,13 +145,13 @@ class ReportRenderer @Inject constructor(
             }
             appendLine()
         }
-        if (style != ResearchReportStyle.BRIEF && report.methodology.isNotBlank()) {
+        if (!isBrief && report.methodology.isNotBlank()) {
             appendLine("## Методология")
             appendLine()
             appendLine(report.methodology)
             appendLine()
         }
-        if (style != ResearchReportStyle.BRIEF) report.sections.forEachIndexed { index, section ->
+        if (!isBrief) report.sections.forEachIndexed { index, section ->
             appendLine("## ${index + 1}. ${section.heading}")
             appendLine()
             section.blocks.forEach { block ->
@@ -228,13 +229,13 @@ class ReportRenderer @Inject constructor(
                 }
             }
         }
-        if (style != ResearchReportStyle.BRIEF && report.contradictions.isNotBlank()) {
+        if (!isBrief && report.contradictions.isNotBlank()) {
             appendLine("## Противоречия")
             appendLine()
             appendLine(report.contradictions)
             appendLine()
         }
-        if (style != ResearchReportStyle.BRIEF && report.limitations.isNotBlank()) {
+        if (!isBrief && report.limitations.isNotBlank()) {
             appendLine("## Ограничения и пробелы")
             appendLine()
             appendLine(report.limitations)
