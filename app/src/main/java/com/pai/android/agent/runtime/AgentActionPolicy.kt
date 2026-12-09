@@ -116,9 +116,11 @@ class AgentActionPolicy @Inject constructor() {
 
             // Интерактивный браузер: открытие/чтение безопасно, ввод и клики — внешние.
             "browser" -> when (command) {
-                "status", "read", "snapshot", "wait", "screenshot", "scroll", "back", "open" ->
+                "status", "read", "snapshot", "wait", "screenshot", "scroll", "back", "open",
+                "dom_open", "dom_snapshot", "dom_read", "dom_extract", "dom_back",
+                "dom_forward", "dom_reload", "dom_wait", "dom_close" ->
                     decision(StepEffect.READ, RiskLevel.MEDIUM, false, "чтение страницы")
-                "click", "type" ->
+                "click", "type", "dom_click", "dom_type" ->
                     decision(
                         StepEffect.EXTERNAL,
                         RiskLevel.HIGH,

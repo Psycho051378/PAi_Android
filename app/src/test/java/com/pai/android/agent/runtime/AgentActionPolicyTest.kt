@@ -224,8 +224,12 @@ class AgentActionPolicyTest {
     fun `browser reading is free but form actions require approval`() {
         assertFalse(policy.classify("browser", mapOf("command" to "open", "url" to "https://example.com")).requiresApproval)
         assertFalse(policy.classify("browser", mapOf("command" to "read")).requiresApproval)
+        assertFalse(policy.classify("browser", mapOf("command" to "dom_snapshot")).requiresApproval)
+        assertFalse(policy.classify("browser", mapOf("command" to "dom_read")).requiresApproval)
         assertTrue(policy.classify("browser", mapOf("command" to "click", "target" to "Buy")).requiresApproval)
         assertTrue(policy.classify("browser", mapOf("command" to "type", "value" to "hi")).requiresApproval)
+        assertTrue(policy.classify("browser", mapOf("command" to "dom_click", "element_id" to "pai-1")).requiresApproval)
+        assertTrue(policy.classify("browser", mapOf("command" to "dom_type", "value" to "hi")).requiresApproval)
     }
 
     @Test

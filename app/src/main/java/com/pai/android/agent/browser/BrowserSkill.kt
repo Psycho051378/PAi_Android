@@ -1,8 +1,15 @@
 package com.pai.android.agent.browser
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.pai.android.PaiApplication
 import com.pai.android.agent.Intent as AgentIntent
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.Skill
@@ -28,10 +35,11 @@ class BrowserSkill @Inject constructor(
 
     override val name: String = "browser"
     override val description: String =
-        "Interactive web browsing in the installed browser: open a URL, read the visible page " +
-            "through Accessibility, click links/buttons, fill forms, scroll, wait for text and " +
-            "take screenshots. Use web_search/web_fetch for static reading. The user performs " +
-            "logins and passwords; ask before submitting orders, payments or other irreversible forms."
+        "Interactive web browsing. Two modes: 'open/read/click/type' drives the installed browser " +
+            "through Accessibility; 'dom_open/dom_snapshot/dom_click/dom_type/dom_read/dom_extract' " +
+            "uses a visible embedded WebView with DOM-level precision. Use DOM mode for forms, " +
+            "selectors and complex pages; use web_search/web_fetch for static reading. The user " +
+            "performs logins and passwords; ask before submitting orders, payments or other irreversible forms."
 
     override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
         val command = (params["command"] ?: params["action"])?.toString()?.lowercase()
@@ -43,16 +51,19 @@ class BrowserSkill @Inject constructor(
           "type": "object",
           "properties": {
             "command": {
-              "enum": ["status", "open", "read", "snapshot", "click", "type", "scroll", "back", "wait", "screenshot"],
-              "description": "open = launch URL; read = visible page text; snapshot = raw Accessibility tree; click/type/scroll/back = act; wait = wait for text; screenshot = PNG"
+              "enum": ["status", "open", "read", "snapshot", "click", "type", "scroll", "back", "wait", "screenshot", "dom_open", "dom_snapshot", "dom_read", "dom_click", "dom_type", "dom_extract", "dom_back", "dom_forward", "dom_reload", "dom_wait", "dom_close"],
+              "description": "Accessibility mode: open/read/snapshot/click/type/scroll/back/wait/screenshot. DOM mode: dom_open(url), dom_snapshot, dom_read, dom_click(element_id), dom_type(element_id,value), dom_extract(selector), dom_back/forward/reload/wait/close."
             },
-            "url": {"type": "string", "description": "http(s) URL for command=open."},
-            "target": {"type": "string", "description": "Visible text, description or id to find/click/wait for."},
-            "index": {"type": "integer", "description": "Node index from the latest snapshot."},
-            "value": {"type": "string", "description": "Text to type for command=type."},
-            "submit": {"type": "boolean", "description": "Press the IME enter action after typing."},
+            "url": {"type": "string", "description": "http(s) URL for command=open or dom_open."},
+            "target": {"type": "string", "description": "Visible text, description or id to find/click/wait for (Accessibility mode)."},
+            "index": {"type": "integer", "description": "Node index from the latest snapshot (Accessibility mode)."},
+            "element_id": {"type": "string", "description": "DOM element id from dom_snapshot, e.g. pai-3."},
+            "selector": {"type": "string", "description": "CSS selector for dom_extract."},
+            "value": {"type": "string", "description": "Text to type for type/dom_type."},
+            "submit": {"type": "boolean", "description": "Submit the form/IME action after typing."},
             "direction": {"enum": ["down", "up", "left", "right"], "description": "Scroll direction."},
-            "timeout_ms": {"type": "integer", "description": "Wait timeout, default 8000 ms."}
+            "timeout_ms": {"type": "integer", "description": "Wait timeout, default 8000 ms."},
+            "max_elements": {"type": "integer", "description": "DOM snapshot element limit, default 120."}
           },
           "required": ["command"]
         }
@@ -63,11 +74,13 @@ class BrowserSkill @Inject constructor(
             ?: return SkillResult.Error("Укажите command для browser")
         if (command == name) {
             return SkillResult.Error(
-                "Укажите действие browser: status, open, read, snapshot, click, type, scroll, back, wait, screenshot."
+                "Укажите действие browser: open, read, snapshot, click, type, scroll, back, wait, screenshot " +
+                    "или DOM-команды dom_open, dom_snapshot, dom_read, dom_click, dom_type, dom_extract, dom_back."
             )
         }
         if (command == "status") return status()
         if (command == "open") return open(params)
+        if (command in DOM_COMMANDS) return executeDom(command, params)
         if (!DeviceUiController.isConnected()) {
             return SkillResult.Error(
                 "Для интерактивного браузера включите «Управление экраном» в Специальных возможностях.",
@@ -87,20 +100,206 @@ class BrowserSkill @Inject constructor(
         }
     }
 
+    private suspend fun executeDom(command: String, params: Map<String, Any>): SkillResult {
+        if (command == "dom_open") return openDom(params)
+        if (!BrowserSessionController.isActive()) {
+            return SkillResult.Error(
+                "DOM-сеанс не открыт. Сначала выполните browser command=dom_open с url."
+            )
+        }
+        return when (command) {
+            "dom_snapshot" -> {
+                val result = BrowserSessionController.snapshot(
+                    intParam(params, "max_elements") ?: 120
+                )
+                result.toSkillResult()
+            }
+            "dom_read" -> BrowserSessionController.read().toSkillResult()
+            "dom_click" -> {
+                val elementId = stringParam(params, "element_id")
+                    ?: stringParam(params, "target")
+                    ?: return SkillResult.Error("Укажите element_id из dom_snapshot")
+                BrowserSessionController.click(elementId).toSkillResult()
+            }
+            "dom_type" -> {
+                val elementId = stringParam(params, "element_id")
+                    ?: stringParam(params, "target")
+                    ?: return SkillResult.Error("Укажите element_id из dom_snapshot")
+                val value = stringParam(params, "value")
+                    ?: stringParam(params, "text")
+                    ?: return SkillResult.Error("Укажите value — текст для ввода")
+                BrowserSessionController.type(
+                    elementId = elementId,
+                    text = value,
+                    submit = boolParam(params, "submit")
+                ).toSkillResult()
+            }
+            "dom_extract" -> {
+                val selector = stringParam(params, "selector")
+                    ?: return SkillResult.Error("Укажите selector")
+                BrowserSessionController.extract(selector).toSkillResult()
+            }
+            "dom_back" -> {
+                val ok = BrowserSessionController.back()
+                if (ok) SkillResult.Success("Назад", responseType = ResponseType.TEXT)
+                else SkillResult.Error("История назад пуста")
+            }
+            "dom_forward" -> {
+                val ok = BrowserSessionController.forward()
+                if (ok) SkillResult.Success("Вперёд", responseType = ResponseType.TEXT)
+                else SkillResult.Error("История вперёд пуста")
+            }
+            "dom_reload" -> {
+                val ok = BrowserSessionController.reload()
+                if (ok) {
+                    BrowserSessionController.awaitReady(15_000)
+                    SkillResult.Success("Страница перезагружена", responseType = ResponseType.TEXT)
+                } else {
+                    SkillResult.Error("Не удалось перезагрузить страницу")
+                }
+            }
+            "dom_wait" -> {
+                val target = stringParam(params, "target")
+                    ?: return SkillResult.Error("Укажите target — текст для ожидания")
+                val timeout = intParam(params, "timeout_ms")?.toLong() ?: 8_000L
+                BrowserSessionController.waitForText(target, timeout).toSkillResult()
+            }
+            "dom_close" -> {
+                BrowserSessionController.close()
+                SkillResult.Success("DOM-сеанс закрыт", responseType = ResponseType.TEXT)
+            }
+            else -> SkillResult.Error("Неизвестная DOM-команда: $command")
+        }
+    }
+
+    private suspend fun openDom(params: Map<String, Any>): SkillResult {
+        val raw = stringParam(params, "url")
+            ?: stringParam(params, "target")
+            ?: return SkillResult.Error("Укажите url для dom_open")
+        val url = normalizeUrl(raw)
+            ?: return SkillResult.Error("Поддерживаются только http(s) URL: $raw")
+        if (BrowserSessionController.isActive()) {
+            val loaded = BrowserSessionController.loadUrl(url)
+            val ready = loaded && BrowserSessionController.awaitReady(15_000)
+            return if (ready) {
+                SkillResult.Success(
+                    "DOM-сеанс: $url",
+                    mapOf("url" to url, "active" to true),
+                    ResponseType.TEXT
+                )
+            } else {
+                SkillResult.Error("Страница не загрузилась за 15 секунд: $url")
+            }
+        }
+
+        val intent = BrowserSessionActivity.intent(context, url)
+        var launched = false
+        if (PaiApplication.isForeground) {
+            try {
+                context.startActivity(intent)
+                launched = true
+            } catch (_: Exception) {
+                launched = false
+            }
+        }
+        if (!launched) {
+            postOpenNotification(url, intent)
+        }
+        val ready = BrowserSessionController.awaitReady(20_000)
+        return if (ready) {
+            SkillResult.Success(
+                "DOM-сеанс открыт: $url",
+                mapOf("url" to url, "active" to true),
+                ResponseType.TEXT
+            )
+        } else {
+            SkillResult.Error(
+                "DOM-сеанс подготовлен, но окно не открылось. Нажмите уведомление «PAI Browser», затем повторите dom_snapshot.",
+                details = "Android ограничивает запуск Activity из фона. Уведомление уже показано."
+            )
+        }
+    }
+
+    private fun postOpenNotification(url: String, intent: Intent) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(CHANNEL_ID) == null
+        ) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "PAI Browser",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            url.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("PAI Browser")
+            .setContentText(url.take(120))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(url))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS not granted; direct launch remains the only path.
+        }
+    }
+
+    private fun BrowserSessionController.DomResult.toSkillResult(): SkillResult =
+        if (ok) SkillResult.Success(message, data, ResponseType.TEXT)
+        else SkillResult.Error(message)
+
+    private fun stringParam(params: Map<String, Any>, key: String): String? =
+        params[key]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+
+    private fun intParam(params: Map<String, Any>, key: String): Int? = when (val value = params[key]) {
+        is Number -> value.toInt()
+        is String -> value.toIntOrNull()
+        else -> null
+    }
+
+    private fun boolParam(params: Map<String, Any>, key: String): Boolean = when (val value = params[key]) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        else -> value?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes", "on")
+    }
+
     private fun status(): SkillResult {
         val browser = resolveBrowser()
         val accessibility = DeviceUiController.isConnected()
+        val domActive = BrowserSessionController.isActive()
         val message = buildString {
             appendLine("Браузер: ${browser?.second ?: "не найден"}")
             appendLine("Управление экраном: ${if (accessibility) "включено" else "выключено"}")
-            if (browser == null) append("Установите браузер или используйте web_fetch для чтения страниц.")
+            appendLine(
+                "DOM-сеанс: " + if (domActive) {
+                    "открыт (${BrowserSessionController.currentUrl()})"
+                } else {
+                    "закрыт"
+                }
+            )
+            if (browser == null && !domActive) {
+                append("Установите браузер или используйте DOM-режим / web_fetch.")
+            }
         }.trim()
         return SkillResult.Success(
             message,
             mapOf(
                 "browser_package" to (browser?.first ?: ""),
                 "browser" to (browser?.second ?: ""),
-                "device_ui" to accessibility
+                "device_ui" to accessibility,
+                "dom_active" to domActive,
+                "dom_url" to BrowserSessionController.currentUrl()
             ),
             ResponseType.TEXT
         )
@@ -302,9 +501,17 @@ class BrowserSkill @Inject constructor(
         else SkillResult.Error(message)
 
     companion object {
+        private const val CHANNEL_ID = "browser_session"
+        private const val NOTIFICATION_ID = 7101
+
+        private val DOM_COMMANDS = setOf(
+            "dom_open", "dom_snapshot", "dom_read", "dom_click", "dom_type",
+            "dom_extract", "dom_back", "dom_forward", "dom_reload", "dom_wait", "dom_close"
+        )
+
         private val COMMANDS = setOf(
             "status", "open", "read", "snapshot", "click", "type",
             "scroll", "back", "wait", "screenshot"
-        )
+        ) + DOM_COMMANDS
     }
 }

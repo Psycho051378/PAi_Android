@@ -1464,7 +1464,9 @@ object AppHelpCatalog {
                 • сначала делает snapshot — компактное дерево активного окна;
                 • затем нажимает по видимому тексту/описанию/id, а не по координатам;
                 • после действия снова читает экран и проверяет результат;
-                • для сайтов использует навык browser: open → read/snapshot → click/type;
+                • для сайтов использует навык browser: DOM-режим (dom_open → dom_snapshot →
+                  dom_click/dom_type по element_id) в видимом WebView или Accessibility-режим
+                  в установленном браузере;
                 • для статей и справки остаются web_search и web_fetch.
 
                 Безопасность:
@@ -1491,7 +1493,9 @@ object AppHelpCatalog {
                 • first takes a snapshot — a compact tree of the active window;
                 • then taps by visible text/description/id instead of coordinates;
                 • reads the screen again after an action to verify the result;
-                • for websites uses the browser skill: open → read/snapshot → click/type;
+                • for websites uses the browser skill: DOM mode (dom_open → dom_snapshot →
+                  dom_click/dom_type by element_id) in a visible WebView, or Accessibility
+                  mode in the installed browser;
                 • static articles still use web_search and web_fetch.
 
                 Safety:
