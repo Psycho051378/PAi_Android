@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pai.android.agent.research.ResearchBrief
+import com.pai.android.agent.research.ReportRenderer
 import com.pai.android.agent.research.ResearchRepository
 import com.pai.android.agent.research.ResearchReportStyle
 import com.pai.android.agent.research.ResearchSession
@@ -31,7 +32,8 @@ data class ResearchUiState(
 @HiltViewModel
 class ResearchViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val repository: ResearchRepository
+    private val repository: ResearchRepository,
+    private val reportRenderer: ReportRenderer
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ResearchUiState())
@@ -149,6 +151,37 @@ class ResearchViewModel @Inject constructor(
                 ResearchWorker.enqueueRevision(context, id, instructions.trim())
             }
             loadSessions()
+        }
+    }
+
+    fun restyle(id: String, style: String) {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                val session = repository.load(id) ?: return@withContext null
+                if (session.report == null) return@withContext null
+                val normalized = ResearchReportStyle.normalize(style)
+                if (ResearchReportStyle.normalize(session.brief.reportStyle) == normalized &&
+                    session.reports.isNotEmpty()
+                ) {
+                    return@withContext session
+                }
+                val version = session.revisions.orEmpty().maxOfOrNull { it.version } ?: 1
+                val resaved = session.copy(
+                    brief = session.brief.copy(reportStyle = normalized),
+                    updatedAt = System.currentTimeMillis()
+                )
+                val rendered = reportRenderer.renderAll(resaved, version = version)
+                if (rendered.reports.isEmpty()) return@withContext null
+                val saved = resaved.copy(reports = session.reports + rendered.reports)
+                repository.save(saved)
+                saved
+            }
+            if (updated != null) {
+                _details.value = updated
+                loadSessions()
+            } else {
+                _state.update { it.copy(error = "Не удалось изменить оформление") }
+            }
         }
     }
 

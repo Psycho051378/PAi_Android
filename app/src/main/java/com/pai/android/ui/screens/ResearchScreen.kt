@@ -227,6 +227,7 @@ fun ResearchScreen(navController: NavController) {
             onDismiss = viewModel::closeDetails,
             onOpenReport = { path -> openAgentWorkspaceFile(context, path) },
             onRevise = { reviseId = session.id },
+            onRestyle = { style -> viewModel.restyle(session.id, style) },
             onExportZip = {
                 viewModel.exportZip(session.id) { path ->
                     openAgentWorkspaceFile(context, path)
@@ -545,6 +546,7 @@ private fun ResearchDetailsDialog(
     onDismiss: () -> Unit,
     onOpenReport: (String) -> Unit,
     onRevise: () -> Unit,
+    onRestyle: (String) -> Unit,
     onExportZip: () -> Unit
 ) {
     AlertDialog(
@@ -598,6 +600,33 @@ private fun ResearchDetailsDialog(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium
                     )
+                }
+
+                if (session.report != null && session.status == ResearchStatus.COMPLETED) {
+                    val currentStyle = ResearchReportStyle.normalize(session.brief.reportStyle)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.research_style),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        listOf(
+                            ResearchReportStyle.EDITORIAL to R.string.research_style_editorial,
+                            ResearchReportStyle.DASHBOARD to R.string.research_style_dashboard,
+                            ResearchReportStyle.BRIEF to R.string.research_style_brief,
+                            ResearchReportStyle.ACADEMIC to R.string.research_style_academic
+                        ).forEach { (value, label) ->
+                            FilterChip(
+                                selected = currentStyle == value,
+                                onClick = { onRestyle(value) },
+                                label = { Text(stringResource(label)) }
+                            )
+                        }
+                    }
                 }
 
                 if (session.sources.isNotEmpty()) {
