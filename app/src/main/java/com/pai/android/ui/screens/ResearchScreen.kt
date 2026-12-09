@@ -83,6 +83,7 @@ fun ResearchScreen(navController: NavController) {
     val snackbarHostState = remember { SnackbarHostState() }
     var startOpen by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ResearchSummary?>(null) }
+    var reviseId by remember { mutableStateOf<String?>(null) }
     val dateFormat = remember { SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()) }
 
     LaunchedEffect(state.error) {
@@ -168,6 +169,7 @@ fun ResearchScreen(navController: NavController) {
                             onOpenReport = { path -> openAgentWorkspaceFile(context, path) },
                             onCancel = { viewModel.cancel(session.id) },
                             onRetry = { viewModel.retry(session.id) },
+                            onRevise = { reviseId = session.id },
                             onDelete = { deleteTarget = session }
                         )
                     }
@@ -221,7 +223,24 @@ fun ResearchScreen(navController: NavController) {
         ResearchDetailsDialog(
             session = session,
             onDismiss = viewModel::closeDetails,
-            onOpenReport = { path -> openAgentWorkspaceFile(context, path) }
+            onOpenReport = { path -> openAgentWorkspaceFile(context, path) },
+            onRevise = { reviseId = session.id },
+            onExportZip = {
+                viewModel.exportZip(session.id) { path ->
+                    openAgentWorkspaceFile(context, path)
+                }
+            }
+        )
+    }
+
+    reviseId?.let { id ->
+        ReviseResearchDialog(
+            onDismiss = { reviseId = null },
+            onStart = { instructions ->
+                viewModel.revise(id, instructions)
+                viewModel.closeDetails()
+                reviseId = null
+            }
         )
     }
 }
@@ -234,6 +253,7 @@ private fun ResearchSessionCard(
     onOpenReport: (String) -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onRevise: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
@@ -341,6 +361,11 @@ private fun ResearchSessionCard(
                         Text(stringResource(R.string.research_retry))
                     }
                 }
+                if (session.status == ResearchStatus.COMPLETED) {
+                    TextButton(onClick = onRevise) {
+                        Text(stringResource(R.string.research_revise))
+                    }
+                }
                 TextButton(onClick = onOpenDetails) {
                     Text(stringResource(R.string.research_open_report))
                 }
@@ -433,10 +458,48 @@ private fun StartResearchDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun ReviseResearchDialog(
+    onDismiss: () -> Unit,
+    onStart: (String) -> Unit
+) {
+    var instructions by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.research_revise_title)) },
+        text = {
+            OutlinedTextField(
+                value = instructions,
+                onValueChange = { instructions = it },
+                label = { Text(stringResource(R.string.research_revise_label)) },
+                placeholder = { Text(stringResource(R.string.research_revise_hint)) },
+                minLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onStart(instructions) },
+                enabled = instructions.isNotBlank()
+            ) {
+                Text(stringResource(R.string.research_revise_start))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun ResearchDetailsDialog(
     session: ResearchSession,
     onDismiss: () -> Unit,
-    onOpenReport: (String) -> Unit
+    onOpenReport: (String) -> Unit,
+    onRevise: () -> Unit,
+    onExportZip: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -447,6 +510,9 @@ private fun ResearchDetailsDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
+                val historyDateFormat = remember {
+                    SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+                }
                 Text(
                     text = session.brief.question,
                     style = MaterialTheme.typography.titleMedium,
@@ -573,11 +639,90 @@ private fun ResearchDetailsDialog(
                         }
                     }
                 }
+
+                if (session.reports.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = onExportZip,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.research_export_zip),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                val revisions = session.revisions.orEmpty()
+                    .sortedByDescending { it.version }
+                if (revisions.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.research_revisions),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    revisions.take(4).forEach { revision ->
+                        val path = revision.reports["html"]
+                            ?: revision.reports["md"]
+                            ?: revision.reports.values.firstOrNull()
+                        Column(modifier = Modifier.padding(top = 10.dp)) {
+                            Text(
+                                text = stringResource(
+                                    R.string.research_revision_version,
+                                    revision.version
+                                ) + " · " +
+                                    historyDateFormat.format(Date(revision.createdAt)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (revision.instructions.isNotBlank()) {
+                                Text(
+                                    text = revision.instructions,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (path != null) {
+                                val format = revision.reports.entries
+                                    .firstOrNull { it.value == path }
+                                    ?.key
+                                    ?.uppercase()
+                                    .orEmpty()
+                                OutlinedButton(
+                                    onClick = { onOpenReport(path) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.research_revision_version,
+                                            revision.version
+                                        ) + if (format.isBlank()) "" else " · $format",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.research_close))
+            Row {
+                if (session.status == ResearchStatus.COMPLETED) {
+                    TextButton(onClick = onRevise) {
+                        Text(stringResource(R.string.research_revise))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.research_close))
+                }
             }
         }
     )

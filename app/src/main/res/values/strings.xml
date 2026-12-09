@@ -982,9 +982,17 @@
     <string name="research_delete_title">Удалить исследование?</string>
     <string name="research_delete_confirm">Файлы исследования и отчёты будут удалены.</string>
     <string name="research_open_report">Открыть</string>
+    <string name="research_revise">Доработать</string>
+    <string name="research_revise_title">Доработать отчёт</string>
+    <string name="research_revise_label">Комментарий к доработке</string>
+    <string name="research_revise_hint">Что изменить или добавить? Например: больше цифр, добавь сравнение, сделай короче</string>
+    <string name="research_revise_start">Отправить</string>
+    <string name="research_revisions">История доработок</string>
+    <string name="research_revision_version">Версия %1$d</string>
     <string name="research_details_title">Детали исследования</string>
     <string name="research_no_reports">Отчёт ещё не готов</string>
     <string name="research_reports">Отчёты</string>
+    <string name="research_export_zip">Скачать всё (ZIP)</string>
     <string name="research_close">Закрыть</string>
     <string name="research_question_required">Введите вопрос исследования</string>
     <string name="research_status_queued">В очереди</string>

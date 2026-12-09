@@ -214,6 +214,17 @@ class ResearchCoordinator @Inject constructor(
                 )
             }
 
+            if (session.dataPoints.isNullOrEmpty()) {
+                session = update(
+                    session.copy(
+                        stage = ResearchStage.COVERAGE,
+                        message = "Извлекаю числовые данные"
+                    )
+                )
+                val points = extractDataPoints(session)
+                session = update(session.copy(dataPoints = points))
+            }
+
             session = update(
                 session.copy(
                     stage = ResearchStage.OUTLINE,
@@ -279,6 +290,109 @@ class ResearchCoordinator @Inject constructor(
             throw e
         }
     }
+
+    /**
+     * Доработка готового отчёта по замечаниям пользователя.
+     * Источники и доказательства не пересобираются: меняется только отчёт,
+     * а результат сохраняется новой версией report-vN.*.
+     */
+    suspend fun revise(sessionId: String, instructions: String): ResearchSession =
+        withContext(Dispatchers.IO) {
+            var session = repository.load(sessionId)
+                ?: return@withContext ResearchSession(
+                    id = sessionId,
+                    brief = ResearchBrief(question = "", formats = emptyList()),
+                    status = ResearchStatus.FAILED,
+                    error = "Сессия не найдена"
+                )
+            if (session.report == null || session.sources.isEmpty()) {
+                return@withContext update(
+                    session.copy(
+                        status = ResearchStatus.FAILED,
+                        message = "Нечего дорабатывать",
+                        error = "В исследовании нет готового отчёта или источников"
+                    )
+                )
+            }
+            if (instructions.isBlank()) {
+                return@withContext session
+            }
+            val version = (session.revisions.orEmpty().maxOfOrNull { it.version } ?: 1) + 1
+            session = update(
+                session.copy(
+                    status = ResearchStatus.RUNNING,
+                    stage = ResearchStage.DRAFT,
+                    progress = 0.25f,
+                    message = "Дорабатываю отчёт: v$version",
+                    error = null,
+                    finishedAt = 0L
+                )
+            )
+            try {
+                val outline = session.outline ?: buildOutline(session, instructions)
+                val report = buildReport(session, outline, instructions)
+                session = update(
+                    session.copy(
+                        report = report,
+                        stage = ResearchStage.RENDER,
+                        progress = 0.85f,
+                        message = "Собираю отчёты v$version"
+                    )
+                )
+                val formats = session.brief.formats
+                    .map { it.lowercase() }
+                    .filter {
+                        it in setOf("md", "markdown", "html", "htm", "docx", "doc", "pptx", "pdf", "xlsx")
+                    }
+                    .ifEmpty { listOf("md", "html", "docx") }
+                val rendered = reportRenderer.renderAll(
+                    session.copy(brief = session.brief.copy(formats = formats)),
+                    version = version
+                )
+                val revision = ResearchRevision(
+                    version = version,
+                    instructions = instructions.trim().take(1500),
+                    summary = report.executiveSummary.take(600),
+                    reports = rendered.reports
+                )
+                update(
+                    session.copy(
+                        status = ResearchStatus.COMPLETED,
+                        stage = ResearchStage.DONE,
+                        progress = 1f,
+                        message = if (rendered.errors.isEmpty()) {
+                            "Доработка готова: v$version"
+                        } else {
+                            "Доработка готова с замечаниями: ${rendered.errors.joinToString("; ")}"
+                        },
+                        reports = session.reports + rendered.reports,
+                        revisions = session.revisions.orEmpty() + revision,
+                        finishedAt = System.currentTimeMillis(),
+                        error = null
+                    )
+                )
+            } catch (e: CancellationException) {
+                update(
+                    session.copy(
+                        status = ResearchStatus.CANCELLED,
+                        message = "Доработка отменена",
+                        finishedAt = System.currentTimeMillis()
+                    )
+                )
+                throw e
+            } catch (e: Exception) {
+                update(
+                    session.copy(
+                        status = ResearchStatus.FAILED,
+                        progress = 0f,
+                        message = "Ошибка доработки",
+                        error = e.message ?: e.javaClass.simpleName,
+                        finishedAt = System.currentTimeMillis()
+                    )
+                )
+                throw e
+            }
+        }
 
     private fun update(session: ResearchSession): ResearchSession {
         val next = session.copy(updatedAt = System.currentTimeMillis())
@@ -516,7 +630,8 @@ class ResearchCoordinator @Inject constructor(
             Верни ТОЛЬКО JSON: {"evidence":[{"question_id":"q1","quote":"...","claim":"..."}]}.
             quote — точная цитата из текста источника (не пересказ), до 400 символов.
             claim — краткое утверждение на языке исследования, которое подтверждает цитата.
-            Для каждого вопроса возьми не более 2 цитат, всего не более 6.
+            Для каждого вопроса возьми не более 3 цитат, всего не более 10.
+            Приоритет — предложения с цифрами, датами и конкретными показателями.
             Не выдумывай факты. Если источник не относится к вопросу — пропусти его.
 
             ВОПРОСЫ:
@@ -559,7 +674,7 @@ class ResearchCoordinator @Inject constructor(
                 claim = claim
             )
         }
-        if (result.isNotEmpty()) return result.take(6)
+        if (result.isNotEmpty()) return result.take(10)
 
         // Fallback без AI: выбираем содержательные предложения с ключевыми словами.
         val keywords = questions.flatMap { it.text.lowercase().split(Regex("\\W+")) }
@@ -608,19 +723,253 @@ class ResearchCoordinator @Inject constructor(
         }
     }
 
+    // ─────────────────────── numeric facts ───────────────────────
+
+    private suspend fun extractDataPoints(session: ResearchSession): List<ResearchDataPoint> {
+        if (session.evidence.isEmpty()) return emptyList()
+        val sourceNumbers = session.sources.mapIndexed { index, source ->
+            source.id to (index + 1)
+        }.toMap()
+        val ledger = buildString {
+            session.sources.forEach { source ->
+                val number = sourceNumbers[source.id] ?: return@forEach
+                appendLine("[$number] ${source.title}")
+                session.evidence.filter { it.sourceId == source.id }.forEach { item ->
+                    appendLine("  • ${item.claim.ifBlank { item.quote }.take(360)}")
+                }
+            }
+        }
+        val prompt = """
+            Ты извлекаешь числовые факты для KPI-карточек и графиков отчёта.
+            Верни ТОЛЬКО JSON:
+            {"points":[
+              {"label":"Среднегодовой темп роста рынка",
+               "value":"29,86%","numeric_value":29.86,"unit":"%",
+               "period":"2031","geography":"Россия","source":2,
+               "quote":"точная фраза из доказательства"}
+            ]}
+            Язык label и quote: ${session.brief.language}.
+            Правила:
+            - Только цифры, которые прямо есть в доказательствах.
+            - label — короткое название показателя (2–6 слов), без воды.
+            - value — как в источнике, с единицей измерения.
+            - numeric_value — число для графика (без единицы).
+            - unit — %, млрд, млн, га, шт. и т.п.
+            - period — год или диапазон, если указан.
+            - geography — страна/регион, если указан.
+            - source — номер источника в квадратных скобках.
+            - Не дублируй один и тот же показатель. Максимум 16 точек.
+            - Если цифр нет, верни {"points":[]}.
+
+            ДОКАЗАТЕЛЬСТВА:
+            ${ledger.take(12_000)}
+        """.trimIndent()
+        val json = askJson(prompt, "Return only valid JSON with numeric facts.", 1800)
+        val parsed = parseDataPoints(json, session)
+        return parsed.ifEmpty { heuristicDataPoints(session) }
+    }
+
+    private fun parseDataPoints(
+        json: JsonObject?,
+        session: ResearchSession
+    ): List<ResearchDataPoint> {
+        val sourceNumbers = session.sources.mapIndexed { index, source ->
+            (index + 1) to source.id
+        }.toMap()
+        return json?.array("points")?.mapIndexedNotNull { index, element ->
+            val obj = element.takeIf { it.isJsonObject }?.asJsonObject
+                ?: return@mapIndexedNotNull null
+            val label = obj.string("label", "metric", "name")
+                ?.let { cleanReportText(it) }
+                ?.take(80)
+                ?: return@mapIndexedNotNull null
+            val value = obj.string("value", "formatted")
+                ?.let { cleanReportText(it) }
+                ?.take(60)
+                ?.takeIf { it.any(Char::isDigit) }
+                ?: return@mapIndexedNotNull null
+            val sourceNumber = when (val raw = obj.get("source")) {
+                null -> null
+                else -> if (raw.isJsonPrimitive) {
+                    if (raw.asJsonPrimitive.isNumber) raw.asInt
+                    else raw.asString.toIntOrNull()
+                } else null
+            }
+            val numeric = obj.get("numeric_value")?.takeIf { it.isJsonPrimitive }?.let {
+                if (it.asJsonPrimitive.isNumber) it.asDouble
+                else it.asString.replace(',', '.').toDoubleOrNull()
+            } ?: parseNumericValue(value)
+            ResearchDataPoint(
+                id = "D${index + 1}",
+                label = label,
+                value = value,
+                numericValue = numeric,
+                unit = obj.string("unit")?.let { cleanReportText(it) }?.take(16).orEmpty(),
+                period = obj.string("period")?.let { cleanReportText(it) }?.take(40).orEmpty(),
+                geography = obj.string("geography")?.let { cleanReportText(it) }?.take(40).orEmpty(),
+                sourceId = sourceNumber?.let { sourceNumbers[it] }.orEmpty(),
+                questionId = obj.string("question_id", "questionId").orEmpty(),
+                quote = obj.string("quote")?.let { cleanEvidenceText(it) }?.take(300).orEmpty()
+            )
+        }.orEmpty()
+            .distinctBy { "${it.label.lowercase()}|${it.value.lowercase()}" }
+            .take(16)
+    }
+
+    private fun heuristicDataPoints(session: ResearchSession): List<ResearchDataPoint> {
+        val result = mutableListOf<ResearchDataPoint>()
+        for (item in session.evidence) {
+            val text = cleanEvidenceText(item.claim.ifBlank { item.quote })
+            if (text.length < 24) continue
+            val matches = numberToken.findAll(text).take(2).toList()
+            for (match in matches) {
+                val rawValue = match.value.trim().trimEnd(',', ';', ':', '.')
+                if (rawValue.any(Char::isDigit).not()) continue
+                val numeric = parseNumericValue(rawValue) ?: continue
+                val unit = unitOf(rawValue)
+                val period = Regex("\\b(19|20)[0-9]{2}\\b").find(text)
+                    ?.value.orEmpty()
+                val source = session.sources.firstOrNull { it.id == item.sourceId }
+                val label = metricLabel(
+                    text,
+                    match.range.first,
+                    source?.site.orEmpty(),
+                    source?.title.orEmpty()
+                )
+                val point = ResearchDataPoint(
+                    id = "D${result.size + 1}",
+                    label = label,
+                    value = normalizeNumberValue(rawValue),
+                    numericValue = numeric,
+                    unit = unit,
+                    period = period,
+                    sourceId = item.sourceId,
+                    questionId = item.questionId,
+                    quote = text.take(300)
+                )
+                if (result.none {
+                        it.value == point.value && it.sourceId == point.sourceId
+                    }
+                ) {
+                    result += point
+                }
+                if (result.size >= 12) return result
+            }
+        }
+        return result
+    }
+
+    private fun metricLabel(
+        text: String,
+        numberStart: Int,
+        sourceSite: String,
+        sourceTitle: String
+    ): String {
+        val before = text.take(numberStart)
+            .trim()
+            .trimEnd(',', ':', ';', '—', '-', '(')
+        val tail = before.substringAfterLast(',').substringAfterLast(';').trim()
+        val words = tail.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val compact = words.takeLast(5).joinToString(" ")
+            .removePrefix("и ").removePrefix("а ").removePrefix("но ")
+            .removePrefix("в ").removePrefix("на ").removePrefix("по ")
+            .removePrefix("с ").removePrefix("со ").removePrefix("для ")
+            .removePrefix("the ").removePrefix("and ").removePrefix("with ")
+            .removePrefix("for ").removePrefix("in ").removePrefix("on ")
+            .trim()
+        if (compact.length in 8..80) {
+            return compact.replaceFirstChar {
+                if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString()
+            }
+        }
+        return sourceSite.takeIf { it.isNotBlank() }
+            ?: sourceTitle.take(50).takeIf { it.isNotBlank() }
+            ?: "Показатель"
+    }
+
+    private fun normalizeNumberValue(raw: String): String =
+        raw.replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
+
+    private fun parseNumericValue(raw: String): Double? {
+        val match = Regex("[0-9]+(?:[.,][0-9]+)?").find(
+            raw.replace(' ', ' ').replace(" ", "")
+        ) ?: return null
+        return match.value.replace(',', '.').toDoubleOrNull()
+    }
+
+    private fun unitOf(raw: String): String {
+        val match = Regex(
+            "%|‰|млрд|млн|трлн|тыс\\.?|тысяч|million|billion|trillion|percent|" +
+                "га|км²|км2|Гт|т|м³|м3|руб\\.?|долл\\.?|USD|EUR",
+            RegexOption.IGNORE_CASE
+        ).find(raw)
+        return match?.value.orEmpty()
+    }
+
+    private val numberToken = Regex(
+        "(?<![\\p{L}\\p{N}])(?:\\$|€|₽|£)?\\s?" +
+            "[0-9][0-9\\s\\u00A0.,]*\\s?" +
+            "(?:%|‰|млрд|млн|трлн|тыс\\.?|тысяч|million|billion|trillion|percent|" +
+            "га|км²|км2|Гт|т|м³|м3|руб\\.?|долл\\.?|USD|EUR)" +
+            "(?![\\p{L}\\p{N}])",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun revisionPrompt(instructions: String): String {
+        val value = instructions.trim().take(1500)
+        if (value.isBlank()) return ""
+        return """
+            ДОРАБОТКА ОТ ПОЛЬЗОВАТЕЛЯ:
+            $value
+            Учти эти пожелания, сохрани опору на доказательства и номера источников.
+        """.trimIndent()
+    }
+
+    private fun blockTextForPrompt(block: ReportBlock): String = when (block.type) {
+        "bullets" -> block.items.joinToString("\n") { "• $it" }
+        "metrics" -> block.metrics.orEmpty().joinToString("\n") {
+            "${it.value} — ${it.label}"
+        }
+        "chart" -> block.chart?.let { chart ->
+            listOfNotNull(
+                chart.title.takeIf { it.isNotBlank() },
+                chart.series.joinToString("; ") { series ->
+                    "${series.name}: " + series.values.joinToString(", ") {
+                        formatNumeric(it) + series.unit
+                    }
+                }
+            ).joinToString(": ")
+        }.orEmpty()
+        "table" -> block.rows.joinToString("\n") { it.joinToString(" | ") }
+        else -> block.text
+    }
+
+    private fun formatNumeric(value: Double): String =
+        if (value == value.toLong().toDouble()) value.toLong().toString()
+        else String.format(Locale.US, "%.1f", value)
+
     // ─────────────────────── outline & report ───────────────────────
 
-    private suspend fun buildOutline(session: ResearchSession): ResearchOutline {
+    private suspend fun buildOutline(
+        session: ResearchSession,
+        revisionInstructions: String = ""
+    ): ResearchOutline {
         val evidenceBlock = evidenceLedger(session)
+        val revision = revisionPrompt(revisionInstructions)
         val prompt = """
             Составь структуру аналитического отчёта.
             Верни ТОЛЬКО JSON: {"title":"...","sections":[{"heading":"...","question_ids":["q1"],"key_points":["..."]}]}.
             Язык: ${session.brief.language}. 4–7 разделов.
-            Разделы должны опираться на вопросы и доказательства, не добавляй новые факты.
+            Разделы должны опираться на вопросы, доказательства и цифры,
+            не добавляй новые факты. Предусмотри раздел с ключевыми цифрами
+            или сравнением, если в данных есть числовые показатели.
             В конце предусмотри выводы.
+            $revision
 
             ВОПРОС: ${session.brief.question}
             ВОПРОСЫ: ${session.questions.joinToString("; ") { "${it.id}: ${it.text}" }}
+            ЦИФРЫ:
+            ${dataPointsLedger(session).take(5000)}
             ДОКАЗАТЕЛЬСТВА:
             ${evidenceBlock.take(10_000)}
         """.trimIndent()
@@ -657,9 +1006,11 @@ class ResearchCoordinator @Inject constructor(
 
     private suspend fun buildReport(
         session: ResearchSession,
-        outline: ResearchOutline
+        outline: ResearchOutline,
+        revisionInstructions: String = ""
     ): ReportDocument {
         val evidenceBlock = evidenceLedger(session)
+        val revision = revisionPrompt(revisionInstructions)
         val outlineBlock = outline.sections.joinToString("\n") {
             "- ${it.heading} (${it.questionIds.joinToString(",")})"
         }
@@ -674,9 +1025,19 @@ class ResearchCoordinator @Inject constructor(
               "subtitle":"...",
               "executive_summary":"...",
               "methodology":"...",
+              "key_metrics":[
+                 {"label":"...","value":"29,86%","detail":"...","source":2}
+              ],
               "sections":[{"heading":"...","blocks":[
                  {"type":"paragraph","text":"...","citations":[1,2]},
                  {"type":"bullets","items":["..."],"citations":[1]},
+                 {"type":"metrics","items":[
+                    {"label":"...","value":"...","detail":"...","source":1}
+                 ]},
+                 {"type":"chart","chart_type":"bar","title":"...",
+                  "labels":["2024","2025"],"series":[
+                    {"name":"...","values":[10,12],"unit":"%"}
+                  ],"citations":[1]},
                  {"type":"table","columns":["..."],"rows":[["..."]],"citations":[1]},
                  {"type":"quote","text":"...","citations":[1]},
                  {"type":"callout","text":"...","citations":[1]}
@@ -687,22 +1048,27 @@ class ResearchCoordinator @Inject constructor(
             }
             Язык: ${session.brief.language}.
             Правила:
-            - Используй только сведения из блока ДОКАЗАТЕЛЬСТВА.
-            - Каждый факт в paragraph/bullets/table подкрепляй номерами источников [n].
+            - Используй только сведения из блоков ЦИФРЫ и ДОКАЗАТЕЛЬСТВА.
+            - Каждый факт в paragraph/bullets/table/metrics/chart подкрепляй номерами источников [n].
             - Не выдумывай URL, цифры и названия.
             - Если данных мало, прямо напиши об этом в limitations.
             - Ниже указано фактическое покрытие вопросов; вопросы с малым числом доказательств отметь в limitations.
             - Секции — по структуре ниже.
+            - key_metrics: 3–4 главные цифры отчёта, только из блока ЦИФРЫ.
+            - Для временных рядов или сравнимых категорий добавь chart с реальными значениями.
             - executive_summary: 3–5 предложений.
             - methodology: как искали и сколько источников.
             - contradictions: противоречия или "Не выявлены".
             - conclusion: выводы 3–5 предложений.
+            $revision
 
             ВОПРОС: ${session.brief.question}
             СТРУКТУРА:
             $outlineBlock
             ПОКРЫТИЕ ВОПРОСОВ:
             $coverageBlock
+            ЦИФРЫ:
+            ${dataPointsLedger(session).take(5000)}
             ДОКАЗАТЕЛЬСТВА:
             ${evidenceBlock.take(14_000)}
         """.trimIndent()
@@ -719,11 +1085,16 @@ class ResearchCoordinator @Inject constructor(
         val sourceNumbers = session.sources.mapIndexed { index, source ->
             source.id to (index + 1)
         }.toMap()
-        val meta = writeReportMeta(session, outline)
+        val meta = writeReportMeta(session, outline, revisionInstructions)
         val usedEvidence = mutableSetOf<String>()
-        val sections = outline.sections.map { section ->
-            writeReportSection(session, section, sourceNumbers)
-                ?: fallbackSection(session, section, sourceNumbers, usedEvidence)
+        val sections = outline.sections.mapIndexed { index, section ->
+            writeReportSection(
+                session = session,
+                section = section,
+                sourceNumbers = sourceNumbers,
+                revisionInstructions = revisionInstructions,
+                currentSection = session.report?.sections?.getOrNull(index)
+            ) ?: fallbackSection(session, section, sourceNumbers, usedEvidence)
         }
         val anyAiSection = sections.any { section ->
             section.blocks.any { it.citations.isNotEmpty() }
@@ -736,6 +1107,7 @@ class ResearchCoordinator @Inject constructor(
             subtitle = meta?.subtitle.orEmpty().ifBlank { fallbackSubtitle(session) },
             executiveSummary = meta?.summary.orEmpty().ifBlank { fallbackSummary(session) },
             methodology = meta?.methodology.orEmpty().ifBlank { fallbackMethodology(session) },
+            keyMetrics = meta?.keyMetrics.orEmpty().ifEmpty { fallbackMetrics(session) },
             sections = sections,
             contradictions = meta?.contradictions.orEmpty(),
             limitations = meta?.limitations.orEmpty().ifBlank { fallbackLimitations(session) },
@@ -751,15 +1123,18 @@ class ResearchCoordinator @Inject constructor(
         val methodology: String,
         val contradictions: String,
         val limitations: String,
-        val conclusion: String
+        val conclusion: String,
+        val keyMetrics: List<MetricCard>
     )
 
     private suspend fun writeReportMeta(
         session: ResearchSession,
-        outline: ResearchOutline
+        outline: ResearchOutline,
+        revisionInstructions: String = ""
     ): ReportMeta? {
         val outlineBlock = outline.sections.joinToString("\n") { "- ${it.heading}" }
         val evidenceBlock = evidenceLedger(session)
+        val revision = revisionPrompt(revisionInstructions)
         val prompt = """
             Ты редактор аналитического отчёта.
             Верни ТОЛЬКО JSON:
@@ -769,11 +1144,14 @@ class ResearchCoordinator @Inject constructor(
               "methodology":"...",
               "contradictions":"...",
               "limitations":"...",
-              "conclusion":"..."
+              "conclusion":"...",
+              "key_metrics":[
+                {"label":"...","value":"29,86%","detail":"...","source":2}
+              ]
             }
             Язык: ${session.brief.language}.
             Правила:
-            - Используй только сведения из блока ДОКАЗАТЕЛЬСТВА.
+            - Используй только сведения из блока ДОКАЗАТЕЛЬСТВА и ЦИФРЫ.
             - executive_summary: 3–5 связных предложений с номерами источников [n].
             - methodology: как искали и сколько источников просмотрено.
             - contradictions: только реальные расхождения между источниками,
@@ -781,15 +1159,20 @@ class ResearchCoordinator @Inject constructor(
             - limitations: чего не хватает, какие вопросы покрыты слабо.
             - conclusion: 3–5 предложений с выводами и номерами источников [n].
             - subtitle: короткий подзаголовок без повторения вопроса.
+            - key_metrics: 3–4 главные цифры отчёта. label — 2–6 слов,
+              value — с единицей, detail — короткое пояснение, source — номер источника.
             - Не выдумывай URL, цифры и названия.
+            $revision
 
             ВОПРОС: ${session.brief.question}
             СТРУКТУРА:
             $outlineBlock
+            ЦИФРЫ:
+            ${dataPointsLedger(session).take(5000)}
             ДОКАЗАТЕЛЬСТВА:
             ${evidenceBlock.take(12_000)}
         """.trimIndent()
-        val json = askJson(prompt, "Return only valid JSON for report front matter.", 1800)
+        val json = askJson(prompt, "Return only valid JSON for report front matter.", 2200)
             ?: return null
         val summary = json.string("executive_summary", "executiveSummary")
             ?.let { cleanReportText(it) }
@@ -802,14 +1185,17 @@ class ResearchCoordinator @Inject constructor(
             methodology = json.string("methodology")?.let { cleanReportText(it) }?.take(1200).orEmpty(),
             contradictions = normalizeContradictions(json.string("contradictions")),
             limitations = json.string("limitations")?.let { cleanReportText(it) }?.take(1600).orEmpty(),
-            conclusion = json.string("conclusion")?.let { cleanReportText(it) }?.take(2000).orEmpty()
+            conclusion = json.string("conclusion")?.let { cleanReportText(it) }?.take(2000).orEmpty(),
+            keyMetrics = parseMetricCards(json.array("key_metrics"), session.sources.size)
         )
     }
 
     private suspend fun writeReportSection(
         session: ResearchSession,
         section: ResearchOutlineSection,
-        sourceNumbers: Map<String, Int>
+        sourceNumbers: Map<String, Int>,
+        revisionInstructions: String = "",
+        currentSection: ReportSection? = null
     ): ReportSection? {
         val sectionEvidence = session.evidence
             .filter { it.questionId in section.questionIds }
@@ -827,12 +1213,40 @@ class ResearchCoordinator @Inject constructor(
                 }
             }
         }
+        val sectionPoints = session.dataPoints.orEmpty()
+            .filter { it.questionId in section.questionIds }
+            .take(8)
+            .ifEmpty { session.dataPoints.orEmpty().take(6) }
+        val pointsBlock = sectionPoints.joinToString("\n") { point ->
+            val number = sourceNumbers[point.sourceId]
+            val citation = number?.let { " [$it]" }.orEmpty()
+            val scope = listOf(point.period, point.geography)
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+            "- ${point.label}: ${point.value}${if (scope.isBlank()) "" else " ($scope)"}$citation"
+        }
+        val revision = revisionPrompt(revisionInstructions)
+        val currentText = currentSection?.blocks
+            ?.joinToString("\n") { blockTextForPrompt(it) }
+            ?.take(2500)
+            .orEmpty()
+        val currentBlock = if (currentText.isBlank()) {
+            ""
+        } else {
+            "\nТЕКУЩАЯ ВЕРСИЯ РАЗДЕЛА (улучши её, не теряя факты):\n$currentText\n"
+        }
         val prompt = """
             Ты аналитик. Напиши ОДИН раздел исследовательского отчёта.
             Верни ТОЛЬКО JSON:
             {"blocks":[
                {"type":"paragraph","text":"...","citations":[1]},
                {"type":"bullets","items":["..."],"citations":[1]},
+               {"type":"metrics","items":[
+                  {"label":"...","value":"...","detail":"...","source":1}
+               ]},
+               {"type":"chart","chart_type":"bar","title":"...",
+                "labels":["..."],"series":[{"name":"...","values":[1,2],"unit":"%"}],
+                "citations":[1]},
                {"type":"table","columns":["..."],"rows":[["..."]],"citations":[1]},
                {"type":"quote","text":"...","citations":[1]},
                {"type":"callout","text":"...","citations":[1]}
@@ -840,15 +1254,20 @@ class ResearchCoordinator @Inject constructor(
             Язык: ${session.brief.language}.
             Правила:
             - Пиши по существу раздела, 2–4 абзаца ИЛИ 3–5 пунктов; таблица — только если есть сопоставимые данные.
+            - Если в блоке ЦИФРЫ есть подходящие значения, добавь metrics или chart с реальными числами.
             - Каждый факт подкрепляй номерами источников [n].
-            - Используй только сведения из блока ДОКАЗАТЕЛЬСТВА.
+            - Используй только сведения из блоков ЦИФРЫ и ДОКАЗАТЕЛЬСТВА.
             - Не выдумывай URL, цифры и названия.
             - Не повторяй заголовок раздела в тексте.
             - Если доказательств мало, дай короткий честный абзац об этом.
+            $revision
+            $currentBlock
 
             ВОПРОС ИССЛЕДОВАНИЯ: ${session.brief.question}
             РАЗДЕЛ: ${section.heading}
             ВОПРОСЫ РАЗДЕЛА: ${section.questionIds.joinToString(", ")}
+            ЦИФРЫ:
+            $pointsBlock
             ДОКАЗАТЕЛЬСТВА:
             $ledger
         """.trimIndent()
@@ -878,8 +1297,15 @@ class ResearchCoordinator @Inject constructor(
             }
             number?.takeIf { value -> value in 1..sourceCount }
         }.orEmpty()
+        val type = block.string("type") ?: "paragraph"
+        val metrics = if (type == "metrics") {
+            parseMetricCards(block.array("items") ?: block.array("metrics"), sourceCount)
+        } else {
+            emptyList()
+        }
+        val chart = if (type == "chart") parseChart(block) else null
         val parsed = ReportBlock(
-            type = block.string("type") ?: "paragraph",
+            type = type,
             text = block.string("text") ?: "",
             items = block.strings("items"),
             columns = block.strings("columns"),
@@ -888,13 +1314,76 @@ class ResearchCoordinator @Inject constructor(
                     if (it.isJsonPrimitive) it.asString else ""
                 }.orEmpty()
             }.orEmpty(),
-            citations = citations
+            citations = citations,
+            metrics = metrics,
+            chart = chart
         )
         val hasContent = parsed.text.isNotBlank() ||
             parsed.items.any { it.isNotBlank() } ||
-            parsed.columns.isNotEmpty()
+            parsed.columns.isNotEmpty() ||
+            !parsed.metrics.isNullOrEmpty() ||
+            parsed.chart != null
         parsed.takeIf { hasContent }
     }.orEmpty()
+
+    private fun parseMetricCards(
+        array: JsonArray?,
+        sourceCount: Int
+    ): List<MetricCard> = array?.mapNotNull { element ->
+        val obj = element.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return@mapNotNull null
+        val label = obj.string("label", "name")?.let { cleanReportText(it) }?.take(80)
+            ?: return@mapNotNull null
+        val value = obj.string("value")?.let { cleanReportText(it) }?.take(60)
+            ?.takeIf { it.any(Char::isDigit) }
+            ?: return@mapNotNull null
+        val citation = when (val raw = obj.get("source") ?: obj.get("citation")) {
+            null -> null
+            else -> if (raw.isJsonPrimitive) {
+                if (raw.asJsonPrimitive.isNumber) raw.asInt
+                else raw.asString.toIntOrNull()
+            } else null
+        }?.takeIf { it in 1..sourceCount }
+        MetricCard(
+            label = label,
+            value = value,
+            detail = obj.string("detail", "note")?.let { cleanReportText(it) }?.take(160).orEmpty(),
+            citation = citation
+        )
+    }.orEmpty().take(4)
+
+    private fun parseChart(block: JsonObject): ChartSpec? {
+        val chartType = block.string("chart_type", "chartType")
+            ?.lowercase()
+            ?.takeIf { it in setOf("line", "bar", "area") }
+            ?: "bar"
+        val labels = block.strings("labels")
+        val series = block.array("series")?.mapNotNull { element ->
+            val obj = element.takeIf { it.isJsonObject }?.asJsonObject
+                ?: return@mapNotNull null
+            val values = obj.array("values")?.mapNotNull {
+                when {
+                    !it.isJsonPrimitive -> null
+                    it.asJsonPrimitive.isNumber -> it.asDouble
+                    else -> it.asString.replace(',', '.').toDoubleOrNull()
+                }
+            }.orEmpty()
+            if (values.isEmpty()) return@mapNotNull null
+            ChartSeries(
+                name = obj.string("name")?.let { cleanReportText(it) }?.take(80).orEmpty(),
+                values = values,
+                unit = obj.string("unit")?.let { cleanReportText(it) }?.take(16).orEmpty()
+            )
+        }.orEmpty()
+        if (series.isEmpty()) return null
+        return ChartSpec(
+            type = chartType,
+            title = block.string("title")?.let { cleanReportText(it) }?.take(140).orEmpty(),
+            labels = labels,
+            series = series
+        )
+    }
+
 
     private fun parseReport(
         json: JsonObject,
@@ -918,6 +1407,7 @@ class ResearchCoordinator @Inject constructor(
                 ?.let { cleanReportText(it) }
                 .orEmpty(),
             methodology = json.string("methodology")?.let { cleanReportText(it) }.orEmpty(),
+            keyMetrics = parseMetricCards(json.array("key_metrics"), sourceCount),
             sections = sections,
             contradictions = normalizeContradictions(json.string("contradictions")),
             limitations = json.string("limitations")?.let { cleanReportText(it) }.orEmpty(),
@@ -935,20 +1425,85 @@ class ResearchCoordinator @Inject constructor(
             source.id to (index + 1)
         }.toMap()
         val usedEvidence = mutableSetOf<String>()
-        val sections = outline.sections.map { section ->
-            fallbackSection(session, section, sourceNumbers, usedEvidence)
+        val points = session.dataPoints.orEmpty()
+            .ifEmpty { heuristicDataPoints(session) }
+        val fallbackChart = buildFallbackChart(points, session.brief.language)
+        val chartSectionIndex = fallbackChart?.let { chart ->
+            outline.sections.indexOfFirst { chart.questionId in it.questionIds }
+                .takeIf { it >= 0 }
+        } ?: 0
+        val sections = outline.sections.mapIndexed { index, section ->
+            val rendered = fallbackSection(session, section, sourceNumbers, usedEvidence)
+            if (fallbackChart != null && index == chartSectionIndex) {
+                val chartBlock = ReportBlock(
+                    type = "chart",
+                    chart = fallbackChart.spec,
+                    citations = emptyList()
+                )
+                rendered.copy(blocks = listOf(chartBlock) + rendered.blocks)
+            } else {
+                rendered
+            }
         }
         return ReportDocument(
             title = outline.title,
             subtitle = fallbackSubtitle(session),
             executiveSummary = fallbackSummary(session),
             methodology = fallbackMethodology(session),
+            keyMetrics = fallbackMetrics(session, points),
             sections = sections,
             contradictions = "",
             limitations = fallbackLimitations(session),
             conclusion = fallbackConclusion(session),
             language = session.brief.language,
             generatedAt = System.currentTimeMillis()
+        )
+    }
+
+    private data class FallbackChart(val spec: ChartSpec, val questionId: String)
+
+    private fun buildFallbackChart(
+        points: List<ResearchDataPoint>,
+        language: String
+    ): FallbackChart? {
+        // Fallback строит график только для настоящего временного ряда:
+        // один показатель, одна единица и не меньше трёх разных периодов.
+        val groups = points.filter {
+            it.numericValue != null &&
+                it.unit.isNotBlank() &&
+                it.label.isNotBlank() &&
+                it.period.isNotBlank()
+        }.groupBy { it.unit.lowercase() to it.label.lowercase().take(40) }
+            .filter { (_, group) ->
+                group.map { it.period }.distinct().size >= 3
+            }
+        if (groups.isEmpty()) return null
+        val (_, group) = groups.maxByOrNull { it.value.size } ?: return null
+        val pairs = group.mapNotNull { point ->
+            val value = point.numericValue ?: return@mapNotNull null
+            point.period to value
+        }.distinctBy { it.first }
+            .sortedBy { it.first }
+            .take(12)
+        if (pairs.size < 3) return null
+        val labels = pairs.map { it.first }
+        val values = pairs.map { it.second }
+        val unit = group.first().unit
+        val metric = group.first().label
+        val title = if (language.lowercase().startsWith("en")) {
+            "Dynamics: $metric"
+        } else {
+            "Динамика: $metric"
+        }
+        val seriesName = if (language.lowercase().startsWith("en")) "Values" else "Значения"
+        return FallbackChart(
+            spec = ChartSpec(
+                type = "line",
+                title = title,
+                labels = labels,
+                series = listOf(ChartSeries(name = seriesName, values = values, unit = unit))
+            ),
+            questionId = group.first().questionId
         )
     }
 
@@ -988,6 +1543,38 @@ class ResearchCoordinator @Inject constructor(
             )
         }
         return ReportSection(section.heading, blocks)
+    }
+
+    private fun fallbackMetrics(
+        session: ResearchSession,
+        points: List<ResearchDataPoint>? = null
+    ): List<MetricCard> {
+        val sourceNumbers = session.sources.mapIndexed { index, source ->
+            source.id to (index + 1)
+        }.toMap()
+        val values = points ?: session.dataPoints.orEmpty()
+            .ifEmpty { heuristicDataPoints(session) }
+        return values
+            .filter { it.value.any(Char::isDigit) }
+            .sortedByDescending { it.period }
+            .distinctBy { it.label.lowercase() }
+            .take(4)
+            .map { point ->
+                val period = point.period.takeIf { it.isNotBlank() }
+                val geography = point.geography.takeIf { it.isNotBlank() }
+                val detail = when {
+                    period != null && geography != null -> "$period · $geography"
+                    period != null -> period
+                    geography != null -> geography
+                    else -> point.quote.take(140)
+                }
+                MetricCard(
+                    label = point.label,
+                    value = point.value,
+                    detail = detail,
+                    citation = sourceNumbers[point.sourceId]
+                )
+            }
     }
 
     private fun fallbackSummary(session: ResearchSession): String {
@@ -1224,6 +1811,22 @@ class ResearchCoordinator @Inject constructor(
             session.evidence.filter { it.sourceId == source.id }.take(4).forEach { item ->
                 appendLine("  • [${item.questionId}] \"${item.quote.take(300)}\" — ${item.claim.take(220)}")
             }
+        }
+    }
+
+    private fun dataPointsLedger(session: ResearchSession): String {
+        val sourceNumbers = session.sources.mapIndexed { index, source ->
+            source.id to (index + 1)
+        }.toMap()
+        return session.dataPoints.orEmpty().joinToString("\n") { point ->
+            val source = sourceNumbers[point.sourceId]
+            val citation = source?.let { " [$it]" }.orEmpty()
+            val scope = listOf(point.period, point.geography)
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+            val scopeText = if (scope.isBlank()) "" else " ($scope)"
+            "- ${point.label}: ${point.value}$scopeText$citation" +
+                if (point.quote.isNotBlank()) " — ${point.quote.take(180)}" else ""
         }
     }
 

@@ -89,7 +89,7 @@ class ResearchRepository @Inject constructor(
         return runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
     }
 
-    fun reportFile(sessionId: String, format: String): File {
+    fun reportFile(sessionId: String, format: String, version: Int = 1): File {
         val dir = File(sessionDir(sessionId), "reports").apply { mkdirs() }
         val extension = when (format.lowercase()) {
             "md", "markdown" -> "md"
@@ -100,17 +100,28 @@ class ResearchRepository @Inject constructor(
             "xlsx" -> "xlsx"
             else -> "txt"
         }
-        return File(dir, "report.$extension")
+        val name = if (version <= 1) "report.$extension" else "report-v$version.$extension"
+        return File(dir, name)
     }
 
-    fun saveReportText(sessionId: String, format: String, text: String): String {
-        val file = reportFile(sessionId, format)
+    fun saveReportText(
+        sessionId: String,
+        format: String,
+        text: String,
+        version: Int = 1
+    ): String {
+        val file = reportFile(sessionId, format, version)
         file.writeText(text, Charsets.UTF_8)
         return relativeToWorkspace(file)
     }
 
-    fun saveReportBytes(sessionId: String, format: String, bytes: ByteArray): String {
-        val file = reportFile(sessionId, format)
+    fun saveReportBytes(
+        sessionId: String,
+        format: String,
+        bytes: ByteArray,
+        version: Int = 1
+    ): String {
+        val file = reportFile(sessionId, format, version)
         file.writeBytes(bytes)
         return relativeToWorkspace(file)
     }
@@ -118,6 +129,28 @@ class ResearchRepository @Inject constructor(
     fun relativeToWorkspace(file: File): String = runCatching {
         file.relativeTo(fileManager.workspaceRoot).invariantSeparatorsPath
     }.getOrDefault(file.absolutePath)
+
+    /** Собирает session.json, все версии отчётов и исходники в один zip. */
+    @Synchronized
+    fun exportZip(sessionId: String): File? {
+        val dir = sessionDir(sessionId)
+        if (!dir.isDirectory) return null
+        val target = File(dir, "research-$sessionId.zip")
+        if (target.exists()) target.delete()
+        return runCatching {
+            java.util.zip.ZipOutputStream(target.outputStream().buffered()).use { zip ->
+                dir.walkTopDown()
+                    .filter { it.isFile && it != target }
+                    .forEach { file ->
+                        val name = file.relativeTo(dir).invariantSeparatorsPath
+                        zip.putNextEntry(java.util.zip.ZipEntry(name))
+                        file.inputStream().use { input -> input.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+            }
+            target
+        }.getOrNull()
+    }
 
     fun absoluteReportPath(relativePath: String): File =
         if (File(relativePath).isAbsolute) File(relativePath)

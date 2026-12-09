@@ -68,5 +68,6 @@ private fun mimeForName(name: String): String =
         "jpg", "jpeg" -> "image/jpeg"
         "gif" -> "image/gif"
         "pdf" -> "application/pdf"
+        "zip" -> "application/zip"
         else -> "*/*"
     }

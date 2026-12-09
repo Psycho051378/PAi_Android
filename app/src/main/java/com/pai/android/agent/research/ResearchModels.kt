@@ -21,9 +21,11 @@ data class ResearchSession(
     val questions: List<ResearchQuestion> = emptyList(),
     val sources: List<ResearchSource> = emptyList(),
     val evidence: List<ResearchEvidence> = emptyList(),
+    val dataPoints: List<ResearchDataPoint>? = null,
     val outline: ResearchOutline? = null,
     val report: ReportDocument? = null,
     val reports: Map<String, String> = emptyMap(),
+    val revisions: List<ResearchRevision>? = null,
     val stats: ResearchStats = ResearchStats()
 )
 
@@ -73,6 +75,51 @@ data class ResearchEvidence(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+/**
+ * Числовой факт, извлечённый из доказательства. Используется для KPI-карточек
+ * и графиков, чтобы отчёт не терял цифры при генерации.
+ */
+data class ResearchDataPoint(
+    val id: String,
+    val label: String,
+    val value: String,
+    val numericValue: Double? = null,
+    val unit: String = "",
+    val period: String = "",
+    val geography: String = "",
+    val sourceId: String = "",
+    val questionId: String = "",
+    val quote: String = ""
+)
+
+data class MetricCard(
+    val label: String,
+    val value: String,
+    val detail: String = "",
+    val citation: Int? = null
+)
+
+data class ChartSeries(
+    val name: String,
+    val values: List<Double> = emptyList(),
+    val unit: String = ""
+)
+
+data class ChartSpec(
+    val type: String = "bar",
+    val title: String = "",
+    val labels: List<String> = emptyList(),
+    val series: List<ChartSeries> = emptyList()
+)
+
+data class ResearchRevision(
+    val version: Int,
+    val instructions: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val summary: String = "",
+    val reports: Map<String, String> = emptyMap()
+)
+
 data class ResearchOutline(
     val title: String,
     val sections: List<ResearchOutlineSection> = emptyList()
@@ -89,6 +136,7 @@ data class ReportDocument(
     val subtitle: String = "",
     val executiveSummary: String = "",
     val methodology: String = "",
+    val keyMetrics: List<MetricCard>? = null,
     val sections: List<ReportSection> = emptyList(),
     val contradictions: String = "",
     val limitations: String = "",
@@ -103,7 +151,7 @@ data class ReportSection(
 )
 
 /**
- * Блок отчёта. type: paragraph | bullets | table | quote | callout.
+ * Блок отчёта. type: paragraph | bullets | table | quote | callout | metrics | chart.
  * citations — номера источников в списке литературы (с 1).
  */
 data class ReportBlock(
@@ -112,7 +160,9 @@ data class ReportBlock(
     val items: List<String> = emptyList(),
     val columns: List<String> = emptyList(),
     val rows: List<List<String>> = emptyList(),
-    val citations: List<Int> = emptyList()
+    val citations: List<Int> = emptyList(),
+    val metrics: List<MetricCard>? = null,
+    val chart: ChartSpec? = null
 )
 
 data class ResearchStats(

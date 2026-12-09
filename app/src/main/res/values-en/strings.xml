@@ -950,9 +950,17 @@
     <string name="research_delete_title">Delete research?</string>
     <string name="research_delete_confirm">Research files and reports will be deleted.</string>
     <string name="research_open_report">Open</string>
+    <string name="research_revise">Revise</string>
+    <string name="research_revise_title">Revise report</string>
+    <string name="research_revise_label">Revision instructions</string>
+    <string name="research_revise_hint">What should change? For example: more numbers, add a comparison, make it shorter</string>
+    <string name="research_revise_start">Send</string>
+    <string name="research_revisions">Revision history</string>
+    <string name="research_revision_version">Version %1$d</string>
     <string name="research_details_title">Research details</string>
     <string name="research_no_reports">The report is not ready yet</string>
     <string name="research_reports">Reports</string>
+    <string name="research_export_zip">Download all (ZIP)</string>
     <string name="research_close">Close</string>
     <string name="research_question_required">Enter a research question</string>
     <string name="research_status_queued">Queued</string>

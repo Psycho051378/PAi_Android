@@ -29,22 +29,24 @@ class ResearchSkill @Inject constructor(
 
     override val name: String = "deep_research"
     override val description: String =
-        "Глубокое исследование: поиск и чтение источников, доказательства, цитаты и отчёт в MD/HTML/DOCX/PPTX/PDF"
+        "Глубокое исследование: поиск и чтение источников, доказательства, цитаты и отчёт в MD/HTML/DOCX/PPTX/PDF. " +
+            "Может доработать готовый отчёт по замечаниям пользователя."
 
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         if (params["command"] == name) return true
         val lower = query.lowercase()
         return lower.contains("глубокое исследование") || lower.contains("deep research") ||
             lower.contains("исследуй") || lower.contains("research report") ||
-            lower.contains("подготовь отчёт по")
+            lower.contains("подготовь отчёт по") || lower.contains("доработай отчёт")
     }
 
     override fun getToolSchema(): String = """
         {
           "type": "object",
           "properties": {
-            "action": {"enum": ["start", "status", "list", "export", "cancel"]},
+            "action": {"enum": ["start", "status", "list", "export", "cancel", "revise"]},
             "question": {"type": "string"},
+            "instructions": {"type": "string"},
             "depth": {"enum": ["quick", "standard", "deep"]},
             "language": {"type": "string"},
             "formats": {"type": "array", "items": {"enum": ["md", "html", "docx", "pptx", "pdf", "xlsx"]}},
@@ -62,6 +64,7 @@ class ResearchSkill @Inject constructor(
             "list" -> list()
             "export" -> export(params)
             "cancel" -> cancel(params)
+            "revise" -> revise(params)
             else -> start(params)
         }
     }
@@ -198,8 +201,12 @@ class ResearchSkill @Inject constructor(
         }
         val formats = parseFormats(params["formats"])
             .ifEmpty { session.brief.formats }
+        val version = session.revisions.orEmpty()
+            .maxOfOrNull { it.version }
+            ?: 1
         val rendered = reportRenderer.renderAll(
-            session.copy(brief = session.brief.copy(formats = formats))
+            session.copy(brief = session.brief.copy(formats = formats)),
+            version = version
         )
         val updated = session.copy(
             brief = session.brief.copy(formats = formats),
@@ -228,6 +235,61 @@ class ResearchSkill @Inject constructor(
             data = data,
             responseType = ResponseType.TEXT
         )
+    }
+
+    private suspend fun revise(params: Map<String, Any>): SkillResult {
+        val id = params["session_id"]?.toString()?.trim()
+            ?: return SkillResult.Error("Укажите session_id исследования")
+        val instructions = (params["instructions"] ?: params["query"])
+            ?.toString()?.trim().orEmpty()
+        if (instructions.isBlank()) {
+            return SkillResult.Error("Опишите, что нужно доработать в отчёте")
+        }
+        val session = repository.load(id)
+            ?: return SkillResult.Error("Исследование не найдено")
+        if (session.status == ResearchStatus.RUNNING || session.status == ResearchStatus.QUEUED) {
+            return SkillResult.Error("Исследование ещё выполняется; дождитесь результата")
+        }
+        if (session.report == null) {
+            return SkillResult.Error("У исследования ещё нет готового отчёта")
+        }
+        repository.save(
+            session.copy(
+                status = ResearchStatus.QUEUED,
+                stage = ResearchStage.DRAFT,
+                progress = 0f,
+                message = "Доработка отчёта",
+                error = null,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        ResearchWorker.enqueueRevision(context, id, instructions)
+
+        val deadline = System.currentTimeMillis() + 10 * 60_000L
+        var current = repository.load(id) ?: session
+        while (System.currentTimeMillis() < deadline) {
+            delay(2_000)
+            current = repository.load(id) ?: break
+            if (ResearchStatus.isTerminal(current.status)) break
+        }
+        return when (current.status) {
+            ResearchStatus.COMPLETED -> completedResult(current)
+            ResearchStatus.FAILED -> SkillResult.Error(
+                "Не удалось доработать отчёт: ${current.error ?: "неизвестная ошибка"}",
+                details = "ID: ${current.id}"
+            )
+            ResearchStatus.CANCELLED -> SkillResult.Error("Доработка отменена")
+            else -> SkillResult.Success(
+                message = "✍️ Доработка запущена в фоне.\nID: ${current.id}\n" +
+                    "Этап: ${current.stage}",
+                data = mapOf(
+                    "research_id" to current.id,
+                    "status" to current.status,
+                    "stage" to current.stage
+                ),
+                responseType = ResponseType.TEXT
+            )
+        }
     }
 
     private fun cancel(params: Map<String, Any>): SkillResult {

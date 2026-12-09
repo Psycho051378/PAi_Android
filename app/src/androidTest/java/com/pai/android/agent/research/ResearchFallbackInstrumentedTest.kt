@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.pai.android.agent.runtime.DebugAgentEntryPoint
 import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,10 +51,20 @@ class ResearchFallbackInstrumentedTest {
         assertTrue(points.toString(), points.any { it.startsWith("«") })
 
         report.sections.forEach { section ->
-            assertEquals(1, section.blocks.size)
-            assertEquals("bullets", section.blocks.first().type)
-            assertTrue(section.blocks.first().items.isNotEmpty())
+            assertTrue(section.blocks.isNotEmpty())
+            assertTrue(section.blocks.any { it.type == "bullets" })
         }
+        assertTrue(report.keyMetrics.orEmpty().isNotEmpty())
+        assertTrue(
+            report.keyMetrics.orEmpty().any {
+                it.value == "15%" && it.detail.contains("2026")
+            }
+        )
+        assertTrue(
+            report.sections.sumOf { section ->
+                section.blocks.count { it.type == "chart" }
+            } > 0
+        )
 
         val numbered = session.sources.mapIndexed { index, source ->
             ReportRenderer.NumberedSource(index + 1, source)
@@ -64,6 +75,53 @@ class ResearchFallbackInstrumentedTest {
         assertFalse(html.contains("](http"))
         assertTrue(html.contains("<ul><li>"))
         assertTrue(html.contains("class=\"cite\""))
+        assertTrue(html.contains("kpi-grid"))
+        assertTrue(html.contains("chart-card"))
+        assertTrue(html.contains("chart-svg"))
+    }
+
+    @Test
+    fun revisionCreatesVersionedReport() = runBlocking {
+        val repository = entry.researchRepository()
+        val renderer = entry.reportRenderer()
+        val outline = ResearchOutline(
+            title = "Исследование: ev market 2026",
+            sections = listOf(
+                ResearchOutlineSection("Контекст и ключевые определения", listOf("q1")),
+                ResearchOutlineSection("Ключевые факты и цифры", listOf("q2")),
+                ResearchOutlineSection("Участники и сравнение", listOf("q3")),
+                ResearchOutlineSection("Риски и ограничения", listOf("q4"))
+            )
+        )
+        val base = fallbackSession().copy(
+            id = "revision-test",
+            status = ResearchStatus.COMPLETED,
+            outline = outline
+        )
+        val prepared = base.copy(report = coordinator.fallbackReport(base, outline))
+        repository.save(prepared)
+        try {
+            renderer.renderAll(prepared, version = 1)
+            val revised = coordinator.revise(
+                "revision-test",
+                "Добавь больше цифр и сравни регионы"
+            )
+            assertEquals(ResearchStatus.COMPLETED, revised.status)
+            val revision = revised.revisions.orEmpty().single()
+            assertEquals(2, revision.version)
+            val htmlPath = revised.reports["html"].orEmpty()
+            assertTrue(htmlPath, htmlPath.endsWith("report-v2.html"))
+            assertTrue(repository.absoluteReportPath(htmlPath).isFile)
+            assertTrue(
+                repository.absoluteReportPath(
+                    "research/revision-test/reports/report.html"
+                ).isFile
+            )
+            val zip = repository.exportZip("revision-test")
+            assertTrue(zip != null && zip.length() > 0)
+        } finally {
+            repository.delete("revision-test")
+        }
     }
 
     private fun fallbackSession(): ResearchSession {
@@ -99,7 +157,13 @@ class ResearchFallbackInstrumentedTest {
             ),
             questions = questions,
             sources = sources,
-            evidence = evidence
+            evidence = evidence,
+            dataPoints = listOf(
+                dataPoint("D1", "Доля рынка", "10%", 10.0, "%", "2024", "S1", "q2"),
+                dataPoint("D2", "Доля рынка", "12,5%", 12.5, "%", "2025", "S3", "q2"),
+                dataPoint("D3", "Доля рынка", "15%", 15.0, "%", "2026", "S4", "q2"),
+                dataPoint("D4", "Продажи электромобилей", "20 млн", 20.0, "млн", "2025", "S1", "q1")
+            )
         )
     }
 
@@ -122,5 +186,26 @@ class ResearchFallbackInstrumentedTest {
         questionId = questionId,
         quote = text,
         claim = text
+    )
+
+    private fun dataPoint(
+        id: String,
+        label: String,
+        value: String,
+        numeric: Double,
+        unit: String,
+        period: String,
+        sourceId: String,
+        questionId: String
+    ) = ResearchDataPoint(
+        id = id,
+        label = label,
+        value = value,
+        numericValue = numeric,
+        unit = unit,
+        period = period,
+        sourceId = sourceId,
+        questionId = questionId,
+        quote = label
     )
 }

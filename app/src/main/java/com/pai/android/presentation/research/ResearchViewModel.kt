@@ -49,6 +49,11 @@ class ResearchViewModel @Inject constructor(
                     }
                 ) {
                     loadSessions()
+                    _details.value?.let { current ->
+                        withContext(Dispatchers.IO) {
+                            repository.load(current.id)
+                        }?.let { _details.value = it }
+                    }
                 }
             }
         }
@@ -115,6 +120,39 @@ class ResearchViewModel @Inject constructor(
                 ResearchWorker.enqueue(context, id)
             }
             loadSessions()
+        }
+    }
+
+    fun revise(id: String, instructions: String) {
+        if (instructions.isBlank()) return
+        viewModelScope.launch {
+            val session = withContext(Dispatchers.IO) { repository.load(id) } ?: return@launch
+            val queued = session.copy(
+                status = ResearchStatus.QUEUED,
+                stage = com.pai.android.agent.research.ResearchStage.DRAFT,
+                progress = 0f,
+                message = "Доработка отчёта",
+                error = null,
+                updatedAt = System.currentTimeMillis()
+            )
+            withContext(Dispatchers.IO) {
+                repository.save(queued)
+                ResearchWorker.enqueueRevision(context, id, instructions.trim())
+            }
+            loadSessions()
+        }
+    }
+
+    fun exportZip(id: String, onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                repository.exportZip(id)?.let { repository.relativeToWorkspace(it) }
+            }
+            if (path != null) {
+                onReady(path)
+            } else {
+                _state.update { it.copy(error = "Не удалось собрать ZIP") }
+            }
         }
     }
 

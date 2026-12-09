@@ -21,6 +21,7 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.pow
 
 /**
  * Рендерит канонический ReportDocument в Markdown, self-contained HTML,
@@ -38,7 +39,11 @@ class ReportRenderer @Inject constructor(
 
     data class NumberedSource(val number: Int, val source: ResearchSource)
 
-    suspend fun renderAll(session: ResearchSession): Result {
+    private val chartColors = listOf(
+        "#0f766e", "#b45309", "#2563eb", "#9d174d", "#4d7c0f"
+    )
+
+    suspend fun renderAll(session: ResearchSession, version: Int = 1): Result {
         val report = session.report ?: return Result(emptyMap(), listOf("Нет текста отчёта"))
         val sources = session.sources.mapIndexed { index, source ->
             NumberedSource(index + 1, source)
@@ -51,7 +56,8 @@ class ReportRenderer @Inject constructor(
             val path = repository.saveReportText(
                 session.id,
                 "md",
-                renderMarkdown(report, sources, session.brief.question)
+                renderMarkdown(report, sources, session.brief.question),
+                version
             )
             reports["md"] = path
         }
@@ -59,24 +65,25 @@ class ReportRenderer @Inject constructor(
             val path = repository.saveReportText(
                 session.id,
                 "html",
-                renderHtml(report, sources, session.brief.question)
+                renderHtml(report, sources, session.brief.question),
+                version
             )
             reports["html"] = path
         }
         if ("docx" in formats || "doc" in formats) {
-            val docx = renderDocx(session, report, sources)
+            val docx = renderDocx(session, report, sources, version)
             if (docx != null) reports["docx"] = docx else errors += "DOCX: не удалось создать файл"
         }
         if ("pptx" in formats) {
-            val pptx = renderPptx(session, report, sources)
+            val pptx = renderPptx(session, report, sources, version)
             if (pptx != null) reports["pptx"] = pptx else errors += "PPTX: не удалось создать файл"
         }
         if ("pdf" in formats) {
-            val pdf = renderPdf(session, report, sources)
+            val pdf = renderPdf(session, report, sources, version)
             if (pdf != null) reports["pdf"] = pdf else errors += "PDF: не удалось создать файл"
         }
         if ("xlsx" in formats) {
-            val xlsx = renderXlsx(session, report, sources)
+            val xlsx = renderXlsx(session, report, sources, version)
             if (xlsx != null) reports["xlsx"] = xlsx else errors += "XLSX: не удалось создать файл"
         }
         return Result(reports, errors)
@@ -105,6 +112,18 @@ class ReportRenderer @Inject constructor(
                 "~${readingMinutes(report)} мин чтения_"
         )
         appendLine()
+        val keyMetrics = report.keyMetrics.orEmpty()
+        if (keyMetrics.isNotEmpty()) {
+            appendLine("## Ключевые цифры")
+            appendLine()
+            keyMetrics.forEach { card ->
+                val detail = card.detail.takeIf { it.isNotBlank() }
+                    ?.let { " — $it" }.orEmpty()
+                val citation = card.citation?.let { " [$it]" }.orEmpty()
+                appendLine("- **${card.value}** — ${card.label}$detail$citation")
+            }
+            appendLine()
+        }
         if (report.executiveSummary.isNotBlank()) {
             appendLine("## Главное")
             appendLine()
@@ -137,6 +156,48 @@ class ReportRenderer @Inject constructor(
                             appendLine("- ${withCitations(item, block.citations)}")
                         }
                         appendLine()
+                    }
+                    "metrics" -> {
+                        block.metrics.orEmpty().forEach { card ->
+                            val detail = card.detail.takeIf { it.isNotBlank() }
+                                ?.let { " — $it" }.orEmpty()
+                            val citation = card.citation?.let { " [$it]" }.orEmpty()
+                            appendLine("- **${card.value}** — ${card.label}$detail$citation")
+                        }
+                        appendLine()
+                    }
+                    "chart" -> {
+                        val chart = block.chart
+                        if (chart != null && chart.series.isNotEmpty()) {
+                            appendLine("### ${chart.title.ifBlank { "График" }}")
+                            appendLine()
+                            val labels = chart.labels.ifEmpty {
+                                chart.series.maxOf { it.values.size }
+                                    .let { size -> (1..size).map { it.toString() } }
+                                    .toList()
+                            }
+                            val series = chart.series.take(4)
+                            appendLine(
+                                "| " + (listOf("Период") + series.map { it.name })
+                                    .joinToString(" | ") { mdCell(it.ifBlank { "Значение" }) } + " |"
+                            )
+                            appendLine(
+                                "|" + (listOf("---") + series.map { "---" })
+                                    .joinToString("|") + "|"
+                            )
+                            labels.forEachIndexed { index, label ->
+                                val values = series.map { item ->
+                                    item.values.getOrNull(index)?.let {
+                                        formatChartValue(it) + item.unit
+                                    } ?: ""
+                                }
+                                appendLine(
+                                    "| " + (listOf(label) + values)
+                                        .joinToString(" | ") { mdCell(it) } + " |"
+                                )
+                            }
+                            appendLine()
+                        }
                     }
                     "table" -> {
                         if (block.columns.isNotEmpty()) {
@@ -212,6 +273,17 @@ class ReportRenderer @Inject constructor(
         val takeaways = summaryPoints(report.executiveSummary).joinToString("") {
             "<li>${richText(it, emptyList(), sourceNumbers)}</li>"
         }
+        val navLinks = report.sections.take(6).mapIndexed { index, section ->
+            """<a href="#section-${index + 1}">${index + 1}. ${escapeHtml(section.heading.take(26))}</a>"""
+        }.joinToString("") + """<a href="#sources">Источники</a>"""
+        val topNav = """
+            <nav class="topnav">
+              <div class="topnav-inner">
+                <a class="brand" href="#top">PAI <span>· исследование</span></a>
+                <div class="topnav-links">$navLinks</div>
+              </div>
+            </nav>
+        """.trimIndent()
         val body = buildString {
             appendLine("<header class=\"hero\">")
             appendLine("<div class=\"eyebrow\">Исследовательский отчёт · PAI</div>")
@@ -229,6 +301,18 @@ class ReportRenderer @Inject constructor(
             appendLine("<div><span>Чтение</span><strong>~${readingMinutes(report)} мин</strong></div>")
             appendLine("</div>")
             appendLine("</header>")
+
+            val keyMetrics = report.keyMetrics.orEmpty()
+            if (keyMetrics.isNotEmpty()) {
+                appendLine("<section class=\"kpi-section\">")
+                appendLine("<div class=\"section-eyebrow\">Ключевые цифры</div>")
+                appendLine("<div class=\"kpi-grid\">")
+                keyMetrics.forEach { card ->
+                    append(renderMetricCard(card, sourceNumbers))
+                }
+                appendLine("</div>")
+                appendLine("</section>")
+            }
 
             if (takeaways.isNotBlank()) {
                 appendLine("<section class=\"takeaways\">")
@@ -251,6 +335,7 @@ class ReportRenderer @Inject constructor(
                 appendLine("</section>")
             }
 
+            var blockCounter = 0
             report.sections.forEachIndexed { index, section ->
                 appendLine("<section class=\"chapter\" id=\"section-${index + 1}\">")
                 appendLine("<div class=\"chapter-head\">")
@@ -258,7 +343,7 @@ class ReportRenderer @Inject constructor(
                 appendLine("<h2>${escapeHtml(section.heading)}</h2>")
                 appendLine("</div>")
                 section.blocks.forEach { block ->
-                    append(renderHtmlBlock(block, sourceNumbers))
+                    append(renderHtmlBlock(block, sourceNumbers, blockCounter++))
                 }
                 appendLine("</section>")
             }
@@ -287,7 +372,7 @@ class ReportRenderer @Inject constructor(
                 appendLine("</section>")
             }
 
-            appendLine("<section class=\"sources\">")
+            appendLine("<section class=\"sources\" id=\"sources\">")
             appendLine("<div class=\"chapter-head\"><span class=\"chapter-number\">§</span><h2>Источники</h2></div>")
             appendLine("<ol class=\"source-list\">")
             sources.forEach { entry ->
@@ -348,6 +433,42 @@ h2{font-size:1.55rem;line-height:1.25;margin:0}
 .meta-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:16px 0;margin-top:20px}
 .meta-grid div{display:flex;flex-direction:column;gap:4px}
 .meta-grid strong{font-size:.95rem;font-weight:600}
+.reading-progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent);z-index:50;transition:width .1s linear}
+.topnav{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.topnav-inner{max-width:1180px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;gap:22px}
+.brand{font-weight:800;letter-spacing:-.02em;color:var(--ink);text-decoration:none;font-size:1.02rem;white-space:nowrap}
+.brand span{color:var(--muted);font-weight:600}
+.topnav-links{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;min-width:0}
+.topnav-links::-webkit-scrollbar{display:none}
+.topnav-links a{color:var(--muted);text-decoration:none;font-size:.82rem;white-space:nowrap;padding:4px 0;border-bottom:2px solid transparent}
+.topnav-links a:hover{color:var(--accent);border-color:var(--accent)}
+.kpi-section{margin:24px 0 8px}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:12px}
+.kpi-card{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px;min-width:0;overflow:hidden}
+.kpi-label{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;line-height:1.35;min-height:2.2em;padding-right:22px}
+.kpi-value{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;font-size:clamp(1.5rem,3.2vw,2.15rem);line-height:1.1;font-weight:600;color:var(--accent);margin:6px 0 4px;overflow-wrap:anywhere}
+.kpi-detail{font-size:.8rem;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.kpi-cite{position:absolute;top:10px;right:10px}
+.metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.metric-grid .kpi-card{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 25%,var(--line))}
+.chart-card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px 18px 14px;margin:20px 0}
+.chart-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:8px}
+.chart-title{font-weight:700;font-size:1rem;line-height:1.35}
+.chart-cites{display:flex;gap:4px;flex-wrap:wrap}
+.chart-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.chart-tabs button{font:inherit;font-size:.76rem;border:1px solid var(--line);background:transparent;color:var(--muted);padding:5px 10px;border-radius:999px;cursor:pointer}
+.chart-tabs button.active{background:var(--accent);border-color:var(--accent);color:var(--paper)}
+.chart-svg{display:block;width:100%;height:auto;overflow:visible}
+.chart-grid{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}
+.chart-axis-label,.chart-x-label{fill:var(--muted);font-size:11px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+.chart-bar,.chart-point{transition:opacity .15s}
+.chart-bar:hover,.chart-point:hover{opacity:.72}
+.chart-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:8px;color:var(--muted);font-size:.78rem}
+.chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.chart-legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.table-tools{display:flex;justify-content:flex-end;margin:0 0 8px}
+.table-filter{font:inherit;font-size:.82rem;padding:7px 11px;border-radius:9px;border:1px solid var(--line);background:var(--paper);color:var(--ink);min-width:220px;max-width:100%}
+.table-filter:focus{outline:2px solid var(--accent);outline-offset:1px}
 .takeaways{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px 26px;margin:30px 0}
 .takeaways ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:12px}
 .takeaways li{position:relative;padding-left:24px;font-size:1.02rem;line-height:1.65}
@@ -403,33 +524,105 @@ a{color:var(--accent)}
   .toc ol{grid-template-columns:1fr}
   .notes{grid-template-columns:1fr}
   .takeaways,.toc,.conclusion{padding:20px}
+  .topnav-inner{padding:8px 14px;gap:12px}
+  .brand span{display:none}
+  .topnav-links a{font-size:.76rem}
+  .kpi-grid{grid-template-columns:1fr 1fr}
+  .metric-grid{grid-template-columns:1fr}
+  .kpi-value{font-size:1.55rem}
+  .chart-card{padding:14px 10px 10px}
 }
 @media print{
   body{background:#fff;color:#000}
   .report{max-width:none;padding:0}
+  .topnav,.reading-progress,.chart-tabs,.table-tools{display:none}
   .hero{border-bottom:2px solid #000}
   .takeaways,.toc,.methodology,.note-card,.conclusion,.source-item{box-shadow:none;background:#fff;border:1px solid #bbb}
-  .chapter{break-inside:avoid}
+  .kpi-card,.chart-card{box-shadow:none;background:#fff;border:1px solid #bbb;break-inside:avoid}
+  .chapter{break-inside:auto}
+  .chapter h2{break-after:avoid}
   .cite{background:none;color:#000;border:1px solid #999}
   a{color:#000;text-decoration:none}
 }
 </style>
 </head>
-<body><div class="report">
+<body>
+<div class="reading-progress" id="reading-progress"></div>
+$topNav
+<div class="report" id="top">
 $body
-</div></body>
+</div>
+<script>
+(function(){
+  var bar=document.getElementById('reading-progress');
+  function update(){
+    var h=document.documentElement;
+    var max=h.scrollHeight-h.clientHeight;
+    var p=max>0?h.scrollTop/max:0;
+    if(bar) bar.style.width=(p*100).toFixed(1)+'%';
+  }
+  document.addEventListener('scroll',update,{passive:true});
+  window.addEventListener('resize',update);
+  update();
+
+  document.querySelectorAll('[data-chart-tabs]').forEach(function(tabs){
+    var card=tabs.closest('.chart-card');
+    tabs.querySelectorAll('button').forEach(function(btn){
+      btn.addEventListener('click',function(){
+        var idx=btn.getAttribute('data-series');
+        tabs.querySelectorAll('button').forEach(function(b){
+          b.classList.toggle('active',b===btn);
+        });
+        card.querySelectorAll('[data-series-group]').forEach(function(g){
+          g.style.display=(idx==='all'||g.getAttribute('data-series-group')===idx)?'':'none';
+        });
+      });
+    });
+  });
+
+  document.querySelectorAll('.table-filter').forEach(function(input){
+    var table=document.getElementById(input.getAttribute('data-table'));
+    if(!table) return;
+    input.addEventListener('input',function(){
+      var q=input.value.toLowerCase();
+      table.querySelectorAll('tbody tr').forEach(function(tr){
+        tr.style.display=tr.textContent.toLowerCase().indexOf(q)>=0?'':'none';
+      });
+    });
+  });
+})();
+</script>
+</body>
 </html>"""
     }
 
     private fun renderHtmlBlock(
         block: ReportBlock,
-        sources: Map<Int, ResearchSource>
+        sources: Map<Int, ResearchSource>,
+        blockIndex: Int
     ): String = when (block.type) {
         "bullets" -> "<ul>${block.items.joinToString("") {
             "<li>${richText(it, block.citations, sources)}</li>"
         }}</ul>"
+        "metrics" -> buildString {
+            append("<div class=\"metric-grid\">")
+            block.metrics.orEmpty().forEach { card ->
+                append(renderMetricCard(card, sources))
+            }
+            append("</div>")
+        }
+        "chart" -> block.chart?.let { chart ->
+            renderChart(chart, block.citations, sources, blockIndex)
+        }.orEmpty()
         "table" -> buildString {
-            append("<div class=\"table-wrap\"><table><thead><tr>")
+            val tableId = "table-$blockIndex"
+            if (block.rows.size >= 6) {
+                append(
+                    "<div class=\"table-tools\"><input class=\"table-filter\" " +
+                        "data-table=\"$tableId\" placeholder=\"Фильтр по строкам…\"></div>"
+                )
+            }
+            append("<div class=\"table-wrap\"><table class=\"data-table\" id=\"$tableId\"><thead><tr>")
             block.columns.forEach { append("<th>${escapeHtml(it)}</th>") }
             append("</tr></thead><tbody>")
             block.rows.forEach { row ->
@@ -444,18 +637,257 @@ $body
         else -> "<p>${richText(block.text, block.citations, sources)}</p>"
     }
 
+    private fun renderMetricCard(
+        card: MetricCard,
+        sources: Map<Int, ResearchSource>
+    ): String = buildString {
+        append("<div class=\"kpi-card\">")
+        append("<div class=\"kpi-label\">${escapeHtml(card.label)}</div>")
+        append("<div class=\"kpi-value\">${escapeHtml(card.value)}</div>")
+        if (card.detail.isNotBlank()) {
+            append("<div class=\"kpi-detail\">${richText(card.detail, emptyList(), sources)}</div>")
+        }
+        card.citation?.let {
+            append("<div class=\"kpi-cite\">${citeChip(it, sources)}</div>")
+        }
+        append("</div>")
+    }
+
+    private fun citeChip(number: Int, sources: Map<Int, ResearchSource>): String {
+        val source = sources[number]
+        return if (source == null) {
+            "<span class=\"cite\">$number</span>"
+        } else {
+            """<a class="cite" href="#source-$number" title="${escapeHtml(source.title)}">$number</a>"""
+        }
+    }
+
+    private fun renderChart(
+        chart: ChartSpec,
+        citations: List<Int>,
+        sources: Map<Int, ResearchSource>,
+        blockIndex: Int
+    ): String {
+        val series = chart.series.filter { it.values.isNotEmpty() }.take(5)
+        if (series.isEmpty()) return ""
+        val maxLen = series.maxOf { it.values.size }.coerceAtMost(14)
+        if (maxLen < 2) return ""
+        val labels = if (chart.labels.size >= maxLen) {
+            chart.labels.take(maxLen)
+        } else {
+            (1..maxLen).map { it.toString() }
+        }
+        val values = series.map { item ->
+            item.copy(values = item.values.take(maxLen).map { if (it.isFinite()) it else 0.0 })
+        }
+        val width = 760f
+        val height = 340f
+        val left = 54f
+        val top = 18f
+        val right = 18f
+        val bottom = 46f
+        val plotW = width - left - right
+        val plotH = height - top - bottom
+        val rawMax = values.flatMap { it.values }.maxOrNull()?.coerceAtLeast(0.0) ?: 0.0
+        val maxValue = niceChartMax(rawMax)
+        val ticks = 4
+
+        fun xAt(index: Int): Float =
+            left + plotW * (index + 0.5f) / labels.size
+
+        fun yAt(value: Double): Float =
+            top + plotH - (value / maxValue * plotH).toFloat()
+
+        val chartId = "chart-$blockIndex"
+        return buildString {
+            append("<div class=\"chart-card\" id=\"$chartId\">")
+            append("<div class=\"chart-head\">")
+            append("<div class=\"chart-title\">${escapeHtml(chart.title.ifBlank { "Динамика показателей" })}</div>")
+            if (citations.isNotEmpty()) {
+                append("<div class=\"chart-cites\">")
+                citations.forEach { append(citeChip(it, sources)) }
+                append("</div>")
+            }
+            append("</div>")
+            if (values.size > 1) {
+                append("<div class=\"chart-tabs\" data-chart-tabs>")
+                append("<button class=\"active\" data-series=\"all\">Все</button>")
+                values.forEachIndexed { index, item ->
+                    append(
+                        "<button data-series=\"$index\">" +
+                            escapeHtml(item.name.ifBlank { "Ряд ${index + 1}" }) +
+                            "</button>"
+                    )
+                }
+                append("</div>")
+            }
+            append(
+                "<svg class=\"chart-svg\" viewBox=\"0 0 $width $height\" " +
+                    "role=\"img\" aria-label=\"${escapeHtml(chart.title)}\">"
+            )
+            for (tick in 0..ticks) {
+                val value = maxValue * tick / ticks
+                val y = yAt(value)
+                append(
+                    "<line class=\"chart-grid\" x1=\"$left\" y1=\"$y\" " +
+                        "x2=\"${width - right}\" y2=\"$y\"></line>"
+                )
+                append(
+                    "<text class=\"chart-axis-label\" x=\"${left - 8}\" y=\"${y + 4}\" " +
+                        "text-anchor=\"end\">${formatChartValue(value)}</text>"
+                )
+            }
+            val groupW = plotW / labels.size
+            val chartType = chart.type.lowercase()
+            if (chartType == "line" || chartType == "area") {
+                values.forEachIndexed { seriesIndex, item ->
+                    val color = chartColors[seriesIndex % chartColors.size]
+                    val points = item.values.mapIndexed { index, value ->
+                        "${xAt(index)},${yAt(value)}"
+                    }
+                    if (chartType == "area" && values.size == 1) {
+                        val area = "M${xAt(0)},${top + plotH} L" +
+                            points.joinToString(" L") +
+                            " L${xAt(item.values.size - 1)},${top + plotH} Z"
+                        append("<path d=\"$area\" fill=\"$color\" opacity=\".10\"></path>")
+                    }
+                    append(
+                        "<g data-series-group=\"$seriesIndex\">" +
+                            "<polyline points=\"${points.joinToString(" ")}\" fill=\"none\" " +
+                            "stroke=\"$color\" stroke-width=\"2.6\" " +
+                            "stroke-linejoin=\"round\" stroke-linecap=\"round\"></polyline>"
+                    )
+                    item.values.forEachIndexed { index, value ->
+                        val title = escapeHtml(
+                            "${labels.getOrNull(index).orEmpty()}: " +
+                                "${formatChartValue(value)}${item.unit}"
+                        )
+                        append(
+                            "<circle class=\"chart-point\" cx=\"${xAt(index)}\" " +
+                                "cy=\"${yAt(value)}\" r=\"4.2\" fill=\"$color\">" +
+                                "<title>$title</title></circle>"
+                        )
+                    }
+                    append("</g>")
+                }
+            } else {
+                val barW = (groupW * 0.62f / values.size).coerceAtMost(44f)
+                values.forEachIndexed { seriesIndex, item ->
+                    val color = chartColors[seriesIndex % chartColors.size]
+                    append("<g data-series-group=\"$seriesIndex\">")
+                    item.values.forEachIndexed { index, value ->
+                        val x = xAt(index) - barW * values.size / 2f + seriesIndex * barW
+                        val y = yAt(value)
+                        val barHeight = (top + plotH - y).coerceAtLeast(0f)
+                        val title = escapeHtml(
+                            "${labels.getOrNull(index).orEmpty()}: " +
+                                "${formatChartValue(value)}${item.unit}"
+                        )
+                        append(
+                            "<rect class=\"chart-bar\" x=\"$x\" y=\"$y\" " +
+                                "width=\"${barW - 3f}\" height=\"$barHeight\" rx=\"3\" " +
+                                "fill=\"$color\"><title>$title</title></rect>"
+                        )
+                    }
+                    append("</g>")
+                }
+            }
+            val labelStep = kotlin.math.ceil(labels.size / 8.0).toInt().coerceAtLeast(1)
+            labels.forEachIndexed { index, label ->
+                if (index % labelStep == 0) {
+                    append(
+                        "<text class=\"chart-x-label\" x=\"${xAt(index)}\" " +
+                            "y=\"${height - 16}\" text-anchor=\"middle\">" +
+                            escapeHtml(label.take(18)) + "</text>"
+                    )
+                }
+            }
+            append("</svg>")
+            append("<div class=\"chart-legend\">")
+            values.forEachIndexed { index, item ->
+                append(
+                    "<span><i style=\"background:${chartColors[index % chartColors.size]}\"></i>" +
+                        escapeHtml(item.name.ifBlank { "Ряд ${index + 1}" }) +
+                        if (item.unit.isNotBlank()) " (${escapeHtml(item.unit)})" else "" +
+                        "</span>"
+                )
+            }
+            append("</div>")
+            append("</div>")
+        }
+    }
+
+    private fun chartParagraph(chart: ChartSpec): String {
+        val labels = chart.labels
+        return buildString {
+            if (chart.title.isNotBlank()) {
+                append(chart.title)
+                append(": ")
+            }
+            chart.series.take(3).forEachIndexed { seriesIndex, series ->
+                if (seriesIndex > 0) append("; ")
+                if (series.name.isNotBlank()) {
+                    append(series.name)
+                    append(" — ")
+                }
+                append(
+                    series.values.mapIndexed { index, value ->
+                        val label = labels.getOrNull(index) ?: (index + 1).toString()
+                        "$label: ${formatChartValue(value)}${series.unit}"
+                    }.joinToString(", ")
+                )
+            }
+        }
+    }
+
+    private fun niceChartMax(raw: Double): Double {
+        if (raw <= 0.0) return 1.0
+        val magnitude = 10.0.pow(kotlin.math.floor(kotlin.math.log10(raw)))
+        val normalized = raw / magnitude
+        val nice = when {
+            normalized <= 1.0 -> 1.0
+            normalized <= 2.0 -> 2.0
+            normalized <= 5.0 -> 5.0
+            else -> 10.0
+        }
+        return nice * magnitude
+    }
+
+    private fun formatChartValue(value: Double): String {
+        val rounded = kotlin.math.round(value)
+        return if (kotlin.math.abs(value - rounded) < 0.001) {
+            rounded.toLong().toString()
+        } else {
+            String.format(Locale.US, "%.1f", value).trimEnd('0').trimEnd('.')
+        }
+    }
+
     // ─────────────────────── DOCX / PPTX ───────────────────────
 
     private suspend fun renderDocx(
         session: ResearchSession,
         report: ReportDocument,
-        sources: List<NumberedSource>
+        sources: List<NumberedSource>,
+        version: Int
     ): String? {
         val sections = mutableListOf<SectionSpec>()
         if (report.executiveSummary.isNotBlank()) {
             sections += SectionSpec(
                 heading = "Краткое резюме",
                 paragraphs = listOf(report.executiveSummary)
+            )
+        }
+        val keyMetrics = report.keyMetrics.orEmpty()
+        if (keyMetrics.isNotEmpty()) {
+            sections += SectionSpec(
+                heading = "Ключевые цифры",
+                bullets = keyMetrics.map { card ->
+                    buildString {
+                        append("${card.value} — ${card.label}")
+                        if (card.detail.isNotBlank()) append(": ${card.detail}")
+                        card.citation?.let { append(" [$it]") }
+                    }
+                }
             )
         }
         if (report.methodology.isNotBlank()) {
@@ -472,6 +904,16 @@ $body
                 when (block.type) {
                     "bullets" -> block.items.forEach {
                         bullets += "$it${citations(block.citations)}"
+                    }
+                    "metrics" -> block.metrics.orEmpty().forEach { card ->
+                        bullets += buildString {
+                            append("${card.value} — ${card.label}")
+                            if (card.detail.isNotBlank()) append(": ${card.detail}")
+                            card.citation?.let { append(" [$it]") }
+                        }
+                    }
+                    "chart" -> block.chart?.let { chart ->
+                        paragraphs += chartParagraph(chart)
                     }
                     "table" -> tables += TableSpec(
                         columns = block.columns,
@@ -523,7 +965,7 @@ $body
         val spec = DocumentSpec(
             operation = "create",
             format = "docx",
-            path = "research/${session.id}/reports/report.docx",
+            path = "research/${session.id}/reports/${reportFileName("docx", version)}",
             title = report.title,
             locale = report.language,
             content = DocumentContent(sections = sections)
@@ -540,7 +982,8 @@ $body
     private suspend fun renderPptx(
         session: ResearchSession,
         report: ReportDocument,
-        sources: List<NumberedSource>
+        sources: List<NumberedSource>,
+        version: Int
     ): String? {
         val slides = mutableListOf<SlideSpec>()
         slides += SlideSpec(
@@ -555,10 +998,28 @@ $body
                 bullets = splitPoints(report.executiveSummary, 4)
             )
         }
+        val keyMetrics = report.keyMetrics.orEmpty()
+        if (keyMetrics.isNotEmpty()) {
+            slides += SlideSpec(
+                title = "Ключевые цифры",
+                bullets = keyMetrics.map { card ->
+                    buildString {
+                        append("${card.value} — ${card.label}")
+                        if (card.detail.isNotBlank()) append(": ${card.detail}")
+                    }
+                }
+            )
+        }
         report.sections.take(8).forEach { section ->
             val points = section.blocks.flatMap { block ->
                 when (block.type) {
                     "bullets" -> block.items
+                    "metrics" -> block.metrics.orEmpty().map { card ->
+                        "${card.value} — ${card.label}"
+                    }
+                    "chart" -> listOfNotNull(
+                        block.chart?.let { chartParagraph(it) }
+                    )
                     "table" -> listOf("Таблица: ${block.columns.joinToString(", ")}")
                     else -> listOfNotNull(block.text.takeIf { it.isNotBlank() })
                 }
@@ -583,7 +1044,7 @@ $body
         val spec = DocumentSpec(
             operation = "create",
             format = "pptx",
-            path = "research/${session.id}/reports/report.pptx",
+            path = "research/${session.id}/reports/${reportFileName("pptx", version)}",
             title = report.title,
             locale = report.language,
             content = DocumentContent(slides = slides)
@@ -598,13 +1059,20 @@ $body
     private suspend fun renderXlsx(
         session: ResearchSession,
         report: ReportDocument,
-        sources: List<NumberedSource>
+        sources: List<NumberedSource>,
+        version: Int
     ): String? {
         val sourceNumbers = session.sources.mapIndexed { index, source ->
             source.id to (index + 1)
         }.toMap()
         val summaryRows = mutableListOf<List<Any?>>()
         summaryRows += listOf("Краткое резюме", report.executiveSummary)
+        report.keyMetrics.orEmpty().forEach { card ->
+            summaryRows += listOf(
+                "Ключевая цифра: ${card.label}",
+                "${card.value}${if (card.detail.isNotBlank()) " — ${card.detail}" else ""}"
+            )
+        }
         if (report.methodology.isNotBlank()) {
             summaryRows += listOf("Методология", report.methodology)
         }
@@ -612,6 +1080,10 @@ $body
             val text = section.blocks.joinToString("\n") { block ->
                 when (block.type) {
                     "bullets" -> block.items.joinToString("\n") { "• $it" }
+                    "metrics" -> block.metrics.orEmpty().joinToString("\n") {
+                        "${it.value} — ${it.label}"
+                    }
+                    "chart" -> block.chart?.let { chartParagraph(it) }.orEmpty()
                     "table" -> block.rows.joinToString("\n") { it.joinToString(" | ") }
                     else -> block.text
                 }
@@ -636,44 +1108,71 @@ $body
                 item.claim
             )
         }
+        val dataRows = session.dataPoints.orEmpty().map { point ->
+            listOf<Any?>(
+                point.id,
+                point.label,
+                point.value,
+                point.numericValue,
+                point.unit,
+                point.period,
+                point.geography,
+                sourceNumbers[point.sourceId] ?: ""
+            )
+        }
+        val sheets = mutableListOf(
+            SheetSpec(
+                name = "Отчёт",
+                columns = listOf(ColumnSpec("Раздел"), ColumnSpec("Содержание")),
+                rows = summaryRows,
+                freezeHeader = true,
+                autoFilter = false
+            ),
+            SheetSpec(
+                name = "Источники",
+                columns = listOf(
+                    ColumnSpec("№", type = "integer"),
+                    ColumnSpec("Название"),
+                    ColumnSpec("URL"),
+                    ColumnSpec("Домен")
+                ),
+                rows = sourceRows
+            ),
+            SheetSpec(
+                name = "Доказательства",
+                columns = listOf(
+                    ColumnSpec("ID"),
+                    ColumnSpec("Вопрос"),
+                    ColumnSpec("Источник", type = "integer"),
+                    ColumnSpec("Цитата"),
+                    ColumnSpec("Утверждение")
+                ),
+                rows = evidenceRows
+            )
+        )
+        if (dataRows.isNotEmpty()) {
+            sheets += SheetSpec(
+                name = "Цифры",
+                columns = listOf(
+                    ColumnSpec("ID"),
+                    ColumnSpec("Показатель"),
+                    ColumnSpec("Значение"),
+                    ColumnSpec("Число", type = "number"),
+                    ColumnSpec("Единица"),
+                    ColumnSpec("Период"),
+                    ColumnSpec("География"),
+                    ColumnSpec("Источник", type = "integer")
+                ),
+                rows = dataRows
+            )
+        }
         val spec = DocumentSpec(
             operation = "create",
             format = "xlsx",
-            path = "research/${session.id}/reports/report.xlsx",
+            path = "research/${session.id}/reports/${reportFileName("xlsx", version)}",
             title = report.title,
             locale = report.language,
-            content = DocumentContent(
-                sheets = listOf(
-                    SheetSpec(
-                        name = "Отчёт",
-                        columns = listOf(ColumnSpec("Раздел"), ColumnSpec("Содержание")),
-                        rows = summaryRows,
-                        freezeHeader = true,
-                        autoFilter = false
-                    ),
-                    SheetSpec(
-                        name = "Источники",
-                        columns = listOf(
-                            ColumnSpec("№", type = "integer"),
-                            ColumnSpec("Название"),
-                            ColumnSpec("URL"),
-                            ColumnSpec("Домен")
-                        ),
-                        rows = sourceRows
-                    ),
-                    SheetSpec(
-                        name = "Доказательства",
-                        columns = listOf(
-                            ColumnSpec("ID"),
-                            ColumnSpec("Вопрос"),
-                            ColumnSpec("Источник", type = "integer"),
-                            ColumnSpec("Цитата"),
-                            ColumnSpec("Утверждение")
-                        ),
-                        rows = evidenceRows
-                    )
-                )
-            )
+            content = DocumentContent(sheets = sheets)
         )
         return when (val result = officeSkill.execute(mapOf("document" to spec))) {
             is SkillResult.Success -> result.data?.get("path")?.toString()
@@ -687,7 +1186,8 @@ $body
     private fun renderPdf(
         session: ResearchSession,
         report: ReportDocument,
-        sources: List<NumberedSource>
+        sources: List<NumberedSource>,
+        version: Int
     ): String? {
         return runCatching {
             val document = PdfDocument()
@@ -748,6 +1248,17 @@ $body
                 drawText("Краткое резюме", headingPaint)
                 drawText(report.executiveSummary, textPaint)
             }
+            val keyMetrics = report.keyMetrics.orEmpty()
+            if (keyMetrics.isNotEmpty()) {
+                drawText("Ключевые цифры", headingPaint)
+                keyMetrics.forEach { card ->
+                    drawText(
+                        "${card.value} — ${card.label}" +
+                            if (card.detail.isNotBlank()) ": ${card.detail}" else "",
+                        textPaint
+                    )
+                }
+            }
             if (report.methodology.isNotBlank()) {
                 drawText("Методология", headingPaint)
                 drawText(report.methodology, textPaint)
@@ -758,6 +1269,12 @@ $body
                     when (block.type) {
                         "bullets" -> block.items.forEach {
                             drawText("• $it${citations(block.citations)}", textPaint)
+                        }
+                        "metrics" -> block.metrics.orEmpty().forEach { card ->
+                            drawText("${card.value} — ${card.label}", textPaint)
+                        }
+                        "chart" -> block.chart?.let {
+                            drawText(chartParagraph(it), textPaint)
                         }
                         "table" -> {
                             block.rows.forEach { row ->
@@ -792,11 +1309,14 @@ $body
             val output = ByteArrayOutputStream()
             document.writeTo(output)
             document.close()
-            repository.saveReportBytes(session.id, "pdf", output.toByteArray())
+            repository.saveReportBytes(session.id, "pdf", output.toByteArray(), version)
         }.getOrNull()
     }
 
     // ─────────────────────── helpers ───────────────────────
+
+    private fun reportFileName(format: String, version: Int): String =
+        if (version <= 1) "report.$format" else "report-v$version.$format"
 
     private fun citations(numbers: List<Int>): String =
         if (numbers.isEmpty()) "" else " " + numbers.joinToString(" ") { "[$it]" }

@@ -32,6 +32,7 @@ class ResearchWorker @AssistedInject constructor(
 
     companion object {
         private const val KEY_SESSION_ID = "research_session_id"
+        private const val KEY_INSTRUCTIONS = "research_instructions"
 
         fun enqueue(context: Context, sessionId: String) {
             val request = OneTimeWorkRequestBuilder<ResearchWorker>()
@@ -50,22 +51,51 @@ class ResearchWorker @AssistedInject constructor(
             )
         }
 
+        fun enqueueRevision(context: Context, sessionId: String, instructions: String) {
+            val request = OneTimeWorkRequestBuilder<ResearchWorker>()
+                .setInputData(
+                    workDataOf(
+                        KEY_SESSION_ID to sessionId,
+                        KEY_INSTRUCTIONS to instructions
+                    )
+                )
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .addTag("deep_research")
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                revisionName(sessionId),
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
+        }
+
         fun cancel(context: Context, sessionId: String) {
             WorkManager.getInstance(context).cancelUniqueWork(uniqueName(sessionId))
+            WorkManager.getInstance(context).cancelUniqueWork(revisionName(sessionId))
         }
 
         private fun uniqueName(sessionId: String) = "research-$sessionId"
+        private fun revisionName(sessionId: String) = "research-revise-$sessionId"
     }
 
     override suspend fun doWork(): Result {
         val sessionId = inputData.getString(KEY_SESSION_ID)
             ?: return Result.failure()
+        val instructions = inputData.getString(KEY_INSTRUCTIONS)
         val existing = repository.load(sessionId) ?: return Result.failure()
-        if (ResearchStatus.isTerminal(existing.status)) {
+        if (instructions.isNullOrBlank() && ResearchStatus.isTerminal(existing.status)) {
             return Result.success()
         }
         return try {
-            val session = coordinator.run(sessionId)
+            val session = if (instructions.isNullOrBlank()) {
+                coordinator.run(sessionId)
+            } else {
+                coordinator.revise(sessionId, instructions)
+            }
             notifier.post(session)
             if (session.status == ResearchStatus.COMPLETED) {
                 Result.success(workDataOf("status" to session.status))
