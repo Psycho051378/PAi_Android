@@ -1,0 +1,310 @@
+package com.pai.android.agent.browser
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.pai.android.agent.Intent as AgentIntent
+import com.pai.android.agent.ResponseType
+import com.pai.android.agent.Skill
+import com.pai.android.agent.SkillResult
+import com.pai.android.agent.device.DeviceUiController
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+/**
+ * Интерактивный браузер поверх установленного браузера и Accessibility.
+ *
+ * Статическое чтение остаётся за web_search/web_fetch. Этот навык нужен там,
+ * где важны форма, логин, пагинация или личный кабинет: агент открывает URL,
+ * читает видимый экран и действует через device_ui.
+ */
+@Singleton
+class BrowserSkill @Inject constructor(
+    @ApplicationContext private val context: Context
+) : Skill {
+
+    override val name: String = "browser"
+    override val description: String =
+        "Interactive web browsing in the installed browser: open a URL, read the visible page " +
+            "through Accessibility, click links/buttons, fill forms, scroll, wait for text and " +
+            "take screenshots. Use web_search/web_fetch for static reading. The user performs " +
+            "logins and passwords; ask before submitting orders, payments or other irreversible forms."
+
+    override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
+        val command = (params["command"] ?: params["action"])?.toString()?.lowercase()
+        return command == name || command in COMMANDS
+    }
+
+    override fun getToolSchema(): String = """
+        {
+          "type": "object",
+          "properties": {
+            "command": {
+              "enum": ["status", "open", "read", "snapshot", "click", "type", "scroll", "back", "wait", "screenshot"],
+              "description": "open = launch URL; read = visible page text; snapshot = raw Accessibility tree; click/type/scroll/back = act; wait = wait for text; screenshot = PNG"
+            },
+            "url": {"type": "string", "description": "http(s) URL for command=open."},
+            "target": {"type": "string", "description": "Visible text, description or id to find/click/wait for."},
+            "index": {"type": "integer", "description": "Node index from the latest snapshot."},
+            "value": {"type": "string", "description": "Text to type for command=type."},
+            "submit": {"type": "boolean", "description": "Press the IME enter action after typing."},
+            "direction": {"enum": ["down", "up", "left", "right"], "description": "Scroll direction."},
+            "timeout_ms": {"type": "integer", "description": "Wait timeout, default 8000 ms."}
+          },
+          "required": ["command"]
+        }
+    """.trimIndent()
+
+    override suspend fun execute(params: Map<String, Any>): SkillResult {
+        val command = (params["command"] ?: params["action"])?.toString()?.trim()?.lowercase()
+            ?: return SkillResult.Error("Укажите command для browser")
+        if (command == name) {
+            return SkillResult.Error(
+                "Укажите действие browser: status, open, read, snapshot, click, type, scroll, back, wait, screenshot."
+            )
+        }
+        if (command == "status") return status()
+        if (command == "open") return open(params)
+        if (!DeviceUiController.isConnected()) {
+            return SkillResult.Error(
+                "Для интерактивного браузера включите «Управление экраном» в Специальных возможностях.",
+                details = "device_ui command=open_settings откроет настройки."
+            )
+        }
+        return when (command) {
+            "read" -> read()
+            "snapshot" -> snapshot()
+            "click" -> click(params)
+            "type" -> type(params)
+            "scroll" -> scroll(params)
+            "back" -> back()
+            "wait" -> waitFor(params)
+            "screenshot" -> screenshot()
+            else -> SkillResult.Error("Неизвестное действие browser: $command")
+        }
+    }
+
+    private fun status(): SkillResult {
+        val browser = resolveBrowser()
+        val accessibility = DeviceUiController.isConnected()
+        val message = buildString {
+            appendLine("Браузер: ${browser?.second ?: "не найден"}")
+            appendLine("Управление экраном: ${if (accessibility) "включено" else "выключено"}")
+            if (browser == null) append("Установите браузер или используйте web_fetch для чтения страниц.")
+        }.trim()
+        return SkillResult.Success(
+            message,
+            mapOf(
+                "browser_package" to (browser?.first ?: ""),
+                "browser" to (browser?.second ?: ""),
+                "device_ui" to accessibility
+            ),
+            ResponseType.TEXT
+        )
+    }
+
+    private suspend fun open(params: Map<String, Any>): SkillResult {
+        val raw = params["url"]?.toString()?.trim()
+            ?: params["target"]?.toString()?.trim()
+            ?: return SkillResult.Error("Укажите url")
+        val url = normalizeUrl(raw)
+            ?: return SkillResult.Error("Поддерживаются только http(s) URL: $raw")
+        val browser = resolveBrowser()
+            ?: return SkillResult.Error("На устройстве не найден браузер")
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            setPackage(browser.first)
+        }
+        return try {
+            context.startActivity(intent)
+            delay(1_800)
+            val current = DeviceUiController.status(context)
+            val pkg = current.data["package"]?.toString().orEmpty()
+            SkillResult.Success(
+                "Открыл $url в ${browser.second}" +
+                    if (pkg.isNotBlank() && pkg != browser.first) " (активно: $pkg)" else "",
+                mapOf("url" to url, "browser" to browser.second, "package" to pkg),
+                ResponseType.TEXT
+            )
+        } catch (e: Exception) {
+            SkillResult.Error("Не удалось открыть браузер: ${e.message}")
+        }
+    }
+
+    private suspend fun read(): SkillResult {
+        val snapshot = DeviceUiController.snapshot(240)
+        if (!snapshot.ok) return SkillResult.Error(snapshot.message)
+        val json = snapshot.data["snapshot"]?.toString().orEmpty()
+        val text = try {
+            visibleText(json)
+        } catch (e: Exception) {
+            return SkillResult.Error("Не удалось разобрать страницу: ${e.message}")
+        }
+        if (text.isBlank()) {
+            return SkillResult.Error(
+                "Страница не отдала текст. Сделайте snapshot или дождитесь загрузки.",
+                details = snapshot.message.take(1_000)
+            )
+        }
+        return SkillResult.Success(
+            text.take(8_000),
+            mapOf(
+                "text" to text.take(8_000),
+                "package" to snapshot.data["package"].toString(),
+                "nodes" to (snapshot.data["nodes"] ?: 0)
+            ),
+            ResponseType.TEXT
+        )
+    }
+
+    private suspend fun snapshot(): SkillResult {
+        val result = DeviceUiController.snapshot(220)
+        return if (result.ok) {
+            SkillResult.Success(result.message, result.data, ResponseType.TEXT)
+        } else {
+            SkillResult.Error(result.message)
+        }
+    }
+
+    private suspend fun click(params: Map<String, Any>): SkillResult {
+        val result = DeviceUiController.click(
+            target = params["target"]?.toString()?.trim()?.takeIf { it.isNotBlank() },
+            index = (params["index"] as? Number)?.toInt()
+                ?: params["index"]?.toString()?.toIntOrNull()
+        )
+        return result.toSkillResult()
+    }
+
+    private suspend fun type(params: Map<String, Any>): SkillResult {
+        val value = params["value"]?.toString() ?: params["text"]?.toString()
+            ?: return SkillResult.Error("Укажите value — текст для ввода")
+        if (value.isEmpty()) return SkillResult.Error("Пустой текст не вводится")
+        val result = DeviceUiController.type(
+            target = params["target"]?.toString()?.trim()?.takeIf { it.isNotBlank() },
+            text = value,
+            index = (params["index"] as? Number)?.toInt()
+                ?: params["index"]?.toString()?.toIntOrNull(),
+            submit = when (val raw = params["submit"]) {
+                is Boolean -> raw
+                is Number -> raw.toInt() != 0
+                else -> raw?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes")
+            }
+        )
+        return result.toSkillResult()
+    }
+
+    private suspend fun scroll(params: Map<String, Any>): SkillResult {
+        val result = DeviceUiController.scroll(
+            direction = params["direction"]?.toString()?.trim() ?: "down",
+            target = params["target"]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        )
+        return result.toSkillResult()
+    }
+
+    private suspend fun back(): SkillResult =
+        DeviceUiController.global("back").toSkillResult()
+
+    private suspend fun waitFor(params: Map<String, Any>): SkillResult {
+        val target = params["target"]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+            ?: return SkillResult.Error("Укажите target — текст, который нужно дождаться")
+        val timeout = (params["timeout_ms"] as? Number)?.toLong()
+            ?: params["timeout_ms"]?.toString()?.toLongOrNull()
+            ?: 8_000L
+        return DeviceUiController.waitFor(target, timeout).toSkillResult()
+    }
+
+    private suspend fun screenshot(): SkillResult {
+        val result = DeviceUiController.screenshot(context)
+        return if (result.ok) {
+            SkillResult.Success(result.message, result.data, ResponseType.TEXT)
+        } else {
+            SkillResult.Error(result.message)
+        }
+    }
+
+    private fun visibleText(snapshotJson: String): String {
+        val root = JSONObject(snapshotJson)
+        val nodes = root.optJSONArray("nodes") ?: return ""
+        val seen = mutableSetOf<String>()
+        val lines = mutableListOf<String>()
+        for (i in 0 until nodes.length()) {
+            val node = nodes.optJSONObject(i) ?: continue
+            val text = node.optString("text").trim()
+            val desc = node.optString("desc").trim()
+            for (value in listOf(text, desc)) {
+                if (value.isBlank() || value == "••••••••") continue
+                val key = value.lowercase()
+                if (seen.add(key)) lines.add(value)
+            }
+        }
+        return lines.joinToString("\n")
+    }
+
+    private fun normalizeUrl(raw: String): String? {
+        val value = raw.trim()
+        if (value.isBlank()) return null
+        val candidate = if (value.startsWith("http://") || value.startsWith("https://")) {
+            value
+        } else if (value.contains('.') && !value.contains(' ')) {
+            "https://$value"
+        } else {
+            return null
+        }
+        return try {
+            val uri = Uri.parse(candidate)
+            if (uri.scheme !in setOf("http", "https")) null
+            else if (uri.host.isNullOrBlank()) null
+            else candidate
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveBrowser(): Pair<String, String>? {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
+        val candidates = try {
+            context.packageManager.queryIntentActivities(intent, 0)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val preferredPackages = setOf(
+            "com.android.chrome",
+            "com.chrome.beta",
+            "com.chrome.dev",
+            "org.mozilla.firefox",
+            "org.mozilla.firefox_beta",
+            "com.sec.android.app.sbrowser",
+            "com.brave.browser",
+            "com.microsoft.emmx"
+        )
+        val resolved = candidates.firstOrNull {
+            val pkg = it.activityInfo?.packageName
+            pkg != null && pkg in preferredPackages
+        } ?: candidates.firstOrNull {
+            val pkg = it.activityInfo?.packageName
+            !pkg.isNullOrBlank() && pkg != "android"
+        } ?: return null
+        val packageName = resolved.activityInfo?.packageName ?: return null
+        val label = try {
+            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            context.packageManager.getApplicationLabel(info).toString()
+        } catch (_: Exception) {
+            packageName
+        }
+        return packageName to label
+    }
+
+    private fun DeviceUiController.ActionResult.toSkillResult(): SkillResult =
+        if (ok) SkillResult.Success(message, data, ResponseType.TEXT)
+        else SkillResult.Error(message)
+
+    companion object {
+        private val COMMANDS = setOf(
+            "status", "open", "read", "snapshot", "click", "type",
+            "scroll", "back", "wait", "screenshot"
+        )
+    }
+}
