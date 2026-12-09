@@ -33,7 +33,8 @@ class ReActAgent @Inject constructor(
     suspend fun processRequest(
         query: String,
         context: String = "",
-        maxSteps: Int = 30  // fallback, usually not used
+        maxSteps: Int = 30,  // fallback, usually not used
+        allowedTools: Set<String>? = null
     ): AgentResponse {
         return withContext(defaultDispatcher) {
             try {
@@ -43,7 +44,7 @@ class ReActAgent @Inject constructor(
                 val effectiveMaxSteps = (estimated * 2).coerceIn(10, 20)
                 println("🔮 Estimated steps: $estimated → limit set to $effectiveMaxSteps")
 
-                val toolsDesc = toolRegistry.getToolsDescription()
+                val toolsDesc = toolRegistry.getToolsDescription(allowedTools)
                 val fsContext = getFilesystemContext()
 
                 val requiredFiles = extractRequiredFiles(query)
@@ -190,11 +191,19 @@ class ReActAgent @Inject constructor(
                     }
 
                     val tool = toolRegistry.getTool(actionName)
+                        ?.takeIf { allowedTools == null || it.name in allowedTools }
                     if (tool == null) {
-                        val error = "Tool '$actionName' not found"
+                        val error = if (allowedTools != null && toolRegistry.getTool(actionName) != null) {
+                            "Tool '$actionName' is not allowed for this subtask"
+                        } else {
+                            "Tool '$actionName' not found"
+                        }
                         println("❌ $error")
+                        val available = toolRegistry.getToolNames()
+                            .filter { allowedTools == null || it in allowedTools }
+                            .joinToString(", ")
                         messages.add(Message.createUserMessage("react",
-                            "Error: $error. Available tools: ${toolRegistry.getAllTools().map { it.name }.joinToString(", ")}"))
+                            "Error: $error. Available tools: $available"))
                         continue
                     }
 

@@ -37,6 +37,37 @@ class AgentActionPolicy @Inject constructor() {
             "deep_research" ->
                 decision(StepEffect.READ, RiskLevel.MEDIUM, false, "веб-исследование")
 
+            // Суб-агенты безопасны, пока их allowlist состоит из чтения.
+            "delegate" -> {
+                val rawTools = params["allowed_tools"]
+                val tools = when (rawTools) {
+                    is List<*> -> rawTools.mapNotNull { it?.toString()?.trim()?.lowercase() }
+                    null -> emptyList()
+                    else -> rawTools.toString()
+                        .removeSurrounding("[", "]")
+                        .replace("\"", "")
+                        .replace("'", "")
+                        .split(',', ';', ' ')
+                        .map { it.trim().lowercase() }
+                        .filter { it.isNotBlank() }
+                }
+                val readOnly = setOf(
+                    "web_search", "web_fetch", "weather", "location", "get_context",
+                    "notif_listener", "clipboard", "maps", "device_sensors",
+                    "document_analysis", "project_analyzer"
+                )
+                if (tools.isEmpty() || tools.all { it in readOnly }) {
+                    decision(StepEffect.READ, RiskLevel.MEDIUM, false, "параллельное чтение/исследование")
+                } else {
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.HIGH,
+                        true,
+                        "суб-агент с пишущими/внешними инструментами"
+                    )
+                }
+            }
+
             // Событийные правила: правка локальна, запуск может дёрнуть агента.
             "automation" -> when (command) {
                 "list", "status" -> decision(StepEffect.READ, RiskLevel.LOW, false, "список автоматизаций")

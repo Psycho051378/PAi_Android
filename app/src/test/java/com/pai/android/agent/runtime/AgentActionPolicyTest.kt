@@ -229,6 +229,25 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `delegate is safe only with read-only tools`() {
+        assertFalse(
+            policy.classify("delegate", mapOf("tasks" to listOf("a", "b"))).requiresApproval
+        )
+        assertFalse(
+            policy.classify(
+                "delegate",
+                mapOf("tasks" to listOf("a"), "allowed_tools" to listOf("web_search", "web_fetch"))
+            ).requiresApproval
+        )
+        assertTrue(
+            policy.classify(
+                "delegate",
+                mapOf("tasks" to listOf("a"), "allowed_tools" to listOf("file_system"))
+            ).requiresApproval
+        )
+    }
+
+    @Test
     fun `automation editing is local but running it needs approval`() {
         assertFalse(policy.classify("automation", mapOf("command" to "list")).requiresApproval)
         assertFalse(policy.classify("automation", mapOf("command" to "add")).requiresApproval)

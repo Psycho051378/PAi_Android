@@ -1226,6 +1226,7 @@ listOf(
         "device_ui" to "device_ui",
         "browser" to "browser",
         "automation" to "automation",
+        "delegate" to "delegate",
         "device_sensors" to "tool_device_sensors"
     )
 
@@ -1259,6 +1260,7 @@ listOf(
 "- device_ui: read and control the phone screen via Accessibility. Use command=snapshot first; then click/type/scroll/swipe/tap by text from the snapshot. global=back|home|recents|notifications|quick_settings. screenshot saves a PNG. If the service is off, command=open_settings guides the user. Never type into password fields; ask before purchases, deletions, sending money or messages.\n" +
 "- browser: interactive web browsing in the installed browser. command=open with url; read returns visible page text; snapshot returns the raw Accessibility tree; click/type/scroll/back/wait/screenshot act on it. Use web_fetch for static pages.\n" +
 "- automation: event-driven rules. command=list/add/remove/enable/disable/run/status. add needs trigger=notification|sms|battery|wifi|app, optional filter/contains, and prompt or notification_text. Time-based schedules use task_scheduler.\n" +
+"- delegate: run up to 4 isolated sub-agents in parallel with an allowlist of tools (default web_search, web_fetch). Params: tasks (array), goal, context, allowed_tools, max_steps, timeout_minutes. The main agent synthesizes their observations; use for independent research branches, not for a single lookup.\n" +
 "- app_help: authoritative in-app help. Use for any question about how to configure PAI, its settings, permissions, Yandex Smart Home, Xiaomi tokens, providers, memory, scheduler, Home, router, voice, troubleshooting, or what the agent can do. Required: query=original user question; command=help_search (or help_list/help_article).\n" +
 "- alarm: system alarm/timer. command=set with hour/minute/message/days; command=timer with minutes or seconds; command=show. Do not claim to delete or edit existing alarms silently.\n" +
 "- rag: search and index local documents/notes. command=rag_search with query; rag_index_file with path; rag_index_folder with path (default documents); rag_index_memory; rag_list; rag_status; rag_remove; rag_clear.\n" +

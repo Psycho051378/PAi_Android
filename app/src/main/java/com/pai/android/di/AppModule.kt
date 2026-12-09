@@ -1316,6 +1316,7 @@ object AppModule {
         deviceUiSkill: com.pai.android.agent.device.DeviceUiSkill,
         browserSkill: com.pai.android.agent.browser.BrowserSkill,
         automationSkill: com.pai.android.agent.automation.AutomationSkill,
+        delegateSkill: com.pai.android.agent.delegate.DelegateSkill,
         ragSkill: com.pai.android.agent.rag.RagSkill,
         officeSkill: OfficeSkill,
         researchSkill: com.pai.android.agent.research.ResearchSkill,
@@ -1385,6 +1386,7 @@ object AppModule {
         skillRegistry.register(deviceUiSkill)
         skillRegistry.register(browserSkill)
         skillRegistry.register(automationSkill)
+        skillRegistry.register(delegateSkill)
         skillRegistry.register(ragSkill)
         skillRegistry.register(com.pai.android.agent.skills.GeoSkill(context, geoTaskRepository, locationService))
         skillRegistry.register(ToolSkillAdapter(deviceSensorTool))
