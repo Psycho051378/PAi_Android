@@ -206,6 +206,21 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `device ui reads are free but actions require approval`() {
+        assertFalse(policy.classify("device_ui", mapOf("command" to "snapshot")).requiresApproval)
+        assertFalse(policy.classify("device_ui", mapOf("command" to "wait")).requiresApproval)
+        assertFalse(policy.classify("device_ui", mapOf("command" to "screenshot")).requiresApproval)
+
+        val click = policy.classify("device_ui", mapOf("command" to "click", "target" to "OK"))
+        assertEquals(StepEffect.EXTERNAL, click.effect)
+        assertEquals(RiskLevel.HIGH, click.risk)
+        assertTrue(click.requiresApproval)
+
+        val type = policy.classify("device_ui", mapOf("command" to "type", "value" to "hi"))
+        assertTrue(type.requiresApproval)
+    }
+
+    @Test
     fun `scheduler list is safe but mutations require approval`() {
         assertFalse(
             policy.classify("task_scheduler", mapOf("command" to "list")).requiresApproval

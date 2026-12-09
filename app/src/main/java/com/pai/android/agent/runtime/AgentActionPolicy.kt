@@ -37,6 +37,25 @@ class AgentActionPolicy @Inject constructor() {
             "deep_research" ->
                 decision(StepEffect.READ, RiskLevel.MEDIUM, false, "веб-исследование")
 
+            // Управление экраном: чтение безопасно, действия могут менять внешний мир.
+            "device_ui" -> when (command) {
+                "status", "snapshot", "wait", "screenshot", "open_settings", "scroll" ->
+                    decision(StepEffect.READ, RiskLevel.MEDIUM, false, "чтение экрана")
+                "click", "type", "tap", "swipe" ->
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.HIGH,
+                        true,
+                        "действие на экране телефона"
+                    )
+                else -> decision(
+                    StepEffect.EXTERNAL,
+                    RiskLevel.HIGH,
+                    true,
+                    "управление экраном телефона"
+                )
+            }
+
             "app_launch", "launch_app" -> when {
                 command in setOf("uninstall", "delete") ->
                     decision(

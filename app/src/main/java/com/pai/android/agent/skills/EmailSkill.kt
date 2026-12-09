@@ -5,6 +5,7 @@ import com.pai.android.agent.Intent
 import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ResponseType
+import com.pai.android.agent.skills.home.security.SecretCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Properties
 import java.util.Date
@@ -24,18 +25,21 @@ import kotlinx.coroutines.withContext
 
 @Singleton
 class EmailSkill @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val secretCipher: SecretCipher = SecretCipher()
 ) : Skill {
 
     companion object {
         @Volatile var enabled: Boolean = true
         const val MAX_EMAILS = 10
+        private const val ENCRYPTED_PREFIX = "v1:"
     }
 
     override val name: String = "email"
     override val description: String = "Check, read, send emails via IMAP/SMTP"
 
-    // Email accounts stored in shared prefs (simplified — use EncryptedSharedPreferences in production)
+    // Account JSON is encrypted with the Android Keystore before it reaches SharedPreferences.
+    // Legacy plaintext values are migrated on first read.
     private val prefs by lazy {
         context.getSharedPreferences("email_accounts", Context.MODE_PRIVATE)
     }
@@ -50,18 +54,35 @@ class EmailSkill @Inject constructor(
 
     private fun getAccounts(): List<EmailAccount> {
         val count = prefs.getInt("account_count", 0)
-        return (0 until count).mapNotNull { i ->
-            val json = prefs.getString("account_$i", null) ?: return@mapNotNull null
-            EmailAccount.fromJson(json)
+        var hasLegacyPlaintext = false
+        val accounts = (0 until count).mapNotNull { i ->
+            val stored = prefs.getString("account_$i", null) ?: return@mapNotNull null
+            if (!stored.startsWith(ENCRYPTED_PREFIX)) hasLegacyPlaintext = true
+            EmailAccount.fromJson(secretCipher.decrypt(stored))
         }
+        if (hasLegacyPlaintext) {
+            // Upgrade old plaintext records once, then remove the plaintext copy.
+            saveAccounts(accounts)
+        }
+        return accounts
     }
 
     private fun saveAccounts(accounts: List<EmailAccount>) {
-        prefs.edit().apply {
-            putInt("account_count", accounts.size)
-            accounts.forEachIndexed { i, acc -> putString("account_$i", acc.toJson()) }
-            apply()
+        val previousCount = prefs.getInt("account_count", 0)
+        val editor = prefs.edit()
+        editor.putInt("account_count", accounts.size)
+        accounts.forEachIndexed { i, account ->
+            val encrypted = secretCipher.encrypt(account.toJson())
+            if (encrypted == null) {
+                println("EmailSkill: encryption failed, refusing to store credentials in plaintext")
+                return
+            }
+            editor.putString("account_$i", encrypted)
         }
+        for (i in accounts.size until previousCount) {
+            editor.remove("account_$i")
+        }
+        editor.apply()
     }
 
     fun addAccount(account: EmailAccount) {

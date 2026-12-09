@@ -916,6 +916,8 @@
     <string name="perm_media_images_desc">Доступ к галерее для анализа и обработки</string>
     <string name="perm_notification_listener">Мониторинг уведомлений</string>
     <string name="perm_notification_listener_desc">Прослушивание уведомлений от других приложений (системная настройка)</string>
+    <string name="device_ui_service_label">Управление экраном</string>
+    <string name="device_ui_service_description">PAI читает элементы активного экрана и выполняет нажатия, ввод и прокрутку по команде пользователя. Поля паролей не читаются и не заполняются.</string>
     <string name="perm_manage_storage">Управление хранилищем</string>
     <string name="perm_manage_storage_desc">Полный доступ к файлам (устаревшие версии Android)</string>
 

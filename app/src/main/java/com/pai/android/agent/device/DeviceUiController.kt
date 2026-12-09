@@ -1,0 +1,675 @@
+package com.pai.android.agent.device
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Display
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.annotation.RequiresApi
+import java.io.File
+import java.io.FileOutputStream
+import java.lang.ref.WeakReference
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Мост между AccessibilityService и агентом.
+ *
+ * Навык не хранит ссылки на AccessibilityNodeInfo между вызовами: окно может
+ * измениться, поэтому каждый поиск и действие выполняются в одном main-блоке.
+ */
+object DeviceUiController {
+
+    const val DEFAULT_MAX_NODES = 140
+
+    @Volatile
+    private var serviceRef: WeakReference<DeviceUiService>? = null
+
+    fun attach(service: DeviceUiService) {
+        serviceRef = WeakReference(service)
+    }
+
+    fun detach(service: DeviceUiService) {
+        if (serviceRef?.get() === service) serviceRef = null
+    }
+
+    fun isConnected(): Boolean = serviceRef?.get() != null
+
+    data class ActionResult(
+        val ok: Boolean,
+        val message: String,
+        val data: Map<String, Any> = emptyMap()
+    )
+
+    data class SnapshotResult(
+        val ok: Boolean,
+        val message: String,
+        val data: Map<String, Any> = emptyMap()
+    )
+
+    data class ScreenshotResult(
+        val ok: Boolean,
+        val message: String,
+        val data: Map<String, Any> = emptyMap()
+    )
+
+    fun isAccessibilityEnabled(context: Context): Boolean {
+        val expected = ComponentName(context, DeviceUiService::class.java)
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        return enabled.split(':').any {
+            it.equals(expected.flattenToString(), ignoreCase = true) ||
+                it.equals(expected.flattenToShortString(), ignoreCase = true)
+        }
+    }
+
+    fun openAccessibilitySettings(context: Context) {
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    }
+
+    fun status(context: Context): SnapshotResult = withService { service, root ->
+        val width = service.resources.displayMetrics.widthPixels
+        val height = service.resources.displayMetrics.heightPixels
+        val packageName = root?.packageName?.toString().orEmpty()
+        val label = appLabel(service, packageName)
+        val connected = true
+        val enabled = isAccessibilityEnabled(context)
+        val message = buildString {
+            appendLine("Управление экраном подключено.")
+            appendLine("Служба Accessibility: ${if (enabled) "включена" else "выключена"}")
+            appendLine("Экран: ${width}x${height}")
+            if (packageName.isNotBlank()) {
+                appendLine("Активное приложение: ${label.ifBlank { packageName }} ($packageName)")
+            } else {
+                appendLine("Активное окно недоступно")
+            }
+        }.trim()
+        SnapshotResult(
+            ok = true,
+            message = message,
+            data = mapOf(
+                "connected" to connected,
+                "accessibility_enabled" to enabled,
+                "screen" to "${width}x${height}",
+                "package" to packageName,
+                "app" to label
+            )
+        )
+    } ?: SnapshotResult(
+        ok = false,
+        message = "Служба управления экраном выключена. Включите PAI в Настройки → Специальные возможности → Управление экраном.",
+        data = mapOf(
+            "connected" to false,
+            "accessibility_enabled" to isAccessibilityEnabled(context)
+        )
+    )
+
+    suspend fun snapshot(maxNodes: Int = DEFAULT_MAX_NODES): SnapshotResult =
+        withContext(Dispatchers.Main) {
+            val service = serviceRef?.get()
+                ?: return@withContext SnapshotResult(false, "Служба управления экраном выключена")
+            val root = activeRoot(service)
+                ?: return@withContext SnapshotResult(false, "Не удалось прочитать активное окно")
+            val nodes = collectRelevantNodes(root, maxNodes)
+            val width = service.resources.displayMetrics.widthPixels
+            val height = service.resources.displayMetrics.heightPixels
+            val packageName = root.packageName?.toString().orEmpty()
+            val label = appLabel(service, packageName)
+            val array = JSONArray()
+            nodes.forEachIndexed { index, node ->
+                array.put(nodeJson(node, index))
+            }
+            val json = JSONObject().apply {
+                put("app", label)
+                put("package", packageName)
+                put("screen", "${width}x${height}")
+            put("nodes", array)
+                put("truncated", nodes.size >= maxNodes)
+            }.toString()
+            SnapshotResult(
+                ok = true,
+                message = "Экран ${label.ifBlank { packageName }} (${width}x${height}), узлов: ${nodes.size}\n$json",
+                data = mapOf(
+                    "package" to packageName,
+                    "app" to label,
+                    "nodes" to nodes.size,
+                    "truncated" to (nodes.size >= maxNodes),
+                    "snapshot" to json
+                )
+            )
+        }
+
+    suspend fun click(target: String?, index: Int?): ActionResult =
+        withContext(Dispatchers.Main) {
+            val service = serviceRef?.get()
+                ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
+            val root = activeRoot(service)
+                ?: return@withContext ActionResult(false, "Активное окно недоступно")
+            val found = findNode(root, target, index)
+                ?: return@withContext ActionResult(false, notFoundMessage(target, index))
+            val clickable = clickableAncestor(found) ?: found
+            val label = describeNode(clickable)
+            if (clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return@withContext ActionResult(true, "Нажал: $label")
+            }
+            val rect = Rect()
+            clickable.getBoundsInScreen(rect)
+            if (rect.width() <= 0 || rect.height() <= 0) {
+                return@withContext ActionResult(false, "Элемент найден, но не поддерживает нажатие: $label")
+            }
+            val ok = dispatchTap(service, rect.exactCenterX(), rect.exactCenterY())
+            ActionResult(
+                ok,
+                if (ok) "Нажал по координатам: $label" else "Не удалось нажать: $label"
+            )
+        }
+
+    suspend fun type(
+        target: String?,
+        text: String,
+        index: Int?,
+        submit: Boolean
+    ): ActionResult = withContext(Dispatchers.Main) {
+        val service = serviceRef?.get()
+            ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
+        val root = activeRoot(service)
+            ?: return@withContext ActionResult(false, "Активное окно недоступно")
+        val found = editableNode(root, target, index)
+            ?: return@withContext ActionResult(false, notFoundMessage(target, index))
+        if (found.isPassword) {
+            return@withContext ActionResult(
+                false,
+                "Поле помечено как пароль. Ввод паролей через агента запрещён."
+            )
+        }
+        found.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        val arguments = Bundle().apply {
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                text
+            )
+        }
+        val ok = found.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)
+        if (!ok) {
+            return@withContext ActionResult(false, "Не удалось ввести текст в поле")
+        }
+        if (submit) {
+            val submitted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                found.performAction(
+                    AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id
+                )
+            } else {
+                false
+            }
+            return@withContext ActionResult(
+                true,
+                if (submitted) "Текст введён и отправлен" else "Текст введён (кнопка отправки не нажата)"
+            )
+        }
+        ActionResult(true, "Текст введён: ${describeNode(found)}")
+    }
+
+    suspend fun scroll(direction: String, target: String?): ActionResult =
+        withContext(Dispatchers.Main) {
+            val service = serviceRef?.get()
+                ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
+            val root = activeRoot(service)
+                ?: return@withContext ActionResult(false, "Активное окно недоступно")
+            val scrollable = if (target.isNullOrBlank()) {
+                findScrollable(root)
+            } else {
+                findNode(root, target, null)?.let { findScrollable(it) ?: scrollableAncestor(it) }
+            }
+            val backward = direction.lowercase() in setOf("up", "left", "вверх", "влево")
+            val action = if (backward) {
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            } else {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            }
+            if (scrollable?.performAction(action) == true) {
+                return@withContext ActionResult(true, "Прокрутил ${if (backward) "назад" else "вперёд"}")
+            }
+            val width = service.resources.displayMetrics.widthPixels.toFloat()
+            val height = service.resources.displayMetrics.heightPixels.toFloat()
+            val (x1, y1, x2, y2) = when (direction.lowercase()) {
+                "up", "вверх" -> listOf(width / 2, height * 0.3f, width / 2, height * 0.75f)
+                "left", "влево" -> listOf(width * 0.3f, height / 2, width * 0.75f, height / 2)
+                "right", "вправо" -> listOf(width * 0.75f, height / 2, width * 0.3f, height / 2)
+                else -> listOf(width / 2, height * 0.75f, width / 2, height * 0.3f)
+            }
+            val ok = dispatchSwipe(service, x1, y1, x2, y2, 320)
+            ActionResult(ok, if (ok) "Прокрутил жестом" else "Прокрутка недоступна")
+        }
+
+    suspend fun tap(x: Float, y: Float): ActionResult = withContext(Dispatchers.Main) {
+        val service = serviceRef?.get()
+            ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
+        val width = service.resources.displayMetrics.widthPixels.toFloat()
+        val height = service.resources.displayMetrics.heightPixels.toFloat()
+        val px = if (x in 0f..1f) x * width else x
+        val py = if (y in 0f..1f) y * height else y
+        if (px !in 0f..width || py !in 0f..height) {
+            return@withContext ActionResult(false, "Координаты вне экрана")
+        }
+        val ok = dispatchTap(service, px, py)
+        ActionResult(ok, if (ok) "Нажал (${px.toInt()}, ${py.toInt()})" else "Не удалось нажать")
+    }
+
+    suspend fun swipe(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        durationMs: Long
+    ): ActionResult = withContext(Dispatchers.Main) {
+        val service = serviceRef?.get()
+            ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
+        val width = service.resources.displayMetrics.widthPixels.toFloat()
+        val height = service.resources.displayMetrics.heightPixels.toFloat()
+        val px1 = if (x1 in 0f..1f) x1 * width else x1
+        val py1 = if (y1 in 0f..1f) y1 * height else y1
+        val px2 = if (x2 in 0f..1f) x2 * width else x2
+        val py2 = if (y2 in 0f..1f) y2 * height else y2
+        if (px1 !in 0f..width || py1 !in 0f..height || px2 !in 0f..width || py2 !in 0f..height) {
+            return@withContext ActionResult(false, "Координаты вне экрана")
+        }
+        val ok = dispatchSwipe(service, px1, py1, px2, py2, durationMs)
+        ActionResult(ok, if (ok) "Свайп выполнен" else "Не удалось выполнить свайп")
+    }
+
+    suspend fun global(action: String): ActionResult = withContext(Dispatchers.Main) {
+        val service = serviceRef?.get()
+            ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
+        val globalAction = when (action.lowercase()) {
+            "back", "назад" -> AccessibilityService.GLOBAL_ACTION_BACK
+            "home", "домой" -> AccessibilityService.GLOBAL_ACTION_HOME
+            "recents", "недавние" -> AccessibilityService.GLOBAL_ACTION_RECENTS
+            "notifications", "уведомления" -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+            "quick_settings", "шторка" -> AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS
+            else -> return@withContext ActionResult(false, "Неизвестное действие: $action")
+        }
+        val ok = service.performGlobalAction(globalAction)
+        ActionResult(ok, if (ok) "Выполнено: $action" else "Система отклонила действие: $action")
+    }
+
+    suspend fun waitFor(target: String, timeoutMs: Long): ActionResult {
+        if (target.isBlank()) return ActionResult(false, "Не указан текст для ожидания")
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceIn(500L, 60_000L)
+        while (System.currentTimeMillis() < deadline) {
+            val found = withContext(Dispatchers.Main) {
+                val service = serviceRef?.get() ?: return@withContext false
+                val root = activeRoot(service) ?: return@withContext false
+                findNode(root, target, null) != null
+            }
+            if (found) return ActionResult(true, "Появилось: $target")
+            delay(400)
+        }
+        return ActionResult(false, "Не дождался: $target")
+    }
+
+    suspend fun screenshot(context: Context): ScreenshotResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return ScreenshotResult(false, "Скриншот экрана требует Android 11 или новее")
+        }
+        return withContext(Dispatchers.Main) {
+            val service = serviceRef?.get()
+                ?: return@withContext ScreenshotResult(false, "Служба управления экраном выключена")
+            takeScreenshot(service, context)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun takeScreenshot(
+        service: AccessibilityService,
+        context: Context
+    ): ScreenshotResult = suspendCancellableCoroutine { continuation ->
+        service.takeScreenshot(
+            Display.DEFAULT_DISPLAY,
+            service.mainExecutor,
+            object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                    try {
+                        val hardware = screenshot.hardwareBuffer
+                        val bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                        val copy = bitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                        hardware.close()
+                        if (copy == null) {
+                            if (continuation.isActive) {
+                                continuation.resume(
+                                    ScreenshotResult(false, "Не удалось декодировать скриншот")
+                                )
+                            }
+                            return
+                        }
+                        val dir = File(
+                            context.getExternalFilesDir(null) ?: context.filesDir,
+                            "workspace/screenshots"
+                        ).apply { mkdirs() }
+                        val file = File(dir, "ui-${System.currentTimeMillis()}.png")
+                        FileOutputStream(file).use { stream ->
+                            copy.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                        }
+                        val width = copy.width
+                        val height = copy.height
+                        copy.recycle()
+                        if (continuation.isActive) {
+                            continuation.resume(
+                                ScreenshotResult(
+                                    true,
+                                    "Скриншот сохранён: ${file.absolutePath}",
+                                    mapOf(
+                                        "path" to file.absolutePath,
+                                        "width" to width,
+                                        "height" to height
+                                    )
+                                )
+                            )
+                        }
+                    } catch (e: Exception) {
+                        if (continuation.isActive) {
+                            continuation.resume(
+                                ScreenshotResult(false, "Ошибка скриншота: ${e.message}")
+                            )
+                        }
+                    }
+                }
+
+                override fun onFailure(errorCode: Int) {
+                    if (continuation.isActive) {
+                        continuation.resume(
+                            ScreenshotResult(false, "Система не отдала скриншот (код $errorCode)")
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    private fun <T> withService(block: (DeviceUiService, AccessibilityNodeInfo?) -> T): T? {
+        val service = serviceRef?.get() ?: return null
+        val root = activeRoot(service)
+        return block(service, root)
+    }
+
+    private fun activeRoot(service: AccessibilityService): AccessibilityNodeInfo? {
+        service.rootInActiveWindow?.let { return it }
+        return try {
+            service.windows.firstOrNull { it.isActive }?.root
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun collectRelevantNodes(
+        root: AccessibilityNodeInfo,
+        maxNodes: Int
+    ): List<AccessibilityNodeInfo> {
+        val result = mutableListOf<AccessibilityNodeInfo>()
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.add(root to 0)
+        var visited = 0
+        val maxVisited = maxNodes * 12
+        while (queue.isNotEmpty() && result.size < maxNodes && visited < maxVisited) {
+            val (node, depth) = queue.removeFirst()
+            visited++
+            if (!node.isVisibleToUser) continue
+            if (isRelevant(node)) result.add(node)
+            if (depth >= 30) continue
+            for (i in 0 until node.childCount) {
+                val child = try {
+                    node.getChild(i)
+                } catch (_: Exception) {
+                    null
+                }
+                if (child != null) queue.add(child to depth + 1)
+            }
+        }
+        return result
+    }
+
+    private fun isRelevant(node: AccessibilityNodeInfo): Boolean {
+        val text = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        return text.isNotEmpty() || desc.isNotEmpty() ||
+            node.isClickable || node.isEditable || node.isScrollable ||
+            node.isCheckable || node.isPassword || node.isFocused
+    }
+
+    private fun nodeJson(node: AccessibilityNodeInfo, index: Int): JSONObject {
+        val text = when {
+            node.isPassword -> "••••••••"
+            else -> node.text?.toString()?.trim().orEmpty().take(160)
+        }
+        val desc = node.contentDescription?.toString()?.trim().orEmpty().take(100)
+        val rect = Rect().also { node.getBoundsInScreen(it) }
+        return JSONObject().apply {
+            put("i", index)
+            if (text.isNotEmpty()) put("text", text)
+            if (desc.isNotEmpty()) put("desc", desc)
+            put("class", node.className?.toString()?.substringAfterLast('.') ?: "")
+            node.viewIdResourceName?.substringAfterLast('/')?.let {
+                if (it.isNotBlank()) put("id", it)
+            }
+            put("bounds", "${rect.left},${rect.top},${rect.right},${rect.bottom}")
+            if (node.isClickable) put("clickable", true)
+            if (node.isEditable) put("editable", true)
+            if (node.isScrollable) put("scrollable", true)
+            if (node.isCheckable) put("checkable", true)
+            if (node.isChecked) put("checked", true)
+            if (node.isPassword) put("password", true)
+            if (node.isFocused) put("focused", true)
+            if (!node.isEnabled) put("enabled", false)
+        }
+    }
+
+    private fun findNode(
+        root: AccessibilityNodeInfo,
+        target: String?,
+        index: Int?
+    ): AccessibilityNodeInfo? {
+        if (index != null) {
+            return collectRelevantNodes(root, DEFAULT_MAX_NODES * 2).getOrNull(index)
+        }
+        val query = target?.trim().orEmpty()
+        if (query.isBlank()) return null
+        val nodes = collectRelevantNodes(root, DEFAULT_MAX_NODES * 2)
+        return nodes.firstOrNull { matches(it, query, exact = true) }
+            ?: nodes.firstOrNull { matches(it, query, exact = false) }
+    }
+
+    private fun editableNode(
+        root: AccessibilityNodeInfo,
+        target: String?,
+        index: Int?
+    ): AccessibilityNodeInfo? {
+        val direct = findNode(root, target, index)
+        if (direct != null) {
+            if (direct.isEditable) return direct
+            findEditableDescendant(direct)?.let { return it }
+            editableAncestor(direct)?.let { return it }
+        }
+        val nodes = collectRelevantNodes(root, DEFAULT_MAX_NODES * 2)
+        return nodes.firstOrNull { it.isEditable }
+    }
+
+    private fun findEditableDescendant(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(node)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 200) {
+            val current = queue.removeFirst()
+            visited++
+            if (current.isEditable) return current
+            for (i in 0 until current.childCount) {
+                current.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
+    }
+
+    private fun editableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (current.isEditable) return current
+            current = current.parent
+            depth++
+        }
+        return null
+    }
+
+    private fun clickableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (current.isClickable) return current
+            current = current.parent
+            depth++
+        }
+        return null
+    }
+
+    private fun scrollableAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (current.isScrollable) return current
+            current = current.parent
+            depth++
+        }
+        return null
+    }
+
+    private fun findScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isScrollable) return node
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(node)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 300) {
+            val current = queue.removeFirst()
+            visited++
+            if (current.isScrollable) return current
+            for (i in 0 until current.childCount) {
+                current.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
+    }
+
+    private fun matches(node: AccessibilityNodeInfo, query: String, exact: Boolean): Boolean {
+        val values = buildList {
+            node.text?.toString()?.let { add(it) }
+            node.contentDescription?.toString()?.let { add(it) }
+            node.viewIdResourceName?.substringAfterLast('/')?.let { add(it) }
+            node.className?.toString()?.substringAfterLast('.')?.let { add(it) }
+        }
+        return values.any { value ->
+            if (exact) value.trim().equals(query, ignoreCase = true)
+            else value.contains(query, ignoreCase = true)
+        }
+    }
+
+    private fun describeNode(node: AccessibilityNodeInfo): String {
+        val text = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val id = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
+        val cls = node.className?.toString()?.substringAfterLast('.').orEmpty()
+        return listOf(text, desc, id, cls).firstOrNull { it.isNotBlank() } ?: "элемент"
+    }
+
+    private fun notFoundMessage(target: String?, index: Int?): String =
+        if (index != null) {
+            "Элемент с индексом $index не найден. Сделайте новый snapshot."
+        } else {
+            "Элемент «${target.orEmpty()}» не найден. Сделайте snapshot и уточните текст."
+        }
+
+    private fun appLabel(service: AccessibilityService, packageName: String): String = try {
+        if (packageName.isBlank()) {
+            ""
+        } else {
+            val info = service.packageManager.getApplicationInfo(packageName, 0)
+            service.packageManager.getApplicationLabel(info).toString()
+        }
+    } catch (_: Exception) {
+        packageName
+    }
+
+    private suspend fun dispatchTap(
+        service: AccessibilityService,
+        x: Float,
+        y: Float
+    ): Boolean {
+        val path = Path().apply { moveTo(x, y) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 60))
+            .build()
+        return dispatchGesture(service, gesture)
+    }
+
+    private suspend fun dispatchSwipe(
+        service: AccessibilityService,
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        durationMs: Long
+    ): Boolean {
+        val path = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x2, y2)
+        }
+        val gesture = GestureDescription.Builder()
+            .addStroke(
+                GestureDescription.StrokeDescription(
+                    path,
+                    0,
+                    durationMs.coerceIn(80L, 2_000L)
+                )
+            )
+            .build()
+        return dispatchGesture(service, gesture)
+    }
+
+    private suspend fun dispatchGesture(
+        service: AccessibilityService,
+        gesture: GestureDescription
+    ): Boolean = suspendCancellableCoroutine { continuation ->
+        val accepted = try {
+            service.dispatchGesture(
+                gesture,
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        if (continuation.isActive) continuation.resume(true)
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        if (continuation.isActive) continuation.resume(false)
+                    }
+                },
+                null
+            )
+        } catch (_: Exception) {
+            false
+        }
+        if (!accepted && continuation.isActive) continuation.resume(false)
+    }
+}
