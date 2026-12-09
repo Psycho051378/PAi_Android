@@ -51,12 +51,14 @@ class ReportRenderer @Inject constructor(
         val formats = session.brief.formats.map { it.lowercase() }.distinct()
         val reports = linkedMapOf<String, String>()
         val errors = mutableListOf<String>()
+        val displayQuestion = ResearchPromptCleaner.distill(session.brief.question)
+            .ifBlank { session.brief.question }
 
         if ("md" in formats || "markdown" in formats) {
             val path = repository.saveReportText(
                 session.id,
                 "md",
-                renderMarkdown(report, sources, session.brief.question),
+                renderMarkdown(report, sources, displayQuestion),
                 version
             )
             reports["md"] = path
@@ -65,7 +67,7 @@ class ReportRenderer @Inject constructor(
             val path = repository.saveReportText(
                 session.id,
                 "html",
-                renderHtml(report, sources, session.brief.question),
+                renderHtml(report, sources, displayQuestion),
                 version
             )
             reports["html"] = path

@@ -38,7 +38,8 @@ data class ResearchBrief(
     val maxSources: Int = 0,
     /** 0 — взять дедлайн из пресета глубины. */
     val deadlineMinutes: Int = 0,
-    val includeLocalRag: Boolean = true
+    /** Локальные RAG-документы подключаются только по явному запросу. */
+    val includeLocalRag: Boolean = false
 )
 
 data class ResearchQuestion(

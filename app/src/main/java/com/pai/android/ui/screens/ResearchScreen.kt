@@ -29,6 +29,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -181,8 +182,8 @@ fun ResearchScreen(navController: NavController) {
     if (startOpen) {
         StartResearchDialog(
             onDismiss = { startOpen = false },
-            onStart = { question, depth, formats ->
-                viewModel.start(question, depth, formats)
+            onStart = { question, depth, formats, includeLocalRag ->
+                viewModel.start(question, depth, formats, includeLocalRag)
                 startOpen = false
             }
         )
@@ -378,11 +379,12 @@ private fun ResearchSessionCard(
 @Composable
 private fun StartResearchDialog(
     onDismiss: () -> Unit,
-    onStart: (String, String, List<String>) -> Unit
+    onStart: (String, String, List<String>, Boolean) -> Unit
 ) {
     var question by remember { mutableStateOf("") }
     var depth by remember { mutableStateOf("standard") }
     var formats by remember { mutableStateOf(setOf("md", "html", "docx")) }
+    var includeLocalRag by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -438,11 +440,31 @@ private fun StartResearchDialog(
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = includeLocalRag,
+                        onCheckedChange = { includeLocalRag = it }
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.research_include_local),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = stringResource(R.string.research_include_local_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onStart(question, depth, formats.toList()) },
+                onClick = {
+                    onStart(question, depth, formats.toList(), includeLocalRag)
+                },
                 enabled = question.isNotBlank() && formats.isNotEmpty()
             ) {
                 Text(stringResource(R.string.research_start))

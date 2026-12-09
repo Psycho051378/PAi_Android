@@ -102,7 +102,11 @@ class ResearchCoordinator @Inject constructor(
                         break
                     }
                     val queries = questionQueries[question.id]
-                        ?: fallbackQueries(question.text, session.brief.language)
+                        ?: fallbackQueries(
+                            question.text,
+                            session.brief.language,
+                            ResearchPromptCleaner.distill(session.brief.question)
+                        )
                     for (query in queries.take(preset.searchesPerQuestion)) {
                         if (System.currentTimeMillis() >= deadline ||
                             session.sources.size >= maxSources
@@ -136,8 +140,28 @@ class ResearchCoordinator @Inject constructor(
                             ) {
                                 continue
                             }
+                            val snippetText = "${result.title} ${result.snippet}"
+                            if (!ResearchPromptCleaner.matchesTopic(
+                                    snippetText,
+                                    session.brief.question
+                                )
+                            ) {
+                                continue
+                            }
                             val fetched = fetchSource(result)
                             if (fetched == null) continue
+                            if (!ResearchPromptCleaner.matchesTopic(
+                                    fetched.text.take(6_000),
+                                    session.brief.question
+                                ) &&
+                                !ResearchPromptCleaner.matchesTopic(
+                                    snippetText,
+                                    session.brief.question,
+                                    minHits = 2
+                                )
+                            ) {
+                                continue
+                            }
                             val source = ResearchSource(
                                 id = "S${session.sources.size + 1}",
                                 url = result.link,
@@ -296,6 +320,45 @@ class ResearchCoordinator @Inject constructor(
      * Источники и доказательства не пересобираются: меняется только отчёт,
      * а результат сохраняется новой версией report-vN.*.
      */
+    /**
+     * Перед доработкой убираем из старых сессий локальные заметки (если они
+     * не были включены явно), нерелевантные источники и мусорные цитаты.
+     */
+    private fun cleanSessionForRevision(session: ResearchSession): ResearchSession {
+        val allowedSources = session.sources.filter { source ->
+            val local = source.site == "Локальные документы"
+            if (local && !session.brief.includeLocalRag) {
+                false
+            } else {
+                ResearchPromptCleaner.matchesTopic(
+                    "${source.title} ${source.snippet}",
+                    session.brief.question
+                )
+            }
+        }
+        if (allowedSources.isEmpty()) return session
+        val allowedIds = allowedSources.map { it.id }.toSet()
+        val cleanedEvidence = session.evidence.filter { item ->
+            item.sourceId in allowedIds && !isJunkEvidence(item.quote)
+        }
+        if (cleanedEvidence.isEmpty()) return session
+        val evidenceIds = cleanedEvidence.map { it.id }.toSet()
+        val cleanedQuestions = session.questions.map { question ->
+            question.copy(
+                evidenceIds = question.evidenceIds.filter { it in evidenceIds }
+            )
+        }
+        val cleanedPoints = session.dataPoints.orEmpty()
+            .filter { it.sourceId in allowedIds }
+            .takeIf { it.isNotEmpty() }
+        return session.copy(
+            sources = allowedSources,
+            evidence = cleanedEvidence,
+            questions = cleanedQuestions,
+            dataPoints = cleanedPoints
+        )
+    }
+
     suspend fun revise(sessionId: String, instructions: String): ResearchSession =
         withContext(Dispatchers.IO) {
             var session = repository.load(sessionId)
@@ -317,6 +380,7 @@ class ResearchCoordinator @Inject constructor(
             if (instructions.isBlank()) {
                 return@withContext session
             }
+            session = cleanSessionForRevision(session)
             val version = (session.revisions.orEmpty().maxOfOrNull { it.version } ?: 1) + 1
             session = update(
                 session.copy(
@@ -440,6 +504,14 @@ class ResearchCoordinator @Inject constructor(
                 if (current.sources.size >= maxSources) break
                 val key = "${hit.sourceKey}#${hit.chunkIndex}"
                 if (!seen.add(key)) continue
+                if (ResearchPromptCleaner.isArtifactText(hit.text) ||
+                    !ResearchPromptCleaner.matchesTopic(
+                        hit.text,
+                        session.brief.question
+                    )
+                ) {
+                    continue
+                }
                 val canonical = "rag://$key"
                 if (current.sources.any { it.canonicalUrl == canonical }) continue
                 val id = "S${current.sources.size + 1}"
@@ -543,10 +615,12 @@ class ResearchCoordinator @Inject constructor(
                 "Последние изменения и прогнозы"
             )
         }
+        val topic = ResearchPromptCleaner.distill(question)
+            .ifBlank { question.trim() }
         return facets.take(limit).mapIndexed { index, facet ->
             ResearchQuestion(
                 id = "q${index + 1}",
-                text = if (index == 0) question else "$question — $facet"
+                text = if (index == 0) topic else "$topic — $facet"
             )
         }
     }
@@ -578,23 +652,53 @@ class ResearchCoordinator @Inject constructor(
         }
         session.questions.forEach { question ->
             if (map[question.id].isNullOrEmpty()) {
-                map[question.id] = fallbackQueries(question.text, session.brief.language)
+                map[question.id] = fallbackQueries(
+                    question.text,
+                    session.brief.language,
+                    ResearchPromptCleaner.distill(session.brief.question)
+                )
             }
         }
         return map
     }
 
-    private fun fallbackQueries(question: String, language: String): List<String> {
-        val suffix = if (language.lowercase().startsWith("en")) listOf(
-            "latest data statistics",
-            "research report",
-            "risks limitations"
-        ) else listOf(
-            "последние данные статистика",
-            "исследование обзор",
-            "риски ограничения"
-        )
-        return (listOf(question) + suffix.map { "$question $it" }).distinct()
+    private fun fallbackQueries(
+        question: String,
+        language: String,
+        topic: String = ""
+    ): List<String> {
+        val topicTerms = ResearchPromptCleaner.searchTerms(topic).take(4)
+        val questionTerms = ResearchPromptCleaner.searchTerms(question).take(5)
+        val allTerms = (topicTerms + questionTerms).distinct()
+        val terms = allTerms.take(8).joinToString(" ")
+        val base = terms.ifBlank { ResearchPromptCleaner.compactQuery(question) }
+        if (base.isBlank()) return listOf(question.take(120))
+        val years = Regex("\\b20[0-9]{2}\\b").findAll(question)
+            .map { it.value }
+            .distinct()
+            .take(3)
+            .toList()
+        val yearText = years.joinToString(" ")
+        val latin = allTerms
+            .filter { term -> term.any { it in 'a'..'z' } }
+            .take(5)
+            .joinToString(" ")
+        val english = language.lowercase().startsWith("en")
+        val queries = mutableListOf(base)
+        if (yearText.isNotBlank()) queries += "$base $yearText"
+        queries += if (english) "$base forecast" else "$base прогноз"
+        if (latin.isNotBlank()) {
+            queries += if (english) {
+                "$latin data statistics $yearText"
+            } else {
+                "$latin price forecast $yearText"
+            }
+        }
+        return queries
+            .map { it.replace(Regex("\\s+"), " ").trim().take(140) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(4)
     }
 
     // ─────────────────────── sources & evidence ───────────────────────
@@ -676,42 +780,60 @@ class ResearchCoordinator @Inject constructor(
         }
         if (result.isNotEmpty()) return result.take(10)
 
-        // Fallback без AI: выбираем содержательные предложения с ключевыми словами.
-        val keywords = questions.flatMap { it.text.lowercase().split(Regex("\\W+")) }
-            .filter { it.length > 4 }
-            .distinct()
-            .take(12)
+        // Fallback без AI: выбираем содержательные предложения по теме источника.
+        val strongTerms = ResearchPromptCleaner.strongTerms(session.brief.question)
+        val topicTerms = ResearchPromptCleaner.topicTerms(session.brief.question)
+        val questionWords = questions.flatMap {
+            it.text.lowercase().split(Regex("\\W+"))
+        }.filter { it.length > 4 }
+        val keywords = (topicTerms + questionWords).distinct().take(30)
         val sentences = text.split(Regex("(?<=[.!?])\\s+|\\n+"))
             .map { cleanEvidenceText(it) }
-            .filter { it.length in 80..600 }
+            .filter { it.length in 45..700 }
             .filterNot { isJunkEvidence(it) || isMetaStatement(it) }
-        val picked = sentences.map { sentence ->
+        val scored = sentences.map { sentence ->
             val lower = sentence.lowercase()
+            val strongHits = strongTerms.count { lower.contains(it) }
             val keywordScore = keywords.count { lower.contains(it) }
-            val score = if (keywordScore > 0) {
-                keywordScore * 2 + if (matchesLanguage(sentence, session.brief.language)) 3 else 0
+            val numeric = if (numberToken.containsMatchIn(sentence)) 2 else 0
+            val languageBonus = if (matchesLanguage(sentence, session.brief.language)) 2 else 0
+            val score = if (strongHits > 0 || (keywordScore >= 3 && numeric > 0)) {
+                strongHits * 4 + keywordScore + numeric + languageBonus
             } else {
                 0
             }
             sentence to score
         }.sortedByDescending { it.second }
             .filter { it.second > 0 }
-            .take(4)
+            .take(6)
+        val picked = if (scored.isNotEmpty()) {
+            scored
+        } else {
+            sentences.filter { numberToken.containsMatchIn(it) }.take(2).map { it to 1 }
+        }
         val assignedCount = questions.associate { question ->
             question.id to session.evidence.count { it.questionId == question.id }
         }.toMutableMap()
+        val sourceQuestionId = source.questionId.takeIf { id ->
+            questions.any { it.id == id }
+        }
         return picked.mapIndexed { index, (sentence, _) ->
             val lower = sentence.lowercase()
             val scores = questions.map { question ->
-                question.id to question.text.lowercase().split(Regex("\\W+"))
+                val terms = question.text.lowercase()
+                    .split(Regex("\\W+"))
                     .filter { it.length > 3 }
-                    .count { lower.contains(it) }
+                val bonus = if (question.id == sourceQuestionId) 2 else 0
+                question.id to (terms.count { lower.contains(it) } + bonus)
             }
             val maxScore = scores.maxOfOrNull { it.second } ?: 0
-            val questionId = scores.filter { it.second == maxScore }
-                .minByOrNull { assignedCount[it.first] ?: 0 }
-                ?.first
-                ?: questions.firstOrNull()?.id.orEmpty()
+            val questionId = if (maxScore > 0) {
+                scores.filter { it.second == maxScore }
+                    .minByOrNull { assignedCount[it.first] ?: 0 }
+                    ?.first
+            } else {
+                sourceQuestionId
+            } ?: questions.firstOrNull()?.id.orEmpty()
             assignedCount[questionId] = (assignedCount[questionId] ?: 0) + 1
             ResearchEvidence(
                 id = "E${session.evidence.size + index + 1}",
@@ -826,6 +948,13 @@ class ResearchCoordinator @Inject constructor(
                 val rawValue = match.value.trim().trimEnd(',', ';', ':', '.')
                 if (rawValue.any(Char::isDigit).not()) continue
                 val numeric = parseNumericValue(rawValue) ?: continue
+                val beforeWindow = text.take(match.range.first).takeLast(48).lowercase()
+                if (Regex("\\bне\\b").containsMatchIn(beforeWindow) ||
+                    Regex("\\bnot\\b").containsMatchIn(beforeWindow)
+                ) {
+                    // «не о падении ... на 70%» — это отрицание, не KPI.
+                    continue
+                }
                 val unit = unitOf(rawValue)
                 val period = Regex("\\b(19|20)[0-9]{2}\\b").find(text)
                     ?.value.orEmpty()
@@ -859,6 +988,13 @@ class ResearchCoordinator @Inject constructor(
         return result
     }
 
+    private fun hasNegatedQuantity(text: String): Boolean =
+        numberToken.findAll(text).any { match ->
+            val window = text.take(match.range.first).takeLast(48).lowercase()
+            Regex("\\bне\\b").containsMatchIn(window) ||
+                Regex("\\bnot\\b").containsMatchIn(window)
+        }
+
     private fun metricLabel(
         text: String,
         numberStart: Int,
@@ -866,18 +1002,19 @@ class ResearchCoordinator @Inject constructor(
         sourceTitle: String
     ): String {
         val before = text.take(numberStart)
+            .replace(Regex("[0-9]+(?:[.,][0-9]+)?\\s*[–—-]?\\s*$"), "")
             .trim()
-            .trimEnd(',', ':', ';', '—', '-', '(')
+            .trimEnd(',', ':', ';', '—', '-', '(', ' ')
         val tail = before.substringAfterLast(',').substringAfterLast(';').trim()
-        val words = tail.split(Regex("\\s+")).filter { it.isNotBlank() }
-        val compact = words.takeLast(5).joinToString(" ")
-            .removePrefix("и ").removePrefix("а ").removePrefix("но ")
-            .removePrefix("в ").removePrefix("на ").removePrefix("по ")
-            .removePrefix("с ").removePrefix("со ").removePrefix("для ")
-            .removePrefix("the ").removePrefix("and ").removePrefix("with ")
-            .removePrefix("for ").removePrefix("in ").removePrefix("on ")
-            .trim()
-        if (compact.length in 8..80) {
+        val words = tail.split(Regex("\\s+")).filter { it.isNotBlank() }.toMutableList()
+        while (words.isNotEmpty() && words.first().lowercase() in leadingStopWords) {
+            words.removeAt(0)
+        }
+        while (words.isNotEmpty() && words.last().lowercase() in trailingStopWords) {
+            words.removeAt(words.lastIndex)
+        }
+        val compact = words.joinToString(" ").trim().trim('—', '-', ',').trim()
+        if (compact.length in 3..80) {
             return compact.replaceFirstChar {
                 if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString()
             }
@@ -886,6 +1023,23 @@ class ResearchCoordinator @Inject constructor(
             ?: sourceTitle.take(50).takeIf { it.isNotBlank() }
             ?: "Показатель"
     }
+
+    private val leadingStopWords = setOf(
+        "а", "и", "но", "что", "где", "при", "на", "в", "во", "с", "со", "по",
+        "для", "the", "and", "but", "with", "for", "in", "on", "at"
+    )
+
+    private val trailingStopWords = setOf(
+        "выросли", "выросла", "выросло", "вырос", "растёт", "растет", "растут",
+        "снизились", "снизился", "снизилась", "снижаются", "составили",
+        "составил", "составила", "составляет", "составляют", "достигли",
+        "достиг", "достигла", "достигает", "достигают", "потребляли",
+        "потребляет", "потребляло", "будет", "будут", "был", "была", "было",
+        "были", "около", "примерно", "порядка", "более", "менее", "уже",
+        "ещё", "еще", "на", "до", "в", "во", "со", "с", "по", "при", "за",
+        "и", "а", "но", "the", "and", "for", "with", "to", "at", "about",
+        "around", "nearly", "over", "under"
+    )
 
     private fun normalizeNumberValue(raw: String): String =
         raw.replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
@@ -908,7 +1062,7 @@ class ResearchCoordinator @Inject constructor(
 
     private val numberToken = Regex(
         "(?<![\\p{L}\\p{N}])(?:\\$|€|₽|£)?\\s?" +
-            "[0-9][0-9\\s\\u00A0.,]*\\s?" +
+            "[0-9][0-9\\s\\u00A0.,–—-]*\\s?" +
             "(?:%|‰|млрд|млн|трлн|тыс\\.?|тысяч|million|billion|trillion|percent|" +
             "га|км²|км2|Гт|т|м³|м3|руб\\.?|долл\\.?|USD|EUR)" +
             "(?![\\p{L}\\p{N}])",
@@ -973,13 +1127,19 @@ class ResearchCoordinator @Inject constructor(
             ДОКАЗАТЕЛЬСТВА:
             ${evidenceBlock.take(10_000)}
         """.trimIndent()
-        val json = askJson(prompt, "Return only valid JSON for the report outline.", 1400)
-        val title = json?.string("title")?.let { cleanTitle(it) }
+        val json = askJson(prompt, "Return only valid JSON for the report outline.", 2200)
+        val title = json?.string("title")
+            ?.let { reportTitle(it, session.brief.question, session.brief.language) }
             ?: fallbackTitle(session.brief.question, session.brief.language)
-        val sections = json?.array("sections")?.mapIndexedNotNull { _, element ->
+        val sections = json?.array("sections")?.mapIndexedNotNull { index, element ->
             val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
             val rawHeading = obj.string("heading", "title") ?: return@mapIndexedNotNull null
-            val heading = cleanHeading(rawHeading)
+            val cleaned = cleanHeading(rawHeading)
+            val heading = if (cleaned.endsWith("?") || cleaned.length > 72) {
+                professionalSectionTitle(index, rawHeading, session.brief.language)
+            } else {
+                cleaned
+            }
             val questionIds = obj.array("question_ids")?.mapNotNull {
                 if (it.isJsonPrimitive) it.asString else null
             }.orEmpty()
@@ -988,20 +1148,47 @@ class ResearchCoordinator @Inject constructor(
             }.orEmpty()
             ResearchOutlineSection(heading, questionIds, keyPoints)
         }.orEmpty()
-        if (sections.isNotEmpty()) return ResearchOutline(title, sections)
+        if (sections.isNotEmpty()) {
+            return ResearchOutline(title, mergeSections(sections))
+        }
         return ResearchOutline(
             title = fallbackTitle(session.brief.question, session.brief.language),
-            sections = session.questions.mapIndexed { index, question ->
-                ResearchOutlineSection(
-                    heading = professionalSectionTitle(index, question.text, session.brief.language),
-                    questionIds = listOf(question.id),
-                    keyPoints = session.evidence
-                        .filter { it.questionId == question.id }
-                        .take(3)
-                        .map { it.claim }
+            sections = mergeSections(
+                session.questions.mapIndexed { index, question ->
+                    ResearchOutlineSection(
+                        heading = professionalSectionTitle(
+                            index,
+                            question.text,
+                            session.brief.language
+                        ),
+                        questionIds = listOf(question.id),
+                        keyPoints = session.evidence
+                            .filter { it.questionId == question.id }
+                            .take(3)
+                            .map { it.claim }
+                    )
+                }
+            )
+        )
+    }
+
+    private fun mergeSections(
+        sections: List<ResearchOutlineSection>
+    ): List<ResearchOutlineSection> {
+        val merged = linkedMapOf<String, ResearchOutlineSection>()
+        sections.forEach { section ->
+            val key = section.heading.lowercase()
+            val existing = merged[key]
+            merged[key] = if (existing == null) {
+                section
+            } else {
+                existing.copy(
+                    questionIds = (existing.questionIds + section.questionIds).distinct(),
+                    keyPoints = (existing.keyPoints + section.keyPoints).distinct()
                 )
             }
-        )
+        }
+        return merged.values.toList()
     }
 
     private suspend fun buildReport(
@@ -1096,6 +1283,7 @@ class ResearchCoordinator @Inject constructor(
                 currentSection = session.report?.sections?.getOrNull(index)
             ) ?: fallbackSection(session, section, sourceNumbers, usedEvidence)
         }
+        val usefulSections = sections.filterNot { isNoDataSection(it) }
         val anyAiSection = sections.any { section ->
             section.blocks.any { it.citations.isNotEmpty() }
         }
@@ -1103,12 +1291,12 @@ class ResearchCoordinator @Inject constructor(
             return fallbackReport(session, outline)
         }
         return ReportDocument(
-            title = cleanTitle(outline.title),
+            title = reportTitle(outline.title, session.brief.question, session.brief.language),
             subtitle = meta?.subtitle.orEmpty().ifBlank { fallbackSubtitle(session) },
             executiveSummary = meta?.summary.orEmpty().ifBlank { fallbackSummary(session) },
             methodology = meta?.methodology.orEmpty().ifBlank { fallbackMethodology(session) },
             keyMetrics = meta?.keyMetrics.orEmpty().ifEmpty { fallbackMetrics(session) },
-            sections = sections,
+            sections = if (usefulSections.isEmpty()) sections else usefulSections,
             contradictions = meta?.contradictions.orEmpty(),
             limitations = meta?.limitations.orEmpty().ifBlank { fallbackLimitations(session) },
             conclusion = meta?.conclusion.orEmpty().ifBlank { fallbackConclusion(session) },
@@ -1391,17 +1579,26 @@ class ResearchCoordinator @Inject constructor(
         session: ResearchSession
     ): ReportDocument? {
         val sourceCount = session.sources.size
-        val sections = json.array("sections")?.mapIndexedNotNull { _, element ->
+        val sections = json.array("sections")?.mapIndexedNotNull { index, element ->
             val obj = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapIndexedNotNull null
             val rawHeading = obj.string("heading", "title") ?: return@mapIndexedNotNull null
-            val heading = cleanHeading(rawHeading)
+            val cleaned = cleanHeading(rawHeading)
+            val heading = if (cleaned.endsWith("?") || cleaned.length > 72) {
+                professionalSectionTitle(index, rawHeading, session.brief.language)
+            } else {
+                cleaned
+            }
             val blocks = parseBlocks(obj, "blocks", sourceCount)
             if (blocks.isEmpty()) return@mapIndexedNotNull null
             ReportSection(heading, blocks)
         }.orEmpty()
         if (sections.isEmpty()) return null
         return ReportDocument(
-            title = cleanTitle(json.string("title") ?: outline.title),
+            title = reportTitle(
+                json.string("title") ?: outline.title,
+                session.brief.question,
+                session.brief.language
+            ),
             subtitle = json.string("subtitle")?.let { cleanReportText(it) }.orEmpty(),
             executiveSummary = json.string("executive_summary", "executiveSummary")
                 ?.let { cleanReportText(it) }
@@ -1415,6 +1612,15 @@ class ResearchCoordinator @Inject constructor(
             language = session.brief.language,
             generatedAt = System.currentTimeMillis()
         )
+    }
+
+    private fun isNoDataSection(section: ReportSection): Boolean {
+        if (section.blocks.size != 1) return false
+        val block = section.blocks.first()
+        if (block.type != "paragraph" || block.citations.isNotEmpty()) return false
+        val text = block.text.lowercase()
+        return text.startsWith("по этому разделу") ||
+            text.startsWith("no sufficiently confirmed data")
     }
 
     internal fun fallbackReport(
@@ -1432,7 +1638,7 @@ class ResearchCoordinator @Inject constructor(
             outline.sections.indexOfFirst { chart.questionId in it.questionIds }
                 .takeIf { it >= 0 }
         } ?: 0
-        val sections = outline.sections.mapIndexed { index, section ->
+        val renderedSections = outline.sections.mapIndexed { index, section ->
             val rendered = fallbackSection(session, section, sourceNumbers, usedEvidence)
             if (fallbackChart != null && index == chartSectionIndex) {
                 val chartBlock = ReportBlock(
@@ -1445,8 +1651,9 @@ class ResearchCoordinator @Inject constructor(
                 rendered
             }
         }
+        val sections = renderedSections.filterNot { isNoDataSection(it) }
         return ReportDocument(
-            title = outline.title,
+            title = reportTitle(outline.title, session.brief.question, session.brief.language),
             subtitle = fallbackSubtitle(session),
             executiveSummary = fallbackSummary(session),
             methodology = fallbackMethodology(session),
@@ -1462,13 +1669,26 @@ class ResearchCoordinator @Inject constructor(
 
     private data class FallbackChart(val spec: ChartSpec, val questionId: String)
 
+    private fun shortChartLabel(label: String): String = label
+        .replace(
+            Regex(
+                "^(Контрактные|Спотовые|Средние|Рыночные)\\s+цены\\s+(на\\s+)?",
+                RegexOption.IGNORE_CASE
+            ),
+            "Цены "
+        )
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(20)
+
     private fun buildFallbackChart(
         points: List<ResearchDataPoint>,
         language: String
     ): FallbackChart? {
-        // Fallback строит график только для настоящего временного ряда:
-        // один показатель, одна единица и не меньше трёх разных периодов.
-        val groups = points.filter {
+        val english = language.lowercase().startsWith("en")
+        // 1. Настоящий временной ряд: один показатель, одна единица,
+        //    не меньше трёх разных периодов.
+        val timeSeriesGroups = points.filter {
             it.numericValue != null &&
                 it.unit.isNotBlank() &&
                 it.label.isNotBlank() &&
@@ -1477,33 +1697,75 @@ class ResearchCoordinator @Inject constructor(
             .filter { (_, group) ->
                 group.map { it.period }.distinct().size >= 3
             }
-        if (groups.isEmpty()) return null
-        val (_, group) = groups.maxByOrNull { it.value.size } ?: return null
-        val pairs = group.mapNotNull { point ->
-            val value = point.numericValue ?: return@mapNotNull null
-            point.period to value
-        }.distinctBy { it.first }
-            .sortedBy { it.first }
-            .take(12)
-        if (pairs.size < 3) return null
-        val labels = pairs.map { it.first }
-        val values = pairs.map { it.second }
-        val unit = group.first().unit
-        val metric = group.first().label
-        val title = if (language.lowercase().startsWith("en")) {
-            "Dynamics: $metric"
-        } else {
-            "Динамика: $metric"
+        val timeSeries = timeSeriesGroups.maxByOrNull { it.value.size }?.value
+        if (timeSeries != null) {
+            val pairs = timeSeries.mapNotNull { point ->
+                val value = point.numericValue ?: return@mapNotNull null
+                point.period to value
+            }.distinctBy { it.first }
+                .sortedBy { it.first }
+                .take(12)
+            if (pairs.size >= 3) {
+                val unit = timeSeries.first().unit
+                val metric = timeSeries.first().label
+                return FallbackChart(
+                    spec = ChartSpec(
+                        type = "line",
+                        title = if (english) "Dynamics: $metric" else "Динамика: $metric",
+                        labels = pairs.map { it.first },
+                        series = listOf(
+                            ChartSeries(
+                                name = if (english) "Values" else "Значения",
+                                values = pairs.map { it.second },
+                                unit = unit
+                            )
+                        )
+                    ),
+                    questionId = timeSeries.first().questionId
+                )
+            }
         }
-        val seriesName = if (language.lowercase().startsWith("en")) "Values" else "Значения"
+
+        // 2. Сравнение показателей из одной фразы источника
+        //    (например, «DDR4 +24%, DDR5 +20%»).
+        val comparisonGroups = points.filter {
+            it.numericValue != null &&
+                it.unit.isNotBlank() &&
+                it.label.isNotBlank() &&
+                it.quote.isNotBlank()
+        }.groupBy { it.quote.lowercase().take(140) to it.unit.lowercase() }
+            .filter { (_, group) ->
+                group.map { it.label.lowercase() }.distinct().size >= 2
+            }
+        val comparison = comparisonGroups.maxByOrNull { it.value.size }?.value
+            ?: return null
+        val pairs = comparison
+            .distinctBy { it.label.lowercase() }
+            .mapNotNull { point ->
+                val value = point.numericValue ?: return@mapNotNull null
+                shortChartLabel(point.label) to value
+            }
+            .take(8)
+        if (pairs.size < 2) return null
+        val unit = comparison.first().unit
         return FallbackChart(
             spec = ChartSpec(
-                type = "line",
-                title = title,
-                labels = labels,
-                series = listOf(ChartSeries(name = seriesName, values = values, unit = unit))
+                type = "bar",
+                title = if (english) {
+                    "Comparison of indicators: $unit"
+                } else {
+                    "Сравнение показателей: $unit"
+                },
+                labels = pairs.map { it.first },
+                series = listOf(
+                    ChartSeries(
+                        name = if (english) "Values" else "Значения",
+                        values = pairs.map { it.second },
+                        unit = unit
+                    )
+                )
             ),
-            questionId = group.first().questionId
+            questionId = comparison.first().questionId
         )
     }
 
@@ -1516,13 +1778,10 @@ class ResearchCoordinator @Inject constructor(
         var evidence = session.evidence.filter {
             it.questionId in section.questionIds && it.id !in usedEvidence
         }.take(4)
-        if (evidence.isEmpty()) {
-            evidence = session.evidence.filter { it.id !in usedEvidence }.take(2)
-        }
         usedEvidence += evidence.map { it.id }
         val items = evidence.mapNotNull { item ->
             val raw = item.claim.ifBlank { item.quote }
-            if (isMetaStatement(raw)) return@mapNotNull null
+            if (isMetaStatement(raw) || hasNegatedQuantity(raw)) return@mapNotNull null
             val text = displayEvidenceText(item, session.brief.language)
             if (text.length < 20) return@mapNotNull null
             sourceNumbers[item.sourceId]?.let { "$text [$it]" } ?: text
@@ -1560,14 +1819,17 @@ class ResearchCoordinator @Inject constructor(
             .distinctBy { it.label.lowercase() }
             .take(4)
             .map { point ->
-                val period = point.period.takeIf { it.isNotBlank() }
-                val geography = point.geography.takeIf { it.isNotBlank() }
-                val detail = when {
-                    period != null && geography != null -> "$period · $geography"
-                    period != null -> period
-                    geography != null -> geography
-                    else -> point.quote.take(140)
-                }
+                val context = listOfNotNull(
+                    point.period.takeIf { it.isNotBlank() },
+                    point.geography.takeIf { it.isNotBlank() }
+                ).joinToString(" · ")
+                val detail = buildString {
+                    if (context.isNotBlank()) {
+                        append(context)
+                        append(" · ")
+                    }
+                    append(point.quote.ifBlank { point.label }.take(160))
+                }.trim()
                 MetricCard(
                     label = point.label,
                     value = point.value,
@@ -1583,6 +1845,9 @@ class ResearchCoordinator @Inject constructor(
             source.id to (index + 1)
         }.toMap()
         val selected = session.evidence
+            .filterNot {
+                hasNegatedQuantity(it.claim.ifBlank { it.quote })
+            }
             .map { it to summaryScore(it, language) }
             .sortedByDescending { it.second }
             .map { it.first }
@@ -1755,6 +2020,7 @@ class ResearchCoordinator @Inject constructor(
 
     private fun isJunkEvidence(text: String): Boolean {
         if (text.length < 40) return true
+        if (ResearchPromptCleaner.isArtifactText(text)) return true
         val lower = text.lowercase()
         val junk = listOf(
             "read online", "cookie policy", "subscribe to", "sign in",
@@ -1792,13 +2058,15 @@ class ResearchCoordinator @Inject constructor(
     }
 
     private fun fallbackTitle(question: String, language: String): String {
-        val q = question.trim().replace(Regex("\\s+"), " ").take(120)
-        val english = language.lowercase().startsWith("en")
+        val q = ResearchPromptCleaner.distill(question).trim()
         if (q.isBlank()) {
-            return if (english) "Research report" else "Исследовательский отчёт"
+            return if (language.lowercase().startsWith("en")) {
+                "Research report"
+            } else {
+                "Исследовательский отчёт"
+            }
         }
-        val prefix = if (english) "Research: " else "Исследование: "
-        return if (q.startsWith(prefix.trimEnd(), ignoreCase = true)) q else "$prefix$q"
+        return q.take(160)
     }
 
     private fun evidenceLedger(session: ResearchSession): String = buildString {
@@ -1855,6 +2123,15 @@ class ResearchCoordinator @Inject constructor(
         return runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
     }
 
+    private fun reportTitle(raw: String, question: String, language: String): String {
+        val cleaned = cleanTitle(raw)
+        val promptLike = cleaned.length > 110 ||
+            cleaned.contains("составь", ignoreCase = true) ||
+            cleaned.contains("интерактивный отчёт", ignoreCase = true) ||
+            (cleaned.contains("html", ignoreCase = true) && cleaned.length > 60)
+        return if (promptLike) fallbackTitle(question, language) else cleaned
+    }
+
     private fun cleanTitle(raw: String): String = raw
         .trim()
         .replace(Regex("^[#>*\\-–—•\\s]+"), "")
@@ -1877,14 +2154,43 @@ class ResearchCoordinator @Inject constructor(
     }
 
     private fun professionalSectionTitle(index: Int, fallback: String, language: String): String {
-        val titles = if (language.lowercase().startsWith("en")) {
+        val english = language.lowercase().startsWith("en")
+        val lower = fallback.lowercase()
+        fun has(vararg terms: String) = terms.any { lower.contains(it) }
+        val intent = when {
+            has("что такое", "отлича", "определен", "definition", "what is", "разница") ->
+                if (english) "Context and definitions" else "Контекст и определения"
+            has("риск", "противореч", "risk", "contradiction") ->
+                if (english) "Risks and contradictions" else "Риски и противоречия"
+            has("сценар", "scenario") ->
+                if (english) "Scenarios and outlook" else "Сценарии и прогнозы"
+            has("спрос", "demand") ->
+                if (english) "Demand drivers" else "Факторы спроса"
+            has("игрок", "участник", "конкурент", "player", "competitor", "распределен") ->
+                if (english) "Key players and market" else "Ключевые игроки и рынок"
+            has("предложен", "supply", "мощност", "capacity", "capex", "фабрик", "завод") ->
+                if (english) "Supply and new capacity" else "Предложение и новые мощности"
+            has("прогноз", "forecast", "ожида", "outlook") ->
+                if (english) "Forecasts and expectations" else "Прогнозы и ожидания"
+            has("цена", "цен ", "стоимост", "price", "cost") ->
+                if (english) "Price dynamics" else "Динамика цен"
+            has("факт", "цифр", "figure", "statistic", "данные") ->
+                if (english) "Key facts and figures" else "Ключевые факты и цифры"
+            has("практич", "вывод", "practical", "implication", "рекоменд") ->
+                if (english) "Practical implications" else "Практические выводы"
+            else -> null
+        }
+        if (intent != null) return intent
+        val titles = if (english) {
             listOf(
                 "Context and key definitions",
                 "Key facts and figures",
                 "Participants and comparison",
                 "Risks and limitations",
                 "Recent changes and outlook",
-                "Practical implications"
+                "Practical implications",
+                "Scenarios and outlook",
+                "Additional findings"
             )
         } else {
             listOf(
@@ -1893,10 +2199,13 @@ class ResearchCoordinator @Inject constructor(
                 "Участники и сравнение",
                 "Риски и ограничения",
                 "Последние изменения и прогнозы",
-                "Практические выводы"
+                "Практические выводы",
+                "Сценарии и прогнозы",
+                "Дополнительные выводы"
             )
         }
-        return titles.getOrNull(index) ?: fallback.take(90).ifBlank { titles.last() }
+        return titles.getOrNull(index)
+            ?: (if (english) "Additional findings" else "Дополнительные выводы")
     }
 
     // ─────────────────────── strings & URLs ───────────────────────

@@ -69,7 +69,12 @@ class ResearchViewModel @Inject constructor(
         _state.update { it.copy(sessions = sessions, loading = false, error = null) }
     }
 
-    fun start(question: String, depth: String, formats: List<String>) {
+    fun start(
+        question: String,
+        depth: String,
+        formats: List<String>,
+        includeLocalRag: Boolean = false
+    ) {
         if (question.isBlank()) return
         viewModelScope.launch {
             val session = withContext(Dispatchers.IO) {
@@ -77,7 +82,8 @@ class ResearchViewModel @Inject constructor(
                     ResearchBrief(
                         question = question.trim(),
                         depth = depth,
-                        formats = formats.ifEmpty { listOf("md", "html", "docx") }
+                        formats = formats.ifEmpty { listOf("md", "html", "docx") },
+                        includeLocalRag = includeLocalRag
                     )
                 )
             }

@@ -52,6 +52,7 @@ class ResearchSkill @Inject constructor(
             "formats": {"type": "array", "items": {"enum": ["md", "html", "docx", "pptx", "pdf", "xlsx"]}},
             "deadline_minutes": {"type": "integer"},
             "max_sources": {"type": "integer"},
+            "include_local_rag": {"type": "boolean"},
             "session_id": {"type": "string"}
           },
           "required": ["action"]
@@ -82,7 +83,8 @@ class ResearchSkill @Inject constructor(
             language = params["language"]?.toString()?.takeIf { it.isNotBlank() } ?: "ru",
             formats = formats,
             maxSources = (params["max_sources"] as? Number)?.toInt() ?: 0,
-            deadlineMinutes = (params["deadline_minutes"] as? Number)?.toInt() ?: 0
+            deadlineMinutes = (params["deadline_minutes"] as? Number)?.toInt() ?: 0,
+            includeLocalRag = parseBoolean(params["include_local_rag"])
         )
         val session = repository.create(brief)
         ResearchWorker.enqueue(context, session.id)
@@ -310,6 +312,12 @@ class ResearchSkill @Inject constructor(
             message = "Исследование ${session.id} отменено",
             data = mapOf("research_id" to session.id, "status" to ResearchStatus.CANCELLED)
         )
+    }
+
+    private fun parseBoolean(raw: Any?): Boolean = when (raw) {
+        is Boolean -> raw
+        is Number -> raw.toInt() != 0
+        else -> raw?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes", "on")
     }
 
     private fun parseFormats(raw: Any?): List<String> {

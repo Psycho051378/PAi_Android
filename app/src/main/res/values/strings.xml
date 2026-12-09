@@ -972,6 +972,8 @@
     <string name="research_depth_standard">Стандарт</string>
     <string name="research_depth_deep">Глубоко</string>
     <string name="research_formats">Форматы отчёта</string>
+    <string name="research_include_local">Искать в локальных документах</string>
+    <string name="research_include_local_hint">Заметки, PDF и файлы из RAG. Выключено по умолчанию.</string>
     <string name="research_start">Запустить</string>
     <string name="research_empty">Исследований пока нет. Запустите первое — оно продолжится в фоне.</string>
     <string name="research_sources">Источники</string>
