@@ -256,6 +256,7 @@ class AppLaunchSkill(
         return try {
             intent.addFlags(AndroidIntent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
+            DeviceUiController.noteLaunchedPackage(app.packageName)
             var foreground = false
             if (DeviceUiController.isConnected()) {
                 var attempt = 0

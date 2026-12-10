@@ -38,8 +38,19 @@ object DeviceUiController {
     @Volatile
     private var serviceRef: WeakReference<DeviceUiService>? = null
 
+    @Volatile
+    private var lastLaunchedPackage: String? = null
+
+    @Volatile
+    private var lastLaunchedAt: Long = 0L
+
     fun attach(service: DeviceUiService) {
         serviceRef = WeakReference(service)
+    }
+
+    fun noteLaunchedPackage(packageName: String) {
+        lastLaunchedPackage = packageName
+        lastLaunchedAt = System.currentTimeMillis()
     }
 
     fun detach(service: DeviceUiService) {
@@ -173,7 +184,19 @@ object DeviceUiController {
             }.toString()
             val lines = nodes.mapIndexed { index, node -> nodeLine(node, index) }
             val visible = lines.take(60)
+            val launchHint = lastLaunchedPackage?.let { expected ->
+                if (expectedPackage.isNullOrBlank() &&
+                    !packageName.equals(expected, ignoreCase = true) &&
+                    System.currentTimeMillis() - lastLaunchedAt < 120_000L
+                ) {
+                    "⚠️ Недавно запускали $expected, но активно $packageName. " +
+                        "Если это не то приложение, откройте $expected заново.\n"
+                } else {
+                    ""
+                }
+            }.orEmpty()
             val message = buildString {
+                if (launchHint.isNotBlank()) appendLine(launchHint.trimEnd())
                 appendLine("Экран ${label.ifBlank { packageName }} (${width}x${height}), узлов: ${nodes.size}")
                 if (visible.isEmpty()) {
                     appendLine("(нет текстовых или интерактивных элементов)")
