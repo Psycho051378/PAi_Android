@@ -26,8 +26,9 @@ class DeviceUiSkill @Inject constructor(
             "window, click elements by text/description/id, type into fields, scroll, swipe, tap, " +
             "press back/home/recents, wait for text, take a screenshot. Snapshot elements carry a " +
             "universal role (text_input, send_button, header, list_item, dialog, button, icon, " +
-            "checkbox, tab, scroll, text), independent of the app and language. Use role names to " +
-            "understand the screen, then act by the element's text/id/index. Use snapshot before acting; " +
+            "checkbox, tab, scroll, text), independent of the app and language. You may target " +
+            "role=text_input or role=send_button directly when the label is unknown, or filter " +
+            "snapshot with role=<role>. Use snapshot before acting; " +
             "pass package=<pkg> to verify the target app is foreground. If an element is not found, " +
             "take a fresh snapshot, use the app's search field or scroll; the error lists similar " +
             "editable/clickable elements. Never invent labels like Message or Send; use only text " +
@@ -52,6 +53,10 @@ class DeviceUiSkill @Inject constructor(
               "description": "status = service state; snapshot = read the screen tree; click/type/scroll/swipe/tap = act; global = back/home/recents/notifications/quick_settings; wait = wait for text; screenshot = PNG in workspace; open_settings = open Accessibility settings"
             },
             "target": {"type": "string", "description": "Visible text, content description or view id to find. Prefer text from the latest snapshot."},
+            "role": {
+              "enum": ["text_input", "send_button", "header", "list_item", "dialog", "button", "icon", "checkbox", "tab", "scroll", "text", "other"],
+              "description": "Universal element role. If target is omitted, click/type the first element with this role."
+            },
             "package": {"type": "string", "description": "Optional expected Android package for snapshot; if another app is active, the skill reports it instead of searching the wrong window."},
             "index": {"type": "integer", "description": "Node index from the latest snapshot (alternative to target)."},
             "value": {"type": "string", "description": "Text to type for command=type."},
@@ -118,7 +123,8 @@ class DeviceUiSkill @Inject constructor(
         val maxNodes = intParam(params, "max_nodes") ?: DeviceUiController.DEFAULT_MAX_NODES
         val result = DeviceUiController.snapshot(
             maxNodes = maxNodes.coerceIn(20, 400),
-            expectedPackage = stringParam(params, "package")
+            expectedPackage = stringParam(params, "package"),
+            roleFilter = stringParam(params, "role")
         )
         return if (result.ok) {
             SkillResult.Success(result.message, result.data, ResponseType.TEXT)
@@ -130,12 +136,17 @@ class DeviceUiSkill @Inject constructor(
     private suspend fun click(params: Map<String, Any>): SkillResult {
         val target = stringParam(params, "target")
         val index = intParam(params, "index")
-        if (target.isNullOrBlank() && index == null) {
+        val role = stringParam(params, "role")
+        if (target.isNullOrBlank() && index == null && role.isNullOrBlank()) {
             return SkillResult.Error(
-                "target пустой. Сделайте snapshot и передайте видимый текст/description или index элемента."
+                "target пустой. Сделайте snapshot и передайте видимый текст/description, index или role элемента."
             )
         }
-        val result = DeviceUiController.click(target = target, index = index)
+        val result = DeviceUiController.click(
+            target = target,
+            index = index,
+            role = role
+        )
         return result.toSkillResult()
     }
 
@@ -153,7 +164,8 @@ class DeviceUiSkill @Inject constructor(
             target = stringParam(params, "target"),
             text = value,
             index = intParam(params, "index"),
-            submit = boolParam(params, "submit")
+            submit = boolParam(params, "submit"),
+            role = stringParam(params, "role")
         )
         return result.toSkillResult()
     }

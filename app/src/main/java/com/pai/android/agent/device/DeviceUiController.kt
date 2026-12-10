@@ -144,7 +144,8 @@ object DeviceUiController {
 
     suspend fun snapshot(
         maxNodes: Int = DEFAULT_MAX_NODES,
-        expectedPackage: String? = null
+        expectedPackage: String? = null,
+        roleFilter: String? = null
     ): SnapshotResult =
         withContext(Dispatchers.Main) {
             val service = serviceRef?.get()
@@ -167,9 +168,16 @@ object DeviceUiController {
                     )
                 )
             }
-            val nodes = collectRelevantNodes(root, maxNodes)
+            val collected = collectRelevantNodes(root, maxNodes)
             val width = service.resources.displayMetrics.widthPixels
             val height = service.resources.displayMetrics.heightPixels
+            val nodes = if (roleFilter.isNullOrBlank()) {
+                collected
+            } else {
+                collected.filter {
+                    roleOf(it, height).equals(roleFilter.trim(), ignoreCase = true)
+                }
+            }
             val label = appLabel(service, packageName)
             val array = JSONArray()
             nodes.forEachIndexed { index, node ->
@@ -215,16 +223,17 @@ object DeviceUiController {
                     "app" to label,
                     "nodes" to nodes.size,
                     "truncated" to (nodes.size >= maxNodes),
+                    "role_filter" to (roleFilter ?: ""),
                     "snapshot" to json
                 )
             )
         }
 
-    suspend fun click(target: String?, index: Int?): ActionResult =
+    suspend fun click(target: String?, index: Int?, role: String? = null): ActionResult =
         withContext(Dispatchers.Main) {
             val service = serviceRef?.get()
                 ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
-            val found = findNodeWithRetry(service, target, index)
+            val found = findNodeWithRetry(service, target, index, role)
                 ?: return@withContext ActionResult(
                     false,
                     notFoundMessage(target, index, service)
@@ -265,11 +274,12 @@ object DeviceUiController {
         target: String?,
         text: String,
         index: Int?,
-        submit: Boolean
+        submit: Boolean,
+        role: String? = null
     ): ActionResult = withContext(Dispatchers.Main) {
         val service = serviceRef?.get()
             ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
-        val found = editableNodeWithRetry(service, target, index)
+        val found = editableNodeWithRetry(service, target, index, role)
             ?: return@withContext ActionResult(
                 false,
                 notFoundMessage(target, index, service)
@@ -635,13 +645,15 @@ object DeviceUiController {
     private suspend fun findNodeWithRetry(
         service: AccessibilityService,
         target: String?,
-        index: Int?
+        index: Int?,
+        role: String? = null
     ): AccessibilityNodeInfo? {
+        val screenHeight = service.resources.displayMetrics.heightPixels
         var found: AccessibilityNodeInfo? = null
         var attempt = 0
         while (found == null && attempt < 3) {
             val root = activeRoot(service) ?: break
-            found = findNode(root, target, index)
+            found = findNode(root, target, index, role, screenHeight)
             if (found == null) {
                 delay(400)
                 attempt++
@@ -653,13 +665,15 @@ object DeviceUiController {
     private suspend fun editableNodeWithRetry(
         service: AccessibilityService,
         target: String?,
-        index: Int?
+        index: Int?,
+        role: String? = null
     ): AccessibilityNodeInfo? {
+        val screenHeight = service.resources.displayMetrics.heightPixels
         var found: AccessibilityNodeInfo? = null
         var attempt = 0
         while (found == null && attempt < 3) {
             val root = activeRoot(service) ?: break
-            found = editableNode(root, target, index)
+            found = editableNode(root, target, index, role, screenHeight)
             if (found == null) {
                 delay(400)
                 attempt++
@@ -671,14 +685,25 @@ object DeviceUiController {
     private fun findNode(
         root: AccessibilityNodeInfo,
         target: String?,
-        index: Int?
+        index: Int?,
+        role: String? = null,
+        screenHeight: Int = 0
     ): AccessibilityNodeInfo? {
+        val allNodes = collectRelevantNodes(root, DEFAULT_MAX_NODES * 2)
         if (index != null) {
-            return collectRelevantNodes(root, DEFAULT_MAX_NODES * 2).getOrNull(index)
+            return allNodes.getOrNull(index)
+        }
+        val nodes = if (role.isNullOrBlank()) {
+            allNodes
+        } else {
+            allNodes.filter {
+                roleOf(it, screenHeight).equals(role.trim(), ignoreCase = true)
+            }
         }
         val query = UiTextMatcher.normalize(target.orEmpty())
-        if (query.isBlank()) return null
-        val nodes = collectRelevantNodes(root, DEFAULT_MAX_NODES * 2)
+        if (query.isBlank()) {
+            return if (role.isNullOrBlank()) null else nodes.firstOrNull()
+        }
         nodes.firstOrNull { matches(it, query, exact = true) }?.let { return it }
         nodes.firstOrNull { matches(it, query, exact = false) }?.let { return it }
         val tokens = UiTextMatcher.tokens(query)
@@ -723,9 +748,11 @@ object DeviceUiController {
     private fun editableNode(
         root: AccessibilityNodeInfo,
         target: String?,
-        index: Int?
+        index: Int?,
+        role: String? = null,
+        screenHeight: Int = 0
     ): AccessibilityNodeInfo? {
-        val direct = findNode(root, target, index)
+        val direct = findNode(root, target, index, role, screenHeight)
         if (direct != null) {
             if (direct.isEditable) return direct
             findEditableDescendant(direct)?.let { return it }
@@ -733,6 +760,11 @@ object DeviceUiController {
         }
         if (!target.isNullOrBlank() || index != null) return null
         val nodes = collectRelevantNodes(root, DEFAULT_MAX_NODES * 2)
+        if (!role.isNullOrBlank()) {
+            return nodes.firstOrNull {
+                roleOf(it, screenHeight).equals(role.trim(), ignoreCase = true) && it.isEditable
+            }
+        }
         return nodes.firstOrNull { it.isEditable }
     }
 
