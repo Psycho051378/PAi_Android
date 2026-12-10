@@ -49,7 +49,10 @@ internal object PythonVerifier {
             val py = Python.getInstance()
             val builtins = py.getModule("builtins")
             val g = builtins.callAttr("dict")
-            g.callAttr("__setitem__", "__name__", "__smoke__")
+            // __main__, а не __smoke__: иначе скрипт с конструкцией
+            // if __name__ == "__main__": main() не выполнял свою логику,
+            // и smoke-тест проходил, ничего не проверив.
+            g.callAttr("__setitem__", "__name__", "__main__")
             g.callAttr("__setitem__", "query", input)
             builtins.callAttr("exec", code, g)
             Result(true, "run", "OK")

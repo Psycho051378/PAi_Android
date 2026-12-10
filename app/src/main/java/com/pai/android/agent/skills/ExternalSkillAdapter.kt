@@ -24,7 +24,7 @@ class ExternalSkillAdapter(
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         if (!manifest.enabled) return false
         if (intent == Intent.TOOL_OPERATION && params["command"] == name) return true
-        return manifest.triggers.any { Regex("\\b" + Regex.escape(it) + "\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) }
+        return SkillTriggerMatcher.matchesAny(query, manifest.triggers)
     }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {

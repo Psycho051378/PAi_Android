@@ -126,20 +126,27 @@ class ExternalSkillRepository @Inject constructor(
 
         // 2. Удаляем физические файлы навыка с диска
         if (removed != null && skillsDirectory.isNotBlank()) {
-            val name = removed.name
-            val jsonFile = java.io.File(skillsDirectory, "$name.json")
-            val pyFile = java.io.File(skillsDirectory, "$name.py")
-            try {
-                if (jsonFile.exists()) {
-                    jsonFile.delete()
-                    println("ExternalSkillRepo: deleted $jsonFile")
+            // Файлы называются по id. name — человекочитаемая подпись и может
+            // содержать пробелы; пробуем оба варианта для старых установок.
+            val bases = listOf(removed.id, removed.name)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            for (base in bases) {
+                val jsonFile = java.io.File(skillsDirectory, "$base.json")
+                val pyFile = java.io.File(skillsDirectory, "$base.py")
+                try {
+                    if (jsonFile.exists()) {
+                        jsonFile.delete()
+                        println("ExternalSkillRepo: deleted $jsonFile")
+                    }
+                    if (pyFile.exists()) {
+                        pyFile.delete()
+                        println("ExternalSkillRepo: deleted $pyFile")
+                    }
+                } catch (e: Exception) {
+                    println("ExternalSkillRepo: error deleting files for '$base': ${e.message}")
                 }
-                if (pyFile.exists()) {
-                    pyFile.delete()
-                    println("ExternalSkillRepo: deleted $pyFile")
-                }
-            } catch (e: Exception) {
-                println("ExternalSkillRepo: error deleting files for '$name': ${e.message}")
             }
         }
 
@@ -274,9 +281,16 @@ class ExternalSkillRepository @Inject constructor(
                 try {
                     val text = file.readText()
                     val json = org.json.JSONObject(text)
+                    // id — имя файла и ключ регистрации ext_<id>; name — только
+                    // человекочитаемая подпись. Раньше здесь брали name как id,
+                    // из-за чего удаление и повторная загрузка ломались.
+                    val manifestId = SkillManifestFields.resolveId(
+                        json.optString("id"),
+                        file.nameWithoutExtension
+                    )
                     val manifest = SkillManifest(
-                        id = json.getString("name"),
-                        name = json.optString("name", file.nameWithoutExtension),
+                        id = manifestId,
+                        name = SkillManifestFields.resolveName(json.optString("name"), manifestId),
                         version = json.optString("version", "1.0"),
                         description = json.optString("description", ""),
                         instructions = json.optString("instructions", ""),
