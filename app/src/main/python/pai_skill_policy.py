@@ -25,10 +25,10 @@ HARD_DANGEROUS_ATTRS = {
 
 PATH_MUTATION_ATTRS = {"replace", "rename"}
 FILE_WRITE_ATTRS = {"write_text", "write_bytes", "mkdir", "makedirs", "touch"}
-EXEC_NAMES = {"eval", "exec", "compile", "__import__"}
+EXEC_NAMES = {"eval", "exec", "compile", "__import__", "vars"}
 PRIVATE_ATTRS = {
     "__globals__", "__subclasses__", "__code__", "__builtins__",
-    "__import__", "__loader__", "__spec__", "gi_frame", "cr_frame",
+    "__import__", "__loader__", "__spec__", "__dict__", "gi_frame", "cr_frame",
 }
 
 
@@ -129,7 +129,9 @@ def _check_call(node, aliases, allow_network, allow_file_write, findings):
     if short == "getattr" and len(node.args) >= 2:
         attribute = node.args[1]
         if isinstance(attribute, ast.Constant) and isinstance(attribute.value, str):
-            if attribute.value in HARD_DANGEROUS_ATTRS or attribute.value in EXEC_NAMES:
+            if (attribute.value in HARD_DANGEROUS_ATTRS or
+                    attribute.value in EXEC_NAMES or
+                    attribute.value in PRIVATE_ATTRS):
                 findings.append(
                     "line %d: getattr с опасным атрибутом %s" % (line, attribute.value)
                 )
