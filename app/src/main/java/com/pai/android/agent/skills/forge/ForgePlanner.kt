@@ -55,6 +55,7 @@ object ForgePlanner {
         appendLine()
         appendLine("The script runs with a global variable `query` (the user request as a string).")
         appendLine("Read `query` directly; do not call globals()/locals() to fetch it.")
+        appendLine("Never call input(), sys.stdin or other interactive functions: the skill is non-interactive.")
         appendLine("It must print the result to stdout and be self-contained.")
         appendLine("Use the standard library by default. Import `requests` only when the goal")
         appendLine("explicitly needs the network, and then declare the \"network\" capability.")

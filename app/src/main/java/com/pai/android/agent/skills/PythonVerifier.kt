@@ -101,9 +101,14 @@ object PythonVerifier {
         val io = py.getModule("io")
         val builtins = py.getModule("builtins")
         val oldStdout = runCatching { sys.get("stdout") }.getOrNull()
+        val oldStdin = runCatching { sys.get("stdin") }.getOrNull()
         val buffer = io.callAttr("StringIO")
+        // Скрипты неинтерактивны: если код ошибочно вызывает input(),
+        // он получит query, а не EOFError.
+        val stdinBuffer = io.callAttr("StringIO", input + "\n")
         return try {
             sys.callAttr("__setattr__", "stdout", buffer)
+            sys.callAttr("__setattr__", "stdin", stdinBuffer)
             val globals = builtins.callAttr("dict")
             // __main__, а не __smoke__: иначе скрипт с конструкцией
             // if __name__ == "__main__": main() не выполнял свою логику.
@@ -117,6 +122,9 @@ object PythonVerifier {
         } finally {
             if (oldStdout != null) {
                 runCatching { sys.callAttr("__setattr__", "stdout", oldStdout) }
+            }
+            if (oldStdin != null) {
+                runCatching { sys.callAttr("__setattr__", "stdin", oldStdin) }
             }
         }
     }

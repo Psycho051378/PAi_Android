@@ -790,4 +790,5 @@ private fun EmailAccountsDialog(
 interface SkillStoreEntryPoint {
     val externalSkillRepository: ExternalSkillRepository
     val pythonScratchSkill: com.pai.android.agent.skills.PythonScratchSkill
+    val pythonSkill: com.pai.android.agent.skills.PythonSkill
 }

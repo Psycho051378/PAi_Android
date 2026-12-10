@@ -48,7 +48,17 @@ class ExternalSkillAdapter(
                 val scriptFile = java.io.File(skillsDir, manifest.mainScript)
                 if (scriptFile.exists()) {
                     try {
-                        val scriptCode = scriptFile.readText()
+                        val scriptBytes = scriptFile.readBytes()
+                        if (manifest.sha256.isNotBlank() &&
+                            !com.pai.android.agent.SkillTrust.verify(scriptBytes, manifest.sha256)
+                        ) {
+                            return@withContext SkillResult.Error(
+                                "Файл навыка «${manifest.name}» изменён или повреждён. " +
+                                    "Пересоздайте/переустановите навык.",
+                                details = scriptFile.absolutePath
+                            )
+                        }
+                        val scriptCode = scriptBytes.toString(Charsets.UTF_8)
                         // query передаётся отдельным параметром и кладётся в
                         // globals через Chaquopy, а не склеивается с кодом.
                         val result = pythonSkill.execute(
@@ -59,6 +69,13 @@ class ExternalSkillAdapter(
                             )
                         )
                         if (result is SkillResult.Success) {
+                            if (result.message.startsWith("EXIT: 1")) {
+                                return@withContext SkillResult.Error(
+                                    "Python skill failed (query='${searchQuery.take(160)}', " +
+                                        "file='${scriptFile.name}'): ${result.message.take(500)}",
+                                    details = scriptFile.absolutePath
+                                )
+                            }
                             return@withContext SkillResult.Success(
                                 message = "🐍 " + manifest.name + ": " + result.message,
                                 responseType = com.pai.android.agent.ResponseType.TEXT

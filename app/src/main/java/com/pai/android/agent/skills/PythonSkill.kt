@@ -149,6 +149,9 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
         val resultFile = java.io.File(context.cacheDir, "_pai_result.txt")
         val py = com.chaquo.python.Python.getInstance()
         val builtins = py.getModule("builtins")
+        val sys = py.getModule("sys")
+        val io = py.getModule("io")
+        val oldStdin = runCatching { sys.get("stdin") }.getOrNull()
         val mainDict = py.getModule("__main__").get("__dict__")
             ?: return "EXIT: 1\nerror: __main__ dict unavailable"
 
@@ -156,6 +159,9 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
             // Значение пользователя попадает в globals как объект Python,
             // без склейки со строкой исходника.
             mainDict.callAttr("__setitem__", "query", query)
+            // Неинтерактивный запуск: ошибочный input() получит query,
+            // а не EOFError.
+            sys.callAttr("__setattr__", "stdin", io.callAttr("StringIO", query + "\n"))
             // Write-to-file approach: bypass all JNI variable reading issues
             val resultPath = resultFile.absolutePath.replace("\\", "/")
             val dump = buildString {
@@ -201,6 +207,10 @@ out = _pai_buf.getvalue()
         } catch (e: Exception) {
             val errMsg = e.message ?: e.javaClass.simpleName
             return "EXIT: 1\nerror: $errMsg"
+        } finally {
+            if (oldStdin != null) {
+                runCatching { sys.callAttr("__setattr__", "stdin", oldStdin) }
+            }
         }
     }private fun formatResult(result: String, code: String): SkillResult {
         val trimmed = result.trim()

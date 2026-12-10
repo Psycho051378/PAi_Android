@@ -111,6 +111,13 @@ class PythonVerifierInstrumentedTest {
     }
 
     @Test
+    fun inputReadsTheProvidedQueryInsteadOfEof() {
+        val run = PythonVerifier.runWithOutput("print(input())", input = "hello")
+        assertTrue(run.error, run.ok)
+        assertTrue(run.output, run.output.contains("hello"))
+    }
+
+    @Test
     fun runReturnsErrorForException() {
         val run = PythonVerifier.runWithOutput("raise RuntimeError('boom')")
         assertFalse(run.ok)
