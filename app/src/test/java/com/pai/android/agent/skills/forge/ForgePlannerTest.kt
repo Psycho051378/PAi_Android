@@ -50,6 +50,23 @@ class ForgePlannerTest {
     }
 
     @Test
+    fun `parses manifest and script delimited format`() {
+        val text = """
+            ---MANIFEST---
+            {"id":"weather","name":"Weather","description":"d","triggers":["погода"],"capabilities":[],"tests":[{"input":"x","expected_contains":"ok"}]}
+            ---SCRIPT---
+            ```python
+            print('ok')
+            ```
+        """.trimIndent()
+        val draft = ForgePlanner.parseDraft("погода", null, text).draft
+        assertNotNull(draft)
+        assertEquals("weather", draft!!.id)
+        assertEquals("print('ok')", draft.code)
+        assertEquals(1, draft.tests.size)
+    }
+
+    @Test
     fun `prompts stay source-agnostic`() {
         val draft = ForgePlanner.parseDraft(
             "получить данные из источника X",

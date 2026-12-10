@@ -57,6 +57,28 @@ class PythonVerifierInstrumentedTest {
     }
 
     @Test
+    fun policyAllowsReadingQueryButBlocksBuiltins() {
+        assertTrue(
+            PythonVerifier.checkPolicy(
+                "print(globals().get('query', ''))",
+                allowNetwork = false,
+                allowFileWrite = false
+            ).findings.joinToString(), PythonVerifier.checkPolicy(
+                "print(globals().get('query', ''))",
+                allowNetwork = false,
+                allowFileWrite = false
+            ).ok
+        )
+        assertFalse(
+            PythonVerifier.checkPolicy(
+                "print(globals()['__builtins__'])",
+                allowNetwork = false,
+                allowFileWrite = false
+            ).ok
+        )
+    }
+
+    @Test
     fun networkRequiresCapability() {
         val code = "import requests\nprint(requests.get('https://example.com').text)"
         assertFalse(

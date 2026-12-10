@@ -82,7 +82,7 @@ class SkillForge @Inject constructor(
 
         for (attemptNumber in 1..MAX_ATTEMPTS) {
             val generated = model.complete(
-                systemPrompt = "You design small, safe Python skills. Return ONLY valid JSON.",
+                systemPrompt = "You design small, safe Python skills. Return ONLY the requested manifest+script format.",
                 userPrompt = ForgePlanner.buildGenerationPrompt(
                     goal = goal,
                     nameHint = nameHint,

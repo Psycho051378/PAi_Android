@@ -54,6 +54,7 @@ object ForgePlanner {
         if (!nameHint.isNullOrBlank()) appendLine("Preferred id: $nameHint")
         appendLine()
         appendLine("The script runs with a global variable `query` (the user request as a string).")
+        appendLine("Read `query` directly; do not call globals()/locals() to fetch it.")
         appendLine("It must print the result to stdout and be self-contained.")
         appendLine("Use the standard library by default. Import `requests` only when the goal")
         appendLine("explicitly needs the network, and then declare the \"network\" capability.")
@@ -93,7 +94,9 @@ object ForgePlanner {
             appendLine(previousRaw.take(6_000))
             appendLine()
         }
-        appendLine("Return ONLY valid JSON:")
+        appendLine("Return EXACTLY this format: a JSON manifest between markers,")
+        appendLine("then the Python code in a separate fenced block (no code inside JSON):")
+        appendLine("---MANIFEST---")
         appendLine("""
             {
               "id": "snake_case_id",
@@ -101,13 +104,16 @@ object ForgePlanner {
               "description": "what it does",
               "triggers": ["specific keyword or short phrase"],
               "capabilities": [],
-              "code": "print(...)",
               "tests": [
                 {"input": "sample query", "expected_contains": "literal result fragment"}
               ],
               "smoke_input": "one sample query"
             }
         """.trimIndent())
+        appendLine("---SCRIPT---")
+        appendLine("```python")
+        appendLine("print(...)")
+        appendLine("```")
     }
 
     fun buildReviewPrompt(
@@ -144,12 +150,20 @@ object ForgePlanner {
     }
 
     fun parseDraft(goal: String, nameHint: String?, responseText: String): DraftOutcome {
-        val json = extractJson(responseText)
-            ?: return DraftOutcome(error = "Модель не вернула JSON манифеста")
-        val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
-            ?: return DraftOutcome(error = "Некорректный JSON манифеста")
+        val delimited = parseDelimited(responseText)
+        val obj: JsonObject
+        val code: String
+        if (delimited != null) {
+            obj = delimited.first
+            code = delimited.second
+        } else {
+            val json = extractJson(responseText)
+                ?: return DraftOutcome(error = "Модель не вернула манифест")
+            obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
+                ?: return DraftOutcome(error = "Некорректный JSON манифеста")
+            code = stripCodeFences(obj.string("code"))
+        }
 
-        val code = stripCodeFences(obj.string("code"))
         if (code.isBlank()) return DraftOutcome(error = "Модель не вернула код навыка")
         if (code.length > MAX_CODE) return DraftOutcome(error = "Код навыка слишком большой")
 
@@ -260,6 +274,26 @@ object ForgePlanner {
                 element.takeIf { !it.isJsonNull }?.asString?.trim()?.takeIf { it.isNotBlank() }
             }
             ?: emptyList()
+
+    private fun parseDelimited(text: String): Pair<JsonObject, String>? {
+        val manifestMarker = "---MANIFEST---"
+        val scriptMarker = "---SCRIPT---"
+        val manifestStart = text.indexOf(manifestMarker)
+        val scriptStart = text.indexOf(scriptMarker)
+        if (manifestStart < 0 || scriptStart < 0 || scriptStart <= manifestStart) return null
+        val manifestRaw = text.substring(manifestStart + manifestMarker.length, scriptStart).trim()
+        val scriptRaw = text.substring(scriptStart + scriptMarker.length).trim()
+        val json = extractJson(manifestRaw) ?: manifestRaw
+        val obj = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
+            ?: return null
+        val fenced = Regex(
+            "```(?:python)?\\s*([\\s\\S]*?)```",
+            RegexOption.IGNORE_CASE
+        ).find(scriptRaw)?.groupValues?.get(1)
+        val code = fenced?.trim() ?: stripCodeFences(scriptRaw)
+        if (code.isBlank()) return null
+        return obj to code
+    }
 
     private fun extractJson(text: String): String? {
         val start = text.indexOf('{')

@@ -68,6 +68,14 @@ def audit(code, allow_network=False, allow_file_write=False):
                 findings.append("line %d: опасный атрибут %s" % (node.lineno, node.attr))
         elif isinstance(node, ast.Call):
             _check_call(node, aliases, allow_network, allow_file_write, findings)
+        elif isinstance(node, ast.Subscript):
+            key = node.slice
+            if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                if (key.value in PRIVATE_ATTRS or key.value in EXEC_NAMES or
+                        key.value in HARD_DANGEROUS_ATTRS):
+                    findings.append(
+                        "line %d: доступ к опасному имени %s через []" % (node.lineno, key.value)
+                    )
 
     unique = []
     seen = set()
@@ -123,8 +131,16 @@ def _check_call(node, aliases, allow_network, allow_file_write, findings):
     ):
         findings.append("line %d: запрещённый вызов %s" % (line, short))
 
-    if is_builtin_name and short in {"globals", "locals"}:
-        findings.append("line %d: динамический доступ к области видимости %s" % (line, short))
+    # globals()/locals() сами по себе не запрещены: модель часто читает так
+    # query. Опасные имена внутри них ловятся отдельно ([] и .get ниже).
+    if raw_name in {"globals.get", "locals.get"} and node.args:
+        key = node.args[0]
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            if (key.value in PRIVATE_ATTRS or key.value in EXEC_NAMES or
+                    key.value in HARD_DANGEROUS_ATTRS):
+                findings.append(
+                    "line %d: доступ к опасному имени %s через globals" % (line, key.value)
+                )
 
     if short == "getattr" and len(node.args) >= 2:
         attribute = node.args[1]
