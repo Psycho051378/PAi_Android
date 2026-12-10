@@ -814,7 +814,9 @@ object DeviceUiController {
                 tokens.any { token -> token.length >= 3 && value.contains(token) } ||
                     value.contains("send") || value.contains("отправ") ||
                     value.contains("сообщ") || value.contains("message") ||
-                    value.contains("reply") || value.contains("ответ")
+                    value.contains("reply") || value.contains("ответ") ||
+                    value.contains("chat") || value.contains("чат") ||
+                    value.contains("написать")
             }
         }.take(6).forEach { hints.add(it) }
 

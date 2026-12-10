@@ -623,10 +623,13 @@ class AgentTaskRunner @Inject constructor(
                 repository.updateStep(stepEntity)
 
                 val failureText = finalExecution.error ?: finalEvidence.detail
-                val canReplan = replanCount < MAX_REPLANS &&
-                    !failureText.contains("Отклонено пользователем", ignoreCase = true) &&
-                    decision.effect != StepEffect.EXTERNAL &&
-                    decision.effect != StepEffect.IRREVERSIBLE
+                val canReplan = ReplanPolicy.canReplan(
+                    effect = decision.effect,
+                    skill = spec.skill,
+                    failureText = failureText,
+                    replanCount = replanCount,
+                    maxReplans = MAX_REPLANS
+                )
                 if (canReplan) {
                     val remaining = activePlan.steps.drop(index + 1)
                     val proposal = replanPlanner.replan(

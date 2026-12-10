@@ -122,10 +122,14 @@ class DeviceUiSkill @Inject constructor(
     }
 
     private suspend fun click(params: Map<String, Any>): SkillResult {
-        val result = DeviceUiController.click(
-            target = stringParam(params, "target"),
-            index = intParam(params, "index")
-        )
+        val target = stringParam(params, "target")
+        val index = intParam(params, "index")
+        if (target.isNullOrBlank() && index == null) {
+            return SkillResult.Error(
+                "target пустой. Сделайте snapshot и передайте видимый текст/description или index элемента."
+            )
+        }
+        val result = DeviceUiController.click(target = target, index = index)
         return result.toSkillResult()
     }
 
