@@ -1,6 +1,7 @@
 package com.pai.android.agent.skills.forge
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,6 +47,29 @@ class ForgePlannerTest {
         val json = draftJson(code = "```python\\nprint('ok')\\n```")
         val draft = ForgePlanner.parseDraft("погода", null, json).draft
         assertEquals("print('ok')", draft?.code)
+    }
+
+    @Test
+    fun `prompts stay source-agnostic`() {
+        val draft = ForgePlanner.parseDraft(
+            "получить данные из источника X",
+            null,
+            draftJson()
+        ).draft!!
+        val generation = ForgePlanner.buildGenerationPrompt(
+            goal = "получить данные из источника X",
+            nameHint = null,
+            research = "official docs"
+        )
+        val review = ForgePlanner.buildReviewPrompt(
+            goal = "получить данные из источника X",
+            draft = draft,
+            research = "official docs"
+        )
+        for (name in listOf("LME", "COMEX", "Yahoo", "Stooq")) {
+            assertFalse("generation prompt mentions $name", generation.contains(name))
+            assertFalse("review prompt mentions $name", review.contains(name))
+        }
     }
 
     @Test

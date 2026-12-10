@@ -265,7 +265,7 @@ class SkillForgeTest {
             FakeResearch()
         )
         val outcome = runBlocking {
-            forge.promote("LME цены", "print('lg')", "LME")
+            forge.promote("цены источника", "print('lg')", "Source prices")
         }
         assertFalse(outcome.success)
         assertTrue(outcome.message.contains("не тот источник"))

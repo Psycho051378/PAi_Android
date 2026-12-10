@@ -14,8 +14,9 @@ data class ForgeResearchResult(
 )
 
 /**
- * Ищет официальный источник данных до генерации кода. Это не даёт модели
- * заменить LME на Yahoo/COMEX: evidence попадает и в генератор, и в ревьюера.
+ * Ищет официальный источник данных до генерации кода. Evidence попадает и в
+ * генератор, и в ревьюера, чтобы модель не подменяла запрошенный источник
+ * другим провайдером или прокси.
  */
 interface ForgeResearch {
     suspend fun research(goal: String): ForgeResearchResult
@@ -48,11 +49,13 @@ class WebForgeResearch @Inject constructor(
             .distinct()
             .take(8)
             .toList()
-        val official = sources.firstOrNull {
-            it.contains("lme.com", ignoreCase = true) ||
-                it.contains("official", ignoreCase = true) ||
-                it.contains("docs", ignoreCase = true)
-        }
+        val goalTokens = goal.lowercase()
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length >= 3 }
+            .toSet()
+        val official = sources.firstOrNull { url ->
+            goalTokens.any { token -> url.contains(token, ignoreCase = true) }
+        } ?: sources.firstOrNull()
         if (official != null) {
             when (val page = runCatching {
                 webFetchTool.execute(mapOf("url" to official))
