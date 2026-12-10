@@ -6,7 +6,9 @@ import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.skills.home.security.SecretCipher
+import com.pai.android.agent.skills.email.EmailActions
 import com.pai.android.agent.skills.email.EmailQueryParser
+import com.sun.mail.imap.IMAPFolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Properties
 import java.util.Date
@@ -39,9 +41,12 @@ class EmailSkill @Inject constructor(
 
     override val name: String = "email"
     override val description: String =
-        "Check, search, read and send email via IMAP/SMTP. email_list accepts structured " +
-            "filters: date_from/date_to (YYYY-MM-DD), sender, subject, unread_only, folder, " +
-            "account_id, plus natural-language periods. Headers are MIME-decoded."
+        "Check, search, read, send and organize email via IMAP/SMTP. email_list accepts " +
+            "structured filters: date_from/date_to (YYYY-MM-DD), sender, subject, unread_only, " +
+            "folder, account_id, plus natural-language periods. email_folders lists mailbox " +
+            "folders. email_mark_read/email_mark_unread change the seen flag by uid. " +
+            "email_archive/email_move/email_delete move selected uids to Archive, a named folder " +
+            "or Trash. Headers are MIME-decoded."
 
     // Account JSON is encrypted with the Android Keystore before it reaches SharedPreferences.
     // Legacy plaintext values are migrated on first read.
@@ -134,6 +139,10 @@ class EmailSkill @Inject constructor(
                 EmailCommands.LIST -> listEmails(account, params)
                 EmailCommands.READ -> readEmail(account, params)
                 EmailCommands.SEND -> sendEmail(account, params)
+                EmailCommands.FOLDERS -> listFolders(account, params)
+                EmailCommands.MARK_READ, EmailCommands.MARK_UNREAD,
+                EmailCommands.ARCHIVE, EmailCommands.MOVE, EmailCommands.DELETE ->
+                    mutateMailbox(account, params, command)
                 else -> SkillResult.Error(message = "Unknown email command: $command")
             }
         } catch (e: Exception) {
@@ -153,6 +162,301 @@ class EmailSkill @Inject constructor(
         val store = session.getStore("imaps")
         store.connect(account.imapServer, account.username, account.password)
         return store
+    }
+
+    private fun collectFolders(store: Store): List<Folder> {
+        val result = LinkedHashMap<String, Folder>()
+        val root = store.defaultFolder
+        val listed = runCatching { root.list("*") }.getOrNull()?.toList().orEmpty()
+        if (listed.isNotEmpty()) {
+            listed.forEach { folder -> result.putIfAbsent(folder.fullName, folder) }
+        } else {
+            fun walk(folder: Folder, depth: Int) {
+                if (depth > 6) return
+                val children = runCatching { folder.list() }.getOrNull() ?: return
+                for (child in children) {
+                    if (child.name.endsWith(folder.separator)) continue
+                    if (result.putIfAbsent(child.fullName, child) == null) {
+                        walk(child, depth + 1)
+                    }
+                }
+            }
+            walk(root, 0)
+        }
+        if (result.values.none { it.fullName.equals("INBOX", ignoreCase = true) }) {
+            runCatching { store.getFolder("INBOX") }.getOrNull()?.let { inbox ->
+                result.putIfAbsent(inbox.fullName, inbox)
+            }
+        }
+        return result.values.toList()
+    }
+
+    private fun folderHint(folders: List<Folder>): String =
+        "Доступные папки: " +
+            folders.map { it.fullName }
+                .sorted()
+                .take(15)
+                .joinToString(", ")
+
+    private fun findFolder(
+        folders: List<Folder>,
+        requested: String?,
+        candidates: List<String>
+    ): Folder? {
+        val names = folders.map { it.fullName }
+        val resolved = if (!requested.isNullOrBlank()) {
+            EmailActions.resolveFolder(names, listOf(requested))
+        } else {
+            EmailActions.resolveFolder(names, candidates)
+        } ?: return null
+        return folders.firstOrNull { it.fullName.equals(resolved, ignoreCase = true) }
+    }
+
+    private fun listFolders(account: EmailAccount, params: Map<String, Any>): SkillResult {
+        val store = connectStore(account)
+        try {
+            val folders = collectFolders(store)
+            if (folders.isEmpty()) {
+                return SkillResult.Error(
+                    message = "Не удалось получить список папок для ${account.displayName}"
+                )
+            }
+            val ordered = folders.sortedWith(
+                compareBy<Folder>(
+                    { if (it.fullName.equals("INBOX", ignoreCase = true)) 0 else 1 },
+                    { it.fullName.lowercase() }
+                )
+            )
+            val sb = StringBuilder()
+            sb.appendLine("📁 **${account.displayName}** — папки почты")
+            sb.appendLine()
+            // Открытие каждой папки — сетевой запрос. По умолчанию считаем только
+            // первые 12; counts=true включает подсчёт для всех показанных папок.
+            val countLimit = if (boolParam(params, "counts")) 60 else 12
+            for ((index, folder) in ordered.take(60).withIndex()) {
+                var suffix = ""
+                if (index < countLimit) {
+                    val openedHere = runCatching {
+                        if (!folder.isOpen) {
+                            folder.open(Folder.READ_ONLY)
+                            true
+                        } else false
+                    }.getOrDefault(false)
+                    val total = runCatching { folder.messageCount }.getOrNull()
+                    val unread = runCatching { folder.unreadMessageCount }.getOrNull()
+                    if (openedHere) runCatching { folder.close(false) }
+                    if (total != null) {
+                        suffix = buildString {
+                            append(" — $total")
+                            if ((unread ?: 0) > 0) append(", непрочитано: $unread")
+                        }
+                    }
+                }
+                sb.appendLine("• ${folder.fullName}$suffix")
+            }
+            if (ordered.size > 60) {
+                sb.appendLine("… ещё ${ordered.size - 60}")
+            }
+            return SkillResult.Success(
+                message = sb.toString().trimEnd(),
+                data = mapOf(
+                    "count" to ordered.size,
+                    "folders" to ordered.map { it.fullName }
+                ),
+                responseType = ResponseType.TEXT
+            )
+        } finally {
+            try { store.close() } catch (_: Exception) { }
+        }
+    }
+
+    private fun mutateMailbox(
+        account: EmailAccount,
+        params: Map<String, Any>,
+        command: String
+    ): SkillResult {
+        val uids = EmailActions.parseUids(params)
+        if (uids.isEmpty()) {
+            return SkillResult.Error(
+                "Укажите uid письма (или uids через запятую). Возьмите uid из вывода email_list.",
+                details = "Например: command=email_mark_read, uid=123"
+            )
+        }
+        val sourceName = params["folder"]?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() } ?: "INBOX"
+        val store = connectStore(account)
+        try {
+            val folders = collectFolders(store)
+            val source = findFolder(folders, sourceName, emptyList())
+                ?: return SkillResult.Error(
+                    "Папка не найдена: $sourceName",
+                    details = folderHint(folders)
+                )
+            source.open(Folder.READ_WRITE)
+            try {
+                val uidFolder = source as? UIDFolder
+                    ?: return SkillResult.Error("Папка ${source.fullName} не поддерживает UID")
+                val resolved = mutableListOf<Pair<Long, Message>>()
+                val missing = mutableListOf<Long>()
+                for (uid in uids) {
+                    val msg = runCatching { uidFolder.getMessageByUID(uid) }.getOrNull()
+                    if (msg == null) missing.add(uid) else resolved.add(uid to msg)
+                }
+                if (resolved.isEmpty()) {
+                    return SkillResult.Error(
+                        "Письма не найдены в ${source.fullName}",
+                        details = "Не найдены uid: ${missing.joinToString(", ")}"
+                    )
+                }
+                val subjects = resolved.associate { (uid, msg) ->
+                    uid to runCatching { decodeHeader(msg.subject) }.getOrDefault("")
+                }
+
+                var destination: Folder? = null
+                var done = 0
+                val failures = mutableListOf<String>()
+
+                if (command == EmailCommands.MARK_READ || command == EmailCommands.MARK_UNREAD) {
+                    val seen = command == EmailCommands.MARK_READ
+                    for ((uid, msg) in resolved) {
+                        try {
+                            msg.setFlag(Flags.Flag.SEEN, seen)
+                            done++
+                        } catch (e: Exception) {
+                            failures.add("uid=$uid: ${e.message ?: "ошибка"}")
+                        }
+                    }
+                } else {
+                    val requested = listOf("folder_to", "to_folder", "destination", "target_folder")
+                        .firstNotNullOfOrNull { key ->
+                            params[key]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+                        }
+                    destination = when (command) {
+                        EmailCommands.ARCHIVE ->
+                            findFolder(folders, requested, EmailActions.ARCHIVE_CANDIDATES)
+                        EmailCommands.DELETE ->
+                            findFolder(folders, requested, EmailActions.TRASH_CANDIDATES)
+                        else -> findFolder(folders, requested, emptyList())
+                    }
+                    if (command == EmailCommands.MOVE && requested.isNullOrBlank()) {
+                        return SkillResult.Error(
+                            "Укажите folder_to — папку назначения",
+                            details = folderHint(folders)
+                        )
+                    }
+                    if (command != EmailCommands.DELETE && destination == null) {
+                        return SkillResult.Error(
+                            if (command == EmailCommands.ARCHIVE) {
+                                "В почте не нашлась папка архива. Укажите folder_to явно."
+                            } else {
+                                "Папка назначения не найдена: ${requested ?: "?"}"
+                            },
+                            details = folderHint(folders)
+                        )
+                    }
+                    if (destination != null && destination.fullName.equals(source.fullName, true)) {
+                        return SkillResult.Error("Письма уже находятся в папке ${source.fullName}")
+                    }
+                    if (destination == null && command == EmailCommands.DELETE &&
+                        !boolParam(params, "force")
+                    ) {
+                        return SkillResult.Error(
+                            "Корзина не найдена. Повторите с force=true для окончательного удаления.",
+                            details = folderHint(folders)
+                        )
+                    }
+
+                    val messages = resolved.map { it.second }
+                    if (destination == null) {
+                        // Окончательное удаление: помечаем и вычищаем только эти письма.
+                        for (msg in messages) msg.setFlag(Flags.Flag.DELETED, true)
+                        expungeSelected(source, messages)
+                        done = messages.size
+                    } else {
+                        moveMessages(source, destination, messages)
+                        done = messages.size
+                    }
+                }
+
+                val sb = StringBuilder()
+                val verb = when (command) {
+                    EmailCommands.MARK_READ -> "Отмечено прочитанными"
+                    EmailCommands.MARK_UNREAD -> "Отмечено непрочитанными"
+                    EmailCommands.ARCHIVE -> "Убрано в архив"
+                    EmailCommands.MOVE -> "Перемещено"
+                    else -> if (destination == null) "Удалено окончательно" else "Перемещено в корзину"
+                }
+                sb.appendLine("✅ $verb: $done из ${uids.size}")
+                if (destination != null) {
+                    sb.appendLine("📁 Папка: ${destination.fullName}")
+                }
+                if (missing.isNotEmpty()) {
+                    sb.appendLine("Не найдено: ${missing.joinToString(", ") { "uid=$it" }}")
+                }
+                failures.take(5).forEach { sb.appendLine("⚠️ $it") }
+                val preview = resolved.take(8)
+                if (preview.isNotEmpty()) {
+                    sb.appendLine()
+                    for ((uid, _) in preview) {
+                        val subject = subjects[uid].orEmpty().ifBlank { "(без темы)" }
+                        sb.appendLine("• uid=$uid — «$subject»")
+                    }
+                    if (resolved.size > preview.size) {
+                        sb.appendLine("… и ещё ${resolved.size - preview.size}")
+                    }
+                }
+                return SkillResult.Success(
+                    message = sb.toString().trimEnd(),
+                    data = mapOf(
+                        "command" to command,
+                        "folder" to source.fullName,
+                        "uids" to uids,
+                        "done" to done,
+                        "missing" to missing,
+                        "failed" to failures.size,
+                        "destination" to (destination?.fullName ?: "")
+                    ),
+                    responseType = ResponseType.TEXT
+                )
+            } finally {
+                runCatching { if (source.isOpen) source.close(false) }
+            }
+        } finally {
+            try { store.close() } catch (_: Exception) { }
+        }
+    }
+
+    private fun moveMessages(source: Folder, target: Folder, messages: List<Message>) {
+        val array = messages.toTypedArray()
+        val targetWasOpen = runCatching { target.isOpen }.getOrDefault(false)
+        if (!targetWasOpen) target.open(Folder.READ_WRITE)
+        try {
+            val imap = source as? IMAPFolder
+            if (imap != null) {
+                imap.moveMessages(array, target)
+            } else {
+                source.copyMessages(array, target)
+                for (msg in messages) msg.setFlag(Flags.Flag.DELETED, true)
+                expungeSelected(source, messages)
+            }
+        } finally {
+            if (!targetWasOpen) runCatching { target.close(false) }
+        }
+    }
+
+    private fun expungeSelected(folder: Folder, messages: List<Message>) {
+        val imap = folder as? IMAPFolder
+        if (imap != null) {
+            imap.expunge(messages.toTypedArray())
+        } else {
+            folder.expunge()
+        }
+    }
+
+    private fun boolParam(params: Map<String, Any>, key: String): Boolean = when (val value = params[key]) {
+        is Boolean -> value
+        is Number -> value.toInt() != 0
+        else -> value?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes", "on")
     }
 
     private fun checkEmail(account: EmailAccount, params: Map<String, Any>): SkillResult {

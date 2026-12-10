@@ -76,6 +76,34 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `email folders and seen flags are not treated as reading`() {
+        val folders = policy.classify("email", mapOf("command" to "email_folders"))
+        assertEquals(StepEffect.READ, folders.effect)
+        assertFalse(folders.requiresApproval)
+
+        val markRead = policy.classify(
+            "email",
+            mapOf("command" to "email_mark_read", "uid" to "12")
+        )
+        assertEquals(StepEffect.EXTERNAL, markRead.effect)
+        assertEquals(RiskLevel.MEDIUM, markRead.risk)
+        assertFalse(markRead.requiresApproval)
+    }
+
+    @Test
+    fun `email archive move and delete require approval`() {
+        for (command in listOf("email_archive", "email_move", "email_delete")) {
+            val decision = policy.classify(
+                "email",
+                mapOf("command" to command, "uid" to "12", "folder_to" to "Archive")
+            )
+            assertEquals(StepEffect.EXTERNAL, decision.effect)
+            assertEquals(RiskLevel.HIGH, decision.risk)
+            assertTrue("$command must require approval", decision.requiresApproval)
+        }
+    }
+
+    @Test
     fun `deleting a file is irreversible and requires approval`() {
         val decision = policy.classify("file_system", mapOf("command" to "delete", "path" to "a.txt"))
         assertEquals(StepEffect.IRREVERSIBLE, decision.effect)

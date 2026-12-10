@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.skills.EmailCommands
 import com.pai.android.agent.skills.home.HomeApprovalSettings
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -261,11 +262,20 @@ class AgentActionPolicy @Inject constructor() {
 
             "geo" -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "гео-задача")
 
-            "email" -> when {
+            "email" -> when (EmailCommands.from(params)) {
                 // Учитываем action=send и случай, когда есть только to:
                 // EmailSkill в обоих случаях отправит письмо.
-                com.pai.android.agent.skills.EmailCommands.isSend(params) ->
+                EmailCommands.SEND ->
                     decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "отправка письма")
+                EmailCommands.ARCHIVE, EmailCommands.MOVE, EmailCommands.DELETE ->
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.HIGH,
+                        true,
+                        "перемещение или удаление письма"
+                    )
+                EmailCommands.MARK_READ, EmailCommands.MARK_UNREAD ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "отметка письма")
                 else -> decision(StepEffect.READ, RiskLevel.LOW, false, "чтение почты")
             }
 

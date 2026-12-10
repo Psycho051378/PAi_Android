@@ -53,4 +53,54 @@ class EmailCommandsTest {
             EmailCommands.from(mapOf("command" to "email_unknown"))
         )
     }
+
+    @Test
+    fun `mailbox actions are normalized`() {
+        assertEquals(
+            EmailCommands.FOLDERS,
+            EmailCommands.from(mapOf("command" to "email_folders"))
+        )
+        assertEquals(
+            EmailCommands.MARK_READ,
+            EmailCommands.from(mapOf("command" to "email_mark_read"))
+        )
+        assertEquals(
+            EmailCommands.MARK_UNREAD,
+            EmailCommands.from(mapOf("action" to "email_mark_unread"))
+        )
+        assertEquals(
+            EmailCommands.ARCHIVE,
+            EmailCommands.from(mapOf("command" to "email_archive"))
+        )
+        assertEquals(
+            EmailCommands.MOVE,
+            EmailCommands.from(mapOf("action" to "email_move"))
+        )
+        assertEquals(
+            EmailCommands.DELETE,
+            EmailCommands.from(mapOf("command" to "email_delete"))
+        )
+        assertEquals(
+            EmailCommands.DELETE,
+            EmailCommands.from(mapOf("command" to "trash"))
+        )
+    }
+
+    @Test
+    fun `destructive mailbox actions require approval`() {
+        assertEquals(true, EmailCommands.requiresApproval(mapOf("command" to "email_send")))
+        assertEquals(true, EmailCommands.requiresApproval(mapOf("command" to "email_archive")))
+        assertEquals(true, EmailCommands.requiresApproval(mapOf("command" to "email_move")))
+        assertEquals(true, EmailCommands.requiresApproval(mapOf("command" to "email_delete")))
+        assertEquals(false, EmailCommands.requiresApproval(mapOf("command" to "email_mark_read")))
+        assertEquals(false, EmailCommands.requiresApproval(mapOf("command" to "email_folders")))
+        assertEquals(false, EmailCommands.requiresApproval(mapOf("command" to "email_list")))
+    }
+
+    @Test
+    fun `seen flags are mailbox writes but not approval actions`() {
+        assertEquals(true, EmailCommands.isMailboxWrite(mapOf("command" to "email_mark_read")))
+        assertEquals(true, EmailCommands.isMailboxWrite(mapOf("command" to "email_mark_unread")))
+        assertEquals(false, EmailCommands.isMailboxWrite(mapOf("command" to "email_list")))
+    }
 }

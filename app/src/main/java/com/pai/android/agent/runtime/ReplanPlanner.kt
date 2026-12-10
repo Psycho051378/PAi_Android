@@ -95,6 +95,7 @@ class ReplanPlanner @Inject constructor(
             appendLine("- device_ui: не повторяй упавший target; сделай snapshot и используй editable-поле, role=text_input/role=send_button или элементы из «Похожие элементы»; если чат уже открыт (видно поле ввода), не нажимай имя/заголовок контакта; если открыт профиль, нажми «Чат»/«Назад» и снова сделай snapshot;")
             appendLine("- для ответа в мессенджере type.value — только короткий текст сообщения контакту, без истории переписки, отчётов и фраз «не могу подтвердить»/«отправить?»;")
             appendLine("- email: command=email_send, to, subject, body, file_path=<вложение>; не используй action;")
+            appendLine("  для действий с письмами возьми uid из email_list: email_mark_read/email_mark_unread (uid или uids), email_archive (folder_to необязателен), email_move (folder_to обязателен), email_delete (force=true только для окончательного удаления); неизвестную папку ищи через email_folders;")
             appendLine("  Вложение созданного файла — ровно {r${replanNumber}_N.path} из office-шага, не выдумывай имя;")
             appendLine("- для путей используй точные значения из результатов или {имя.path};")
             appendLine("- заверши план шагом synthesis, который собирает ответ пользователю;")
