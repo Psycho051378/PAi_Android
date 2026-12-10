@@ -48,6 +48,15 @@ object DeviceUiController {
 
     fun isConnected(): Boolean = serviceRef?.get() != null
 
+    fun activePackage(): String? {
+        return try {
+            val service = serviceRef?.get() ?: return null
+            activeRoot(service)?.packageName?.toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     data class ActionResult(
         val ok: Boolean,
         val message: String,
@@ -122,16 +131,34 @@ object DeviceUiController {
         )
     )
 
-    suspend fun snapshot(maxNodes: Int = DEFAULT_MAX_NODES): SnapshotResult =
+    suspend fun snapshot(
+        maxNodes: Int = DEFAULT_MAX_NODES,
+        expectedPackage: String? = null
+    ): SnapshotResult =
         withContext(Dispatchers.Main) {
             val service = serviceRef?.get()
                 ?: return@withContext SnapshotResult(false, "Служба управления экраном выключена")
             val root = activeRoot(service)
                 ?: return@withContext SnapshotResult(false, "Не удалось прочитать активное окно")
+            val packageName = root.packageName?.toString().orEmpty()
+            if (!expectedPackage.isNullOrBlank() &&
+                !packageName.equals(expectedPackage.trim(), ignoreCase = true)
+            ) {
+                val activeLabel = appLabel(service, packageName)
+                return@withContext SnapshotResult(
+                    ok = false,
+                    message = "Активно другое приложение: ${activeLabel.ifBlank { packageName }} " +
+                        "($packageName), а ожидалось $expectedPackage. Сначала откройте нужное приложение.",
+                    data = mapOf(
+                        "package" to packageName,
+                        "expected_package" to expectedPackage,
+                        "active_app" to activeLabel
+                    )
+                )
+            }
             val nodes = collectRelevantNodes(root, maxNodes)
             val width = service.resources.displayMetrics.widthPixels
             val height = service.resources.displayMetrics.heightPixels
-            val packageName = root.packageName?.toString().orEmpty()
             val label = appLabel(service, packageName)
             val array = JSONArray()
             nodes.forEachIndexed { index, node ->
@@ -174,10 +201,11 @@ object DeviceUiController {
         withContext(Dispatchers.Main) {
             val service = serviceRef?.get()
                 ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
-            val root = activeRoot(service)
-                ?: return@withContext ActionResult(false, "Активное окно недоступно")
-            val found = findNode(root, target, index)
-                ?: return@withContext ActionResult(false, notFoundMessage(target, index))
+            val found = findNodeWithRetry(service, target, index)
+                ?: return@withContext ActionResult(
+                    false,
+                    notFoundMessage(target, index, service)
+                )
             val clickable = clickableAncestor(found) ?: found
             val label = describeNode(clickable)
             if (clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
@@ -203,10 +231,11 @@ object DeviceUiController {
     ): ActionResult = withContext(Dispatchers.Main) {
         val service = serviceRef?.get()
             ?: return@withContext ActionResult(false, "Служба управления экраном выключена")
-        val root = activeRoot(service)
-            ?: return@withContext ActionResult(false, "Активное окно недоступно")
-        val found = editableNode(root, target, index)
-            ?: return@withContext ActionResult(false, notFoundMessage(target, index))
+        val found = editableNodeWithRetry(service, target, index)
+            ?: return@withContext ActionResult(
+                false,
+                notFoundMessage(target, index, service)
+            )
         if (found.isPassword) {
             return@withContext ActionResult(
                 false,
@@ -523,6 +552,42 @@ object DeviceUiController {
         }
     }
 
+    private suspend fun findNodeWithRetry(
+        service: AccessibilityService,
+        target: String?,
+        index: Int?
+    ): AccessibilityNodeInfo? {
+        var found: AccessibilityNodeInfo? = null
+        var attempt = 0
+        while (found == null && attempt < 3) {
+            val root = activeRoot(service) ?: break
+            found = findNode(root, target, index)
+            if (found == null) {
+                delay(400)
+                attempt++
+            }
+        }
+        return found
+    }
+
+    private suspend fun editableNodeWithRetry(
+        service: AccessibilityService,
+        target: String?,
+        index: Int?
+    ): AccessibilityNodeInfo? {
+        var found: AccessibilityNodeInfo? = null
+        var attempt = 0
+        while (found == null && attempt < 3) {
+            val root = activeRoot(service) ?: break
+            found = editableNode(root, target, index)
+            if (found == null) {
+                delay(400)
+                attempt++
+            }
+        }
+        return found
+    }
+
     private fun findNode(
         root: AccessibilityNodeInfo,
         target: String?,
@@ -531,11 +596,48 @@ object DeviceUiController {
         if (index != null) {
             return collectRelevantNodes(root, DEFAULT_MAX_NODES * 2).getOrNull(index)
         }
-        val query = target?.trim().orEmpty()
+        val query = UiTextMatcher.normalize(target.orEmpty())
         if (query.isBlank()) return null
         val nodes = collectRelevantNodes(root, DEFAULT_MAX_NODES * 2)
-        return nodes.firstOrNull { matches(it, query, exact = true) }
-            ?: nodes.firstOrNull { matches(it, query, exact = false) }
+        nodes.firstOrNull { matches(it, query, exact = true) }?.let { return it }
+        nodes.firstOrNull { matches(it, query, exact = false) }?.let { return it }
+        val tokens = UiTextMatcher.tokens(query)
+        if (tokens.size > 1) {
+            nodes.firstOrNull { node ->
+                UiTextMatcher.allTokensIn(nodeValues(node), query)
+            }?.let { return it }
+            findInClickableSubtree(nodes, tokens)?.let { return it }
+        }
+        return null
+    }
+
+    private fun findInClickableSubtree(
+        nodes: List<AccessibilityNodeInfo>,
+        tokens: List<String>
+    ): AccessibilityNodeInfo? {
+        for (node in nodes) {
+            if (!node.isClickable) continue
+            val text = subtreeText(node)
+            if (text.isNotBlank() && tokens.all { text.contains(it) }) return node
+        }
+        return null
+    }
+
+    private fun subtreeText(node: AccessibilityNodeInfo): String {
+        val builder = StringBuilder()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(node)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 40) {
+            val current = queue.removeFirst()
+            visited++
+            current.text?.toString()?.let { builder.append(' ').append(it) }
+            current.contentDescription?.toString()?.let { builder.append(' ').append(it) }
+            for (i in 0 until current.childCount) {
+                current.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return UiTextMatcher.normalize(builder.toString())
     }
 
     private fun editableNode(
@@ -549,6 +651,7 @@ object DeviceUiController {
             findEditableDescendant(direct)?.let { return it }
             editableAncestor(direct)?.let { return it }
         }
+        if (!target.isNullOrBlank() || index != null) return null
         val nodes = collectRelevantNodes(root, DEFAULT_MAX_NODES * 2)
         return nodes.firstOrNull { it.isEditable }
     }
@@ -617,18 +720,15 @@ object DeviceUiController {
         return null
     }
 
-    private fun matches(node: AccessibilityNodeInfo, query: String, exact: Boolean): Boolean {
-        val values = buildList {
-            node.text?.toString()?.let { add(it) }
-            node.contentDescription?.toString()?.let { add(it) }
-            node.viewIdResourceName?.substringAfterLast('/')?.let { add(it) }
-            node.className?.toString()?.substringAfterLast('.')?.let { add(it) }
-        }
-        return values.any { value ->
-            if (exact) value.trim().equals(query, ignoreCase = true)
-            else value.contains(query, ignoreCase = true)
-        }
+    private fun nodeValues(node: AccessibilityNodeInfo): List<String> = buildList {
+        node.text?.toString()?.let { add(it) }
+        node.contentDescription?.toString()?.let { add(it) }
+        node.viewIdResourceName?.substringAfterLast('/')?.let { add(it) }
+        node.className?.toString()?.substringAfterLast('.')?.let { add(it) }
     }
+
+    private fun matches(node: AccessibilityNodeInfo, query: String, exact: Boolean): Boolean =
+        UiTextMatcher.matches(nodeValues(node), query, exact)
 
     private fun describeNode(node: AccessibilityNodeInfo): String {
         val text = node.text?.toString()?.trim().orEmpty()
@@ -638,12 +738,26 @@ object DeviceUiController {
         return listOf(text, desc, id, cls).firstOrNull { it.isNotBlank() } ?: "элемент"
     }
 
-    private fun notFoundMessage(target: String?, index: Int?): String =
-        if (index != null) {
-            "Элемент с индексом $index не найден. Сделайте новый snapshot."
+    private fun notFoundMessage(
+        target: String?,
+        index: Int?,
+        service: AccessibilityService
+    ): String {
+        val active = appLabel(service, activeRoot(service)?.packageName?.toString().orEmpty())
+        val activePackage = activeRoot(service)?.packageName?.toString().orEmpty()
+        val activeText = if (activePackage.isBlank()) {
+            "Активное окно недоступно."
         } else {
-            "Элемент «${target.orEmpty()}» не найден. Сделайте snapshot и уточните текст."
+            "Активное окно: ${active.ifBlank { activePackage }} ($activePackage)."
         }
+        return if (index != null) {
+            "Элемент с индексом $index не найден. $activeText " +
+                "Сделайте новый snapshot; если это не целевое приложение — откройте его."
+        } else {
+            "Элемент «${target.orEmpty()}» не найден. $activeText " +
+                "Сделайте новый snapshot; если список длинный — используйте поиск или прокрутку."
+        }
+    }
 
     private fun appLabel(service: AccessibilityService, packageName: String): String = try {
         if (packageName.isBlank()) {

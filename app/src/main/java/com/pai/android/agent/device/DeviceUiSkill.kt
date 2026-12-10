@@ -23,10 +23,12 @@ class DeviceUiSkill @Inject constructor(
     override val description: String =
         "Read and control the phone screen through Android Accessibility: snapshot the current " +
             "window, click elements by text/description/id, type into fields, scroll, swipe, tap, " +
-            "press back/home/recents, wait for text, take a screenshot. Use snapshot before acting. " +
-            "In a user-facing reply, summarize the screen and show only the relevant elements; " +
-            "never paste the entire raw snapshot. Passwords are blocked; ask the user before " +
-            "purchases, deletions, sending money or messages."
+            "press back/home/recents, wait for text, take a screenshot. Use snapshot before acting; " +
+            "pass package=<pkg> to verify the target app is foreground. If an element is not found, " +
+            "take a fresh snapshot, use the app's search field or scroll; do not repeat the same " +
+            "target blindly. In a user-facing reply, summarize the screen and show only the " +
+            "relevant elements; never paste the entire raw snapshot. Passwords are blocked; ask " +
+            "the user before purchases, deletions, sending money or messages."
 
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         val command = (params["command"] ?: params["action"])?.toString()?.lowercase()
@@ -42,6 +44,7 @@ class DeviceUiSkill @Inject constructor(
               "description": "status = service state; snapshot = read the screen tree; click/type/scroll/swipe/tap = act; global = back/home/recents/notifications/quick_settings; wait = wait for text; screenshot = PNG in workspace; open_settings = open Accessibility settings"
             },
             "target": {"type": "string", "description": "Visible text, content description or view id to find. Prefer text from the latest snapshot."},
+            "package": {"type": "string", "description": "Optional expected Android package for snapshot; if another app is active, the skill reports it instead of searching the wrong window."},
             "index": {"type": "integer", "description": "Node index from the latest snapshot (alternative to target)."},
             "value": {"type": "string", "description": "Text to type for command=type."},
             "submit": {"type": "boolean", "description": "For type: press the IME enter action after typing."},
@@ -105,7 +108,10 @@ class DeviceUiSkill @Inject constructor(
 
     private suspend fun snapshot(params: Map<String, Any>): SkillResult {
         val maxNodes = intParam(params, "max_nodes") ?: DeviceUiController.DEFAULT_MAX_NODES
-        val result = DeviceUiController.snapshot(maxNodes.coerceIn(20, 400))
+        val result = DeviceUiController.snapshot(
+            maxNodes = maxNodes.coerceIn(20, 400),
+            expectedPackage = stringParam(params, "package")
+        )
         return if (result.ok) {
             SkillResult.Success(result.message, result.data, ResponseType.TEXT)
         } else {
