@@ -93,6 +93,7 @@ class ReplanPlanner @Inject constructor(
             appendLine("  если содержимое должно быть сгенерировано, передай content.generate.instructions и точный row_count/slide_count;")
             appendLine("- deep_research: action=start, question, depth=quick|standard|deep, formats=[md,html,docx];")
             appendLine("- device_ui: не повторяй упавший target; сделай snapshot и используй editable-поле или элементы из «Похожие элементы»; если чат уже открыт (видно поле ввода), не нажимай имя/заголовок контакта — используй type без target; если открыт профиль, нажми «Чат»/«Назад» и снова сделай snapshot;")
+            appendLine("- для ответа в мессенджере type.value — только короткий текст сообщения контакту, без истории переписки, отчётов и фраз «не могу подтвердить»/«отправить?»;")
             appendLine("- email: command=email_send, to, subject, body, file_path=<вложение>; не используй action;")
             appendLine("  Вложение созданного файла — ровно {r${replanNumber}_N.path} из office-шага, не выдумывай имя;")
             appendLine("- для путей используй точные значения из результатов или {имя.path};")

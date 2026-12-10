@@ -139,6 +139,12 @@ class DeviceUiSkill @Inject constructor(
         val value = stringParam(params, "value") ?: stringParam(params, "text")
             ?: return SkillResult.Error("Укажите value — текст для ввода")
         if (value.isEmpty()) return SkillResult.Error("Пустой текст не вводится")
+        if (MessengerTextGuard.looksLikeAssistantReport(value)) {
+            return SkillResult.Error(
+                "Текст похож на ответ пользователю/отчёт (история переписки, «не могу подтвердить», «отправить?»), " +
+                    "а не на сообщение контакту. Сформируйте короткий текст сообщения от первого лица без пояснений."
+            )
+        }
         val result = DeviceUiController.type(
             target = stringParam(params, "target"),
             text = value,
