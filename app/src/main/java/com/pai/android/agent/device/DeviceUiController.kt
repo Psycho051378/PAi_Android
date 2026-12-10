@@ -231,11 +231,25 @@ object DeviceUiController {
                 )
             val clickable = clickableAncestor(found) ?: found
             val label = describeNode(clickable)
+            val rect = Rect()
+            clickable.getBoundsInScreen(rect)
+            val screenHeight = service.resources.displayMetrics.heightPixels
+            if (UiNavigationGuard.shouldBlockHeaderClick(
+                    targetLabel = label,
+                    nodeTop = rect.top,
+                    screenHeight = screenHeight,
+                    hasBottomEditable = hasBottomEditable(service, screenHeight)
+                )
+            ) {
+                return@withContext ActionResult(
+                    false,
+                    "Похоже, это заголовок уже открытого чата: клик по нему откроет профиль. " +
+                        "Чат уже открыт — используйте type без target или element_id поля ввода."
+                )
+            }
             if (clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                 return@withContext ActionResult(true, "Нажал: $label")
             }
-            val rect = Rect()
-            clickable.getBoundsInScreen(rect)
             if (rect.width() <= 0 || rect.height() <= 0) {
                 return@withContext ActionResult(false, "Элемент найден, но не поддерживает нажатие: $label")
             }
@@ -794,6 +808,20 @@ object DeviceUiController {
         } else {
             "Элемент «${target.orEmpty()}» не найден. $activeText " +
                 "Сделайте новый snapshot; если список длинный — используйте поиск или прокрутку. $hintText"
+        }
+    }
+
+    private fun hasBottomEditable(
+        service: AccessibilityService,
+        screenHeight: Int
+    ): Boolean {
+        val root = activeRoot(service) ?: return false
+        val threshold = screenHeight * 0.55f
+        return collectRelevantNodes(root, 200).any { node ->
+            if (!node.isEditable) return@any false
+            val rect = Rect()
+            node.getBoundsInScreen(rect)
+            rect.exactCenterY() > threshold
         }
     }
 
