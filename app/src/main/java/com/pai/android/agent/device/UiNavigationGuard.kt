@@ -20,10 +20,12 @@ object UiNavigationGuard {
         targetLabel: String,
         nodeTop: Int,
         screenHeight: Int,
-        hasBottomEditable: Boolean
+        hasBottomEditable: Boolean,
+        role: String = ""
     ): Boolean {
         if (!hasBottomEditable || screenHeight <= 0) return false
-        if (nodeTop > screenHeight * 0.22f) return false
+        val isHeader = role == UiRole.HEADER || nodeTop <= screenHeight * 0.22f
+        if (!isHeader) return false
         val label = targetLabel.lowercase().trim()
         if (label.isBlank()) return false
         return ALLOWED_TOP_ACTIONS.none { allowed ->

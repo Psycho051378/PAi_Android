@@ -173,7 +173,7 @@ object DeviceUiController {
             val label = appLabel(service, packageName)
             val array = JSONArray()
             nodes.forEachIndexed { index, node ->
-                array.put(nodeJson(node, index))
+                array.put(nodeJson(node, index, height))
             }
             val json = JSONObject().apply {
                 put("app", label)
@@ -182,7 +182,7 @@ object DeviceUiController {
                 put("nodes", array)
                 put("truncated", nodes.size >= maxNodes)
             }.toString()
-            val lines = nodes.mapIndexed { index, node -> nodeLine(node, index) }
+            val lines = nodes.mapIndexed { index, node -> nodeLine(node, index, height) }
             val visible = lines.take(60)
             val launchHint = lastLaunchedPackage?.let { expected ->
                 if (expectedPackage.isNullOrBlank() &&
@@ -238,7 +238,8 @@ object DeviceUiController {
                     targetLabel = label,
                     nodeTop = rect.top,
                     screenHeight = screenHeight,
-                    hasBottomEditable = hasBottomEditable(service, screenHeight)
+                    hasBottomEditable = hasBottomEditable(service, screenHeight),
+                    role = roleOf(clickable, screenHeight)
                 )
             ) {
                 return@withContext ActionResult(
@@ -540,7 +541,33 @@ object DeviceUiController {
             ""
         }
 
-    private fun nodeLine(node: AccessibilityNodeInfo, index: Int): String {
+    private fun roleOf(node: AccessibilityNodeInfo, screenHeight: Int): String =
+        UiRoleClassifier.classify(nodeFacts(node, screenHeight))
+
+    private fun nodeFacts(node: AccessibilityNodeInfo, screenHeight: Int): UiNodeFacts {
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        val viewId = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
+        return UiNodeFacts(
+            className = node.className?.toString()?.substringAfterLast('.').orEmpty(),
+            parentClass = node.parent?.className?.toString()?.substringAfterLast('.').orEmpty(),
+            text = node.text?.toString()?.trim().orEmpty(),
+            description = node.contentDescription?.toString()?.trim().orEmpty(),
+            hint = hintText(node),
+            viewId = viewId,
+            clickable = node.isClickable,
+            editable = node.isEditable,
+            scrollable = node.isScrollable,
+            checkable = node.isCheckable,
+            enabled = node.isEnabled,
+            top = rect.top,
+            height = rect.height(),
+            screenHeight = screenHeight
+        )
+    }
+
+    private fun nodeLine(node: AccessibilityNodeInfo, index: Int, screenHeight: Int): String {
+        val role = roleOf(node, screenHeight)
         val rawText = if (node.isPassword) {
             "••••••••"
         } else {
@@ -564,14 +591,18 @@ object DeviceUiController {
             if (!node.isEnabled) add("disabled")
         }.joinToString(",")
         return buildString {
-            append("[$index] $cls")
+            append("[$index] $role $cls")
             if (id.isNotBlank()) append("#$id")
             append(": $label")
             if (flags.isNotBlank()) append(" ($flags)")
         }
     }
 
-    private fun nodeJson(node: AccessibilityNodeInfo, index: Int): JSONObject {
+    private fun nodeJson(
+        node: AccessibilityNodeInfo,
+        index: Int,
+        screenHeight: Int
+    ): JSONObject {
         val text = when {
             node.isPassword -> "••••••••"
             else -> node.text?.toString()?.trim().orEmpty().take(160)
@@ -584,6 +615,7 @@ object DeviceUiController {
             if (text.isNotEmpty()) put("text", text)
             if (desc.isNotEmpty()) put("desc", desc)
             if (hint.isNotEmpty()) put("hint", hint)
+            put("role", roleOf(node, screenHeight))
             put("class", node.className?.toString()?.substringAfterLast('.') ?: "")
             node.viewIdResourceName?.substringAfterLast('/')?.let {
                 if (it.isNotBlank()) put("id", it)
@@ -829,11 +861,19 @@ object DeviceUiController {
         val root = activeRoot(service) ?: return ""
         val nodes = collectRelevantNodes(root, 160)
         if (nodes.isEmpty()) return ""
+        val screenHeight = service.resources.displayMetrics.heightPixels
         val tokens = UiTextMatcher.tokens(target.orEmpty())
         val hints = mutableListOf<AccessibilityNodeInfo>()
 
         // Поля ввода важнее всего: в мессенджере это поле сообщения.
-        nodes.filter { it.isEditable }.take(4).forEach { hints.add(it) }
+        nodes.filter {
+            it.isEditable || roleOf(it, screenHeight) == UiRole.TEXT_INPUT
+        }.take(4).forEach { hints.add(it) }
+
+        // Кнопка отправки — второй по важности элемент.
+        nodes.filter { roleOf(it, screenHeight) == UiRole.SEND_BUTTON }
+            .take(2)
+            .forEach { hints.add(it) }
 
         nodes.filter { node ->
             if (!node.isClickable) return@filter false
@@ -858,7 +898,10 @@ object DeviceUiController {
             appendLine("Похожие элементы (можно использовать как target/index):")
             unique.forEach { node ->
                 val index = nodes.indexOfFirst { it === node }
-                appendLine(if (index >= 0) nodeLine(node, index) else nodeLine(node, 0))
+                appendLine(
+                    if (index >= 0) nodeLine(node, index, screenHeight)
+                    else nodeLine(node, 0, screenHeight)
+                )
             }
         }.trimEnd()
     }

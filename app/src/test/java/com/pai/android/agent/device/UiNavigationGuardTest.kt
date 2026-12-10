@@ -19,6 +19,19 @@ class UiNavigationGuardTest {
     }
 
     @Test
+    fun roleHeaderAlsoBlocksEvenBelowGeometryThreshold() {
+        assertTrue(
+            UiNavigationGuard.shouldBlockHeaderClick(
+                targetLabel = "Марина Вишнякова",
+                nodeTop = 900,
+                screenHeight = 2100,
+                hasBottomEditable = true,
+                role = UiRole.HEADER
+            )
+        )
+    }
+
+    @Test
     fun allowsBackOrSendControls() {
         assertFalse(
             UiNavigationGuard.shouldBlockHeaderClick(

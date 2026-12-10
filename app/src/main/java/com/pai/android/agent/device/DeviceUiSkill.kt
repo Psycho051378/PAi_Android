@@ -24,7 +24,10 @@ class DeviceUiSkill @Inject constructor(
     override val description: String =
         "Read and control the phone screen through Android Accessibility: snapshot the current " +
             "window, click elements by text/description/id, type into fields, scroll, swipe, tap, " +
-            "press back/home/recents, wait for text, take a screenshot. Use snapshot before acting; " +
+            "press back/home/recents, wait for text, take a screenshot. Snapshot elements carry a " +
+            "universal role (text_input, send_button, header, list_item, dialog, button, icon, " +
+            "checkbox, tab, scroll, text), independent of the app and language. Use role names to " +
+            "understand the screen, then act by the element's text/id/index. Use snapshot before acting; " +
             "pass package=<pkg> to verify the target app is foreground. If an element is not found, " +
             "take a fresh snapshot, use the app's search field or scroll; the error lists similar " +
             "editable/clickable elements. Never invent labels like Message or Send; use only text " +
