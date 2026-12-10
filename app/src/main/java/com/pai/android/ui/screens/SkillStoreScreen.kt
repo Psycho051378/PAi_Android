@@ -3,6 +3,9 @@ package com.pai.android.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -11,10 +14,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.pai.android.R
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.pai.android.agent.skills.ExternalSkillRepository
 import com.pai.android.agent.skills.SkillIndexEntry
@@ -45,6 +50,11 @@ fun SkillStoreScreen(navController: NavHostController) {
     var loading by remember { mutableStateOf(true) }
     var installingId by remember { mutableStateOf<String?>(null) }
     var deletingSkill by remember { mutableStateOf<SkillManifest?>(null) }
+    var reviewSkill by remember { mutableStateOf<SkillManifest?>(null) }
+    var reviewCode by remember { mutableStateOf<String?>(null) }
+    var reviewError by remember { mutableStateOf<String?>(null) }
+    var reviewBusy by remember { mutableStateOf(false) }
+    val reviewErrorFallback = stringResource(R.string.skill_store_review_error)
     val scope = rememberCoroutineScope()
 
     var refreshTrigger by remember { mutableStateOf(0) }
@@ -56,6 +66,10 @@ fun SkillStoreScreen(navController: NavHostController) {
             available = it.fetchAvailableSkills()
             loading = false
         }
+    }
+
+    LaunchedEffect(reviewSkill?.id) {
+        reviewCode = reviewSkill?.let { skill -> repository?.readSkillCode(skill) }
     }
 
     // Диалог подтверждения удаления
@@ -78,6 +92,37 @@ fun SkillStoreScreen(navController: NavHostController) {
             dismissButton = {
                 TextButton(onClick = { deletingSkill = null }) { Text(stringResource(R.string.cancel)) }
             }
+        )
+    }
+
+    reviewSkill?.let { skill ->
+        SkillReviewDialog(
+            skill = skill,
+            code = reviewCode,
+            busy = reviewBusy,
+            error = reviewError,
+            onEnable = {
+                reviewBusy = true
+                reviewError = null
+                scope.launch {
+                    val result = repository?.reviewAndEnable(skill.id)
+                    reviewBusy = false
+                    if (result?.success == true) {
+                        installed = repository?.getInstalledSkills() ?: emptyList()
+                        reviewSkill = null
+                    } else {
+                        reviewError = result?.message ?: reviewErrorFallback
+                    }
+                }
+            },
+            onDisable = {
+                scope.launch {
+                    repository?.toggleSkill(skill.id, false)
+                    installed = repository?.getInstalledSkills() ?: emptyList()
+                    reviewSkill = null
+                }
+            },
+            onDismiss = { if (!reviewBusy) reviewSkill = null }
         )
     }
 
@@ -220,10 +265,24 @@ fun SkillStoreScreen(navController: NavHostController) {
                     InstalledSkillCard(
                         skill = skill,
                         onToggle = {
-                            scope.launch {
-                                repository?.toggleSkill(skill.id, !skill.enabled)
-                                installed = repository?.getInstalledSkills() ?: emptyList()
+                            if (skill.enabled) {
+                                scope.launch {
+                                    repository?.toggleSkill(skill.id, false)
+                                    installed = repository?.getInstalledSkills() ?: emptyList()
+                                }
+                            } else {
+                                // Включение только после просмотра кода.
+                                reviewSkill = skill
+                                reviewCode = null
+                                reviewError = null
+                                reviewBusy = false
                             }
+                        },
+                        onReview = {
+                            reviewSkill = skill
+                            reviewCode = null
+                            reviewError = null
+                            reviewBusy = false
                         },
                         onRemove = {
                             deletingSkill = skill
@@ -307,6 +366,7 @@ private fun SkillStoreCard(
 private fun InstalledSkillCard(
     skill: SkillManifest,
     onToggle: () -> Unit,
+    onReview: () -> Unit,
     onRemove: () -> Unit
 ) {
     PaiCard(modifier = Modifier.fillMaxWidth()) {
@@ -328,6 +388,9 @@ private fun InstalledSkillCard(
                     )
                 }
             }
+            TextButton(onClick = onReview) {
+                Text(stringResource(R.string.skill_store_code), style = MaterialTheme.typography.labelSmall)
+            }
             Switch(checked = skill.enabled, onCheckedChange = { onToggle() })
             IconButton(onClick = onRemove) {
                 Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete),
@@ -335,6 +398,129 @@ private fun InstalledSkillCard(
             }
         }
     }
+}
+
+@Composable
+private fun SkillReviewDialog(
+    skill: SkillManifest,
+    code: String?,
+    busy: Boolean,
+    error: String?,
+    onEnable: () -> Unit,
+    onDisable: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = {
+            Text(stringResource(R.string.skill_store_review_title) + ": " + skill.name)
+        },
+        text = {
+            Column(
+                Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(skill.description, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.skill_store_sha256) + ": " +
+                        skill.sha256.ifBlank { "—" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    stringResource(R.string.skill_store_signature) + ": " +
+                        stringResource(
+                            if (skill.signature.isNotBlank()) {
+                                R.string.skill_store_signature_present
+                            } else {
+                                R.string.skill_store_signature_missing
+                            }
+                        ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (skill.capabilities.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.skill_store_capabilities) + ": " +
+                            skill.capabilities.joinToString(", "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                Text(
+                    stringResource(R.string.skill_store_tests_count, skill.tests.size),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                skill.tests.take(3).forEach { test ->
+                    Text(
+                        "• ${test.input.take(60)} → ${test.expectedContains.take(60)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (skill.tests.isEmpty()) {
+                    Text(
+                        stringResource(R.string.skill_store_no_tests_warning),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                if (skill.signature.isBlank()) {
+                    Text(
+                        stringResource(R.string.skill_store_unsigned_warning),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.skill_store_review_hint),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(8.dp))
+                SelectionContainer {
+                    Text(
+                        text = code ?: stringResource(R.string.skill_store_code_unavailable),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp
+                    )
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (skill.enabled) {
+                TextButton(onClick = onDisable, enabled = !busy) {
+                    Text(stringResource(R.string.skill_store_disable))
+                }
+            } else {
+                TextButton(onClick = onEnable, enabled = !busy) {
+                    Text(
+                        if (busy) {
+                            stringResource(R.string.skill_store_enabling)
+                        } else {
+                            stringResource(R.string.skill_store_enable_after_review)
+                        }
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.skill_store_close))
+            }
+        }
+    )
 }
 
 @Composable

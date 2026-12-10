@@ -43,8 +43,15 @@ class ExternalSkillAdapter(
                 if (scriptFile.exists()) {
                     try {
                         val scriptCode = scriptFile.readText()
-                        val wrappedCode = "query = \"\"\"${searchQuery.replace("\"", "\\\"")}\n\"\"\"\n${scriptCode}"
-                        val result = pythonSkill.execute(mapOf("code" to wrappedCode, "raw_output" to "true"))
+                        // query передаётся отдельным параметром и кладётся в
+                        // globals через Chaquopy, а не склеивается с кодом.
+                        val result = pythonSkill.execute(
+                            mapOf(
+                                "code" to scriptCode,
+                                "query" to searchQuery,
+                                "raw_output" to "true"
+                            )
+                        )
                         if (result is SkillResult.Success) {
                             return@withContext SkillResult.Success(
                                 message = "🐍 " + manifest.name + ": " + result.message,

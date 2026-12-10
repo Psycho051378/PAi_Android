@@ -2,9 +2,11 @@ package com.pai.android.agent.skills
 
 import com.pai.android.data.repository.MemoryRepository
 import com.pai.android.agent.SkillRegistry
+import com.pai.android.agent.SkillTrust
+import com.google.gson.JsonArray
+import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -13,7 +15,8 @@ import javax.inject.Singleton
 
 @Singleton
 class ExternalSkillRepository @Inject constructor(
-    private val memoryRepository: MemoryRepository
+    private val memoryRepository: MemoryRepository,
+    private val signer: SkillSigner
 ) {
     var pythonSkill: com.pai.android.agent.Skill? = null
     var skillsDirectory: String = ""
@@ -76,25 +79,9 @@ class ExternalSkillRepository @Inject constructor(
                 conn.connectTimeout = 5000
                 conn.readTimeout = 5000
                 val text = conn.inputStream.bufferedReader().readText()
-                val json = JSONObject(text)
-                val manifest = SkillManifest(
-                    id = json.getString("id"),
-                    name = json.getString("name"),
-                    version = json.getString("version"),
-                    description = json.optString("description", ""),
-                    author = json.optString("author", ""),
-                    instructions = json.getString("instructions"),
-                    endpoint = json.optString("endpoint", ""),
-                    type = json.optString("type", "php"),
-                    mainScript = json.optString("mainScript", ""),
-                    triggers = json.optJSONArray("triggers")?.let { arr ->
-                        (0 until arr.length()).map { arr.getString(it) }
-                    } ?: emptyList(),
-                    params = json.optJSONObject("params")?.let { obj ->
-                        obj.keys().asSequence().associateWith { obj.getString(it) }
-                    } ?: emptyMap(),
-                    sha256 = json.optString("sha256", "")
-                )
+                val manifest = SkillManifestCodec.fromJson(text)
+                    ?.takeIf { it.id.isNotBlank() }
+                    ?: return@withContext null
                 return@withContext manifest
             } catch (e: Exception) {
                 println("ExternalSkillRepo: fetchManifest failed: $urlStr - ${e.message}")
@@ -104,14 +91,22 @@ class ExternalSkillRepository @Inject constructor(
     }
 
     /**
-     * Сохраняет установленный навык в постоянную память.
+     * Сохраняет установленный навык в постоянную память и перерегистрирует.
      */
     suspend fun saveInstalledSkill(manifest: SkillManifest) {
+        rememberInstalledSkill(manifest)
+        skillRegistry?.let { reloadExtSkills(it) }
+    }
+
+    /**
+     * Сохраняет манифест без перерегистрации. Нужен forge: навык должен
+     * появиться в «Навыках» выключенным, до просмотра кода.
+     */
+    suspend fun rememberInstalledSkill(manifest: SkillManifest) {
         val existing = getInstalledSkills().toMutableList()
         existing.removeAll { it.id == manifest.id }
         existing.add(manifest)
         saveInstalledList(existing)
-        skillRegistry?.let { reloadExtSkills(it) }
     }
 
     /**
@@ -168,54 +163,32 @@ class ExternalSkillRepository @Inject constructor(
      * Возвращает список установленных навыков.
      */
     suspend fun getInstalledSkills(): List<SkillManifest> {
-        val fact = memoryRepository.getFactByCategoryAndKey(STORAGE_CATEGORY, STORAGE_KEY) ?: return emptyList()
+        val fact = memoryRepository.getFactByCategoryAndKey(STORAGE_CATEGORY, STORAGE_KEY)
+            ?: return emptyList()
         return try {
-            val arr = JSONArray(fact.value)
-            (0 until arr.length()).map { i ->
-                val obj = arr.getJSONObject(i)
-                SkillManifest(
-                    id = obj.getString("id"),
-                    name = obj.getString("name"),
-                    version = obj.getString("version"),
-                    description = obj.optString("description", ""),
-                    author = obj.optString("author", ""),
-                    instructions = obj.getString("instructions"),
-                    endpoint = obj.optString("endpoint", ""),
-                    type = obj.optString("type", "php"),
-                    mainScript = obj.optString("mainScript", ""),
-                    triggers = obj.optJSONArray("triggers")?.let { a ->
-                        (0 until a.length()).map { a.getString(it) }
-                    } ?: emptyList(),
-                    params = obj.optJSONObject("params")?.let { o ->
-                        o.keys().asSequence().associateWith { o.getString(it) }
-                    } ?: emptyMap(),
-                    skip_words = obj.optJSONArray("skip_words")?.let { a ->
-                        (0 until a.length()).map { a.getString(it) }
-                    } ?: emptyList(),
-                    timeout = obj.optInt("timeout", 30),
-                    enabled = obj.optBoolean("enabled", true)
-                )
+            val arr = JsonParser.parseString(fact.value).asJsonArray
+            arr.mapNotNull { element ->
+                element.takeIf { it.isJsonObject }?.asJsonObject?.let { obj ->
+                    SkillManifestCodec.fromJsonObject(obj, "")
+                }
             }
-        } catch (e: Exception) { emptyList() }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     private suspend fun saveInstalledList(skills: List<SkillManifest>) {
-        val arr = JSONArray()
-        skills.forEach { s ->
-            val obj = JSONObject()
-            obj.put("id", s.id); obj.put("name", s.name); obj.put("version", s.version)
-            obj.put("description", s.description); obj.put("author", s.author)
-            obj.put("instructions", s.instructions); obj.put("endpoint", s.endpoint)
-            obj.put("triggers", JSONArray(s.triggers))
-            obj.put("params", JSONObject(s.params.toMap()))
-            obj.put("type", s.type)
-            obj.put("mainScript", s.mainScript)
-            obj.put("enabled", s.enabled)
-            arr.put(obj)
+        val arr = JsonArray()
+        skills.forEach { skill ->
+            arr.add(SkillManifestCodec.toJsonObject(skill))
         }
         memoryRepository.savePermanentFactFull(
-            category = STORAGE_CATEGORY, key = STORAGE_KEY,
-            value = arr.toString(2), confidence = 0.5f, scope = "user", tags = "skills"
+            category = STORAGE_CATEGORY,
+            key = STORAGE_KEY,
+            value = arr.toString(),
+            confidence = 0.5f,
+            scope = "user",
+            tags = "skills"
         )
     }
 
@@ -231,17 +204,149 @@ class ExternalSkillRepository @Inject constructor(
         }
         skillRegistry?.let { reloadExtSkills(it) }
     }
+
+    /** Код локального Python-навыка для экрана проверки. */
+    suspend fun readSkillCode(skill: SkillManifest): String? = withContext(Dispatchers.IO) {
+        if (skill.type != "python" || skill.mainScript.isBlank() || skillsDirectory.isBlank()) {
+            return@withContext null
+        }
+        val file = java.io.File(skillsDirectory, skill.mainScript)
+        if (!file.exists() || !file.isFile) return@withContext null
+        runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+    }
+
+    /**
+     * Выполняет сгенерированные проверки. Вызывается только после того, как
+     * пользователь открыл код и нажал «Включить».
+     */
+    suspend fun runSkillTests(skill: SkillManifest): List<SkillTestResult> =
+        withContext(Dispatchers.IO) {
+            if (skill.type != "python" || skill.tests.isEmpty()) return@withContext emptyList()
+            val code = readSkillCode(skill)
+                ?: return@withContext listOf(
+                    SkillTestResult(
+                        input = "",
+                        expectedContains = "",
+                        output = "",
+                        error = "Файл навыка не найден: ${skill.mainScript}",
+                        passed = false
+                    )
+                )
+            skill.tests.map { test ->
+                val run = PythonVerifier.runWithOutput(code, test.input)
+                SkillTestEvaluator.evaluate(test, run.ok, run.output, run.error)
+            }
+        }
+
+    data class EnableResult(
+        val success: Boolean,
+        val message: String,
+        val tests: List<SkillTestResult> = emptyList()
+    )
+
+    /**
+     * Включает навык после просмотра кода: проверяет подпись, при наличии
+     * тестов исполняет их и только при успехе регистрирует навык.
+     */
+    suspend fun reviewAndEnable(skillId: String): EnableResult = withContext(Dispatchers.IO) {
+        val skill = getInstalledSkills().find { it.id == skillId }
+            ?: return@withContext EnableResult(false, "Навык не найден: $skillId")
+        if (skill.signature.isNotBlank()) {
+            val valid = runCatching { signer.verify(skill) }.getOrDefault(false)
+            if (!valid) {
+                return@withContext EnableResult(
+                    false,
+                    "Подпись манифеста не совпадает. Навык не включён."
+                )
+            }
+        }
+        val warnings = mutableListOf<String>()
+        if (skill.signature.isBlank()) {
+            warnings.add("Навык без подписи — включён после явного подтверждения.")
+        }
+        if (skill.type == "python" && !PythonSkill.enabled) {
+            return@withContext EnableResult(
+                false,
+                "Python выключен в разделе «Навыки». Сначала включите Python."
+            )
+        }
+        if (skill.type == "python") {
+            val code = readSkillCode(skill)
+                ?: return@withContext EnableResult(
+                    false,
+                    "Файл навыка не найден: ${skill.mainScript}"
+                )
+            val policy = PythonVerifier.checkPolicy(
+                code = code,
+                allowNetwork = "network" in skill.capabilities,
+                allowFileWrite = "files" in skill.capabilities
+            )
+            if (!policy.ok) {
+                val findings = policy.findings.ifEmpty {
+                    listOfNotNull(policy.error?.takeIf { it.isNotBlank() })
+                }
+                return@withContext EnableResult(
+                    false,
+                    "Статическая проверка не пройдена: " +
+                        findings.take(3).joinToString("; ").ifBlank { "неизвестная ошибка" }
+                )
+            }
+        }
+        val tests = if (skill.type == "python") runSkillTests(skill) else emptyList()
+        val failed = tests.filter { !it.passed }
+        if (failed.isNotEmpty()) {
+            val first = failed.first()
+            val detail = first.error
+                ?: "получено: ${first.output.take(200).ifBlank { "(пусто)" }}"
+            return@withContext EnableResult(
+                false,
+                "Проверка не пройдена (input=${first.input.take(80)}): $detail",
+                tests
+            )
+        }
+        if (skill.type == "python" && skill.tests.isEmpty()) {
+            warnings.add("У навыка нет проверок; включён после просмотра кода.")
+        }
+
+        val updated = getInstalledSkills().toMutableList()
+        val index = updated.indexOfFirst { it.id == skill.id }
+        if (index < 0) return@withContext EnableResult(false, "Навык исчез из списка")
+        updated[index] = updated[index].copy(enabled = true)
+        saveInstalledList(updated)
+        val registry = skillRegistry
+        if (registry != null) {
+            runCatching { reloadExtSkills(registry) }
+                .onFailure { warnings.add("Навык сохранён, но регистрация не удалась: ${it.message}") }
+        }
+        val passedText = if (tests.isEmpty()) "без проверок" else "проверок: ${tests.size}, все пройдены"
+        EnableResult(
+            success = true,
+            message = buildString {
+                append("Навык «${skill.name}» включён ($passedText).")
+                warnings.forEach { append("\n⚠️ $it") }
+            },
+            tests = tests
+        )
+    }
+
     suspend fun registerInstalledSkills(skillRegistry: SkillRegistry) {
         val installed = getInstalledSkills()
         for (manifest in installed) {
-            if (manifest.enabled) {
-                try {
-                    val adapter = ExternalSkillAdapter(manifest, pythonSkill, skillsDirectory)
-                    skillRegistry.register(adapter)
-                    println("ExternalSkillRepo: registered '${adapter.name}' from PC")
-                } catch (e: Exception) {
-                    println("ExternalSkillRepo: register '${manifest.name}' failed: ${e.message}")
-                }
+            if (!manifest.enabled) continue
+            // Локальные файлы проходит только scanLocalSkills: он проверяет
+            // подпись/хеш. Иначе манифест из installed-списка обходил бы trust.
+            val hasLocalManifest = skillsDirectory.isNotBlank() &&
+                listOf(manifest.id, manifest.name)
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .any { java.io.File(skillsDirectory, "$it.json").exists() }
+            if (hasLocalManifest) continue
+            try {
+                val adapter = ExternalSkillAdapter(manifest, pythonSkill, skillsDirectory)
+                skillRegistry.register(adapter)
+                println("ExternalSkillRepo: registered '${adapter.name}' from PC")
+            } catch (e: Exception) {
+                println("ExternalSkillRepo: register '${manifest.name}' failed: ${e.message}")
             }
         }
         scanLocalSkills(skillRegistry)
@@ -279,58 +384,78 @@ class ExternalSkillRepository @Inject constructor(
             if (!dir.exists() || !dir.isDirectory) { println("scanLocalSkills: directory not found: " + skillsDirectory); return }
             dir.listFiles { f -> f.extension == "json" }?.forEach { file ->
                 try {
-                    val text = file.readText()
-                    val json = org.json.JSONObject(text)
-                    // id — имя файла и ключ регистрации ext_<id>; name — только
-                    // человекочитаемая подпись. Раньше здесь брали name как id,
-                    // из-за чего удаление и повторная загрузка ломались.
-                    val manifestId = SkillManifestFields.resolveId(
-                        json.optString("id"),
+                    val manifest = SkillManifestCodec.fromJson(
+                        file.readText(),
                         file.nameWithoutExtension
-                    )
-                    val manifest = SkillManifest(
-                        id = manifestId,
-                        name = SkillManifestFields.resolveName(json.optString("name"), manifestId),
-                        version = json.optString("version", "1.0"),
-                        description = json.optString("description", ""),
-                        instructions = json.optString("instructions", ""),
-                        endpoint = json.optString("endpoint", ""),
-                        type = json.optString("type", "php"),
-                        mainScript = json.optString("mainScript", ""),
-                        triggers = json.optJSONArray("triggers")?.let { arr ->
-                            (0 until arr.length()).map { arr.getString(it) }
-                        } ?: emptyList(),
-                        timeout = json.optInt("timeout", 30),
-                        enabled = json.optBoolean("enabled", true),
-                        sha256 = json.optString("sha256", "")
-                    )
-                    // Проверка подписи: если в манифесте указан sha256 — он обязан совпасть со скриптом.
-                    val expectedSha = manifest.sha256
-                    if (expectedSha.isNotBlank() && manifest.mainScript.isNotBlank()) {
-                        val scriptFile = java.io.File(skillsDirectory, manifest.mainScript)
-                        val verified = scriptFile.exists() &&
-                            com.pai.android.agent.SkillTrust.verify(scriptFile.readBytes(), expectedSha)
-                        if (!verified) {
-                            println("ExternalSkillRepo: ⛔ подпись навыка '" + manifest.name + "' не подтверждена — навык НЕ регистрирую")
-                            return@forEach
-                        }
+                    ) ?: run {
+                        println("ExternalSkillRepo: некорректный манифест " + file.name)
+                        return@forEach
                     }
-                    // Respect the saved toggle state from installed list
+                    if (manifest.id != file.nameWithoutExtension) {
+                        println(
+                            "ExternalSkillRepo: id '${manifest.id}' не совпадает с именем файла " +
+                                file.name + " — пропускаю"
+                        )
+                        return@forEach
+                    }
+                    if (manifest.type == "python" && manifest.mainScript.isBlank()) {
+                        println("ExternalSkillRepo: у Python-навыка '${manifest.name}' нет mainScript")
+                        return@forEach
+                    }
+                    val scriptFile = manifest.mainScript
+                        .takeIf { it.isNotBlank() }
+                        ?.let { java.io.File(skillsDirectory, it) }
+                    if (manifest.type == "python" && (scriptFile == null || !scriptFile.exists())) {
+                        println("ExternalSkillRepo: скрипт навыка '${manifest.name}' не найден")
+                        return@forEach
+                    }
+                    // SHA-256 подтверждает целостность, HMAC — авторство.
+                    val shaOk = manifest.sha256.isBlank() ||
+                        (scriptFile?.exists() == true &&
+                            SkillTrust.verify(scriptFile.readBytes(), manifest.sha256))
+                    val signatureState: Boolean? = when {
+                        !shaOk -> false
+                        manifest.signature.isBlank() -> null
+                        else -> runCatching { signer.verify(manifest) }.getOrDefault(false)
+                    }
+                    if (signatureState == false) {
+                        println(
+                            "ExternalSkillRepo: ⛔ подпись/хеш навыка '" + manifest.name +
+                                "' не подтверждены — навык НЕ регистрирую"
+                        )
+                        val disabled = manifest.copy(enabled = false)
+                        skillRegistry.unregister("ext_${disabled.id}")
+                        val existing = getInstalledSkills().toMutableList()
+                        existing.removeAll { it.id == disabled.id }
+                        existing.add(disabled)
+                        saveInstalledList(existing)
+                        return@forEach
+                    }
+
+                    // Локальный навык включается только явным действием
+                    // пользователя в «Навыках». Поле enabled в самом файле
+                    // недостаточно: иначе правка JSON обходила бы ревью.
                     val savedState = getInstalledSkills().find { it.id == manifest.id }?.enabled
-                    val finalEnabled = savedState ?: manifest.enabled
+                    val finalEnabled = savedState == true
                     val effectiveManifest = manifest.copy(enabled = finalEnabled)
-                    // Всегда фиксируем в списке установленных (чтобы навык был виден в «Навыках»),
-                    // но регистрируем только включённые — отключённый ждёт проверки пользователем.
                     val existing = getInstalledSkills().toMutableList()
                     existing.removeAll { it.id == effectiveManifest.id }
                     existing.add(effectiveManifest)
                     saveInstalledList(existing)
                     if (effectiveManifest.enabled) {
-                        val localAdapter = ExternalSkillAdapter(effectiveManifest, pythonSkill, skillsDirectory)
+                        val localAdapter = ExternalSkillAdapter(
+                            effectiveManifest,
+                            pythonSkill,
+                            skillsDirectory
+                        )
                         skillRegistry.register(localAdapter)
                         println("ExternalSkillRepo: registered local '" + localAdapter.name + "'")
                     } else {
-                        println("ExternalSkillRepo: '" + effectiveManifest.name + "' сохранён, но ОТКЛЮЧЁН (ждёт проверки)")
+                        skillRegistry.unregister("ext_${effectiveManifest.id}")
+                        println(
+                            "ExternalSkillRepo: '" + effectiveManifest.name +
+                                "' сохранён, но ОТКЛЮЧЁН (ждёт проверки)"
+                        )
                     }
                 } catch (e: Exception) {
                     println("ExternalSkillRepo: scan local failed for " + file.name + ": " + e.message)

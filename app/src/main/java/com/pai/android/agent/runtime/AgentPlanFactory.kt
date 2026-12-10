@@ -68,8 +68,8 @@ class AgentPlanFactory @Inject constructor(
                 params = mapOf("goal" to goal),
                 effect = StepEffect.IRREVERSIBLE,
                 risk = RiskLevel.CRITICAL,
-                verification = VerificationSpec.always("Навык создан, подписан и зарегистрирован"),
-                expectation = "Манифест и скрипт навыка записаны",
+                verification = VerificationSpec.always("Навык создан, подписан и сохранён выключенным"),
+                expectation = "Манифест и скрипт записаны; навык ждёт проверки кода",
                 maxAttempts = 1
             )
         ),

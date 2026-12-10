@@ -54,7 +54,12 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
             if (code.isBlank())
                 return@withContext SkillResult.Error(message = "No Python code provided")
 
-            val raw = runPython(code)
+            val query = when {
+                params.containsKey("code") || params.containsKey("script") ->
+                    params["query"] as? String ?: params["q"] as? String ?: ""
+                else -> ""
+            }
+            val raw = runPython(code, query)
             val formatted = formatResult(raw, code)
 
             // For raw output mode (external skills), extract only stdout without LLM interpretation
@@ -140,13 +145,17 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
     
     
     
-        private fun runPython(code: String): String {
+        private fun runPython(code: String, query: String): String {
         val resultFile = java.io.File(context.cacheDir, "_pai_result.txt")
         val py = com.chaquo.python.Python.getInstance()
         val builtins = py.getModule("builtins")
         val mainDict = py.getModule("__main__").get("__dict__")
+            ?: return "EXIT: 1\nerror: __main__ dict unavailable"
 
         try {
+            // Значение пользователя попадает в globals как объект Python,
+            // без склейки со строкой исходника.
+            mainDict.callAttr("__setitem__", "query", query)
             // Write-to-file approach: bypass all JNI variable reading issues
             val resultPath = resultFile.absolutePath.replace("\\", "/")
             val dump = buildString {

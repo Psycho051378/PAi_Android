@@ -134,16 +134,8 @@ class SkillRegistry {
             println("🔍 Найден навык '${candidates.first().name}' для намерения $intent")
             return candidates.first()
         }
-        
-                // Несколько подходящих навыков — EXT_ ВСЕГДА В ПРИОРИТЕТЕ
-        val extCandidates = candidates.filter { it.name.startsWith("ext_") }
-        if (extCandidates.isNotEmpty()) {
-            val ext = extCandidates.first()
-            println("🔍 Внешний навык '${ext.name}' приоритетнее ${candidates.size} встроенных")
-            return ext
-        }
-        
-        // Если ext_ нет — выбираем по совпадению имени с командой
+
+        // Явно запрошенный навык важнее любых совпадений по триггерам.
         val command = params["command"] as? String
         if (command != null) {
             val byCommand = candidates.firstOrNull { it.name == command }
@@ -152,16 +144,22 @@ class SkillRegistry {
                 return byCommand
             }
         }
-        
-        // Если не нашли по команде: отдаём предпочтение web_fetch над web_search
-        val webFetch = candidates.firstOrNull { it.name == "web_fetch" }
-        if (webFetch != null) {
-            println("🔍 Найден навык web_fetch (приоритет над web_search)")
-            return webFetch
+
+        // Встроенный навык не должен проигрывать forged-навыку только потому,
+        // что у того совпал общий триггер. External можно вызвать по имени.
+        val builtIns = candidates.filterNot { it.name.startsWith("ext_") }
+        if (builtIns.isNotEmpty()) {
+            val webFetch = builtIns.firstOrNull { it.name == "web_fetch" }
+            if (webFetch != null) {
+                println("🔍 Найден навык web_fetch (приоритет над web_search)")
+                return webFetch
+            }
+            println("🔍 Найден встроенный навык '${builtIns.first().name}' (из ${candidates.size} подходящих)")
+            return builtIns.first()
         }
-        
-        // Берём первый подходящий
-        println("🔍 Найден навык '${candidates.first().name}' (из ${candidates.size} подходящих)")
+
+        // Остались только external-навыки.
+        println("🔍 Найден внешний навык '${candidates.first().name}' (из ${candidates.size} подходящих)")
         return candidates.first()
     }
 

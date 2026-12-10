@@ -3,6 +3,11 @@ package com.pai.android.agent.skills
 /**
  * Манифест внешнего навыка.
  */
+data class SkillTestCase(
+    val input: String,
+    val expectedContains: String
+)
+
 data class SkillManifest(
     val id: String,
     val name: String,
@@ -18,7 +23,10 @@ data class SkillManifest(
     val timeout: Int = 30,  // таймаут выполнения в секундах (по умолчанию 30)
     val params: Map<String, String> = emptyMap(),  // paramName -> type
     val enabled: Boolean = true,
-    val sha256: String = ""  // ожидаемая SHA-256 скрипта навыка (пусто = без подписи)
+    val sha256: String = "",  // SHA-256 скрипта
+    val tests: List<SkillTestCase> = emptyList(),  // проверки ввода/ожидаемого вывода
+    val capabilities: List<String> = emptyList(),  // network, files
+    val signature: String = ""  // HMAC-SHA256 манифеста ключом приложения
 )
 
 /**

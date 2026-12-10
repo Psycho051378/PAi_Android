@@ -1051,4 +1051,22 @@
     <string name="mqtt_error_not_configured">Enable and configure the MQTT broker first</string>
     <string name="mqtt_error_binding">Device IP and command topic are required</string>
 
+    <string name="skill_store_code">Code</string>
+    <string name="skill_store_review_title">Review skill</string>
+    <string name="skill_store_review_hint">Review the code before enabling. Generated tests run on enable; if a test fails, the skill stays disabled.</string>
+    <string name="skill_store_enable_after_review">Enable and test</string>
+    <string name="skill_store_disable">Disable</string>
+    <string name="skill_store_close">Close</string>
+    <string name="skill_store_sha256">SHA-256</string>
+    <string name="skill_store_signature">Signature</string>
+    <string name="skill_store_signature_present">present</string>
+    <string name="skill_store_signature_missing">missing</string>
+    <string name="skill_store_capabilities">Capabilities</string>
+    <string name="skill_store_tests_count">Tests: %1$d</string>
+    <string name="skill_store_code_unavailable">Code is unavailable (external skill).</string>
+    <string name="skill_store_review_error">Could not enable</string>
+    <string name="skill_store_enabling">Testing…</string>
+    <string name="skill_store_no_tests_warning">This skill has no tests.</string>
+    <string name="skill_store_unsigned_warning">The skill is unsigned. Enable it only if you trust the code.</string>
+
 </resources>

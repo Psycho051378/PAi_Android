@@ -1083,4 +1083,22 @@
     <string name="mqtt_error_not_configured">Сначала включите и настройте MQTT-брокер</string>
     <string name="mqtt_error_binding">Нужны IP устройства и command topic</string>
 
+    <string name="skill_store_code">Код</string>
+    <string name="skill_store_review_title">Проверка навыка</string>
+    <string name="skill_store_review_hint">Проверьте код перед включением. При включении выполнятся сгенерированные проверки; при ошибке навык останется выключенным.</string>
+    <string name="skill_store_enable_after_review">Включить и проверить</string>
+    <string name="skill_store_disable">Выключить</string>
+    <string name="skill_store_close">Закрыть</string>
+    <string name="skill_store_sha256">SHA-256</string>
+    <string name="skill_store_signature">Подпись</string>
+    <string name="skill_store_signature_present">есть</string>
+    <string name="skill_store_signature_missing">нет</string>
+    <string name="skill_store_capabilities">Разрешения</string>
+    <string name="skill_store_tests_count">Проверок: %1$d</string>
+    <string name="skill_store_code_unavailable">Код недоступен (внешний навык).</string>
+    <string name="skill_store_review_error">Не удалось включить</string>
+    <string name="skill_store_enabling">Проверка…</string>
+    <string name="skill_store_no_tests_warning">У навыка нет проверок.</string>
+    <string name="skill_store_unsigned_warning">Навык без подписи. Включайте только если доверяете коду.</string>
+
 </resources>
