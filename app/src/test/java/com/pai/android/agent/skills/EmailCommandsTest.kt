@@ -84,6 +84,14 @@ class EmailCommandsTest {
             EmailCommands.DELETE,
             EmailCommands.from(mapOf("command" to "trash"))
         )
+        assertEquals(
+            EmailCommands.DIGEST,
+            EmailCommands.from(mapOf("command" to "email_digest"))
+        )
+        assertEquals(
+            EmailCommands.DIGEST,
+            EmailCommands.from(mapOf("action" to "morning_digest"))
+        )
     }
 
     @Test

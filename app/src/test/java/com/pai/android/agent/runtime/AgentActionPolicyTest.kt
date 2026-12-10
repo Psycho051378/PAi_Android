@@ -88,6 +88,10 @@ class AgentActionPolicyTest {
         assertEquals(StepEffect.EXTERNAL, markRead.effect)
         assertEquals(RiskLevel.MEDIUM, markRead.risk)
         assertFalse(markRead.requiresApproval)
+
+        val digest = policy.classify("email", mapOf("command" to "email_digest"))
+        assertEquals(StepEffect.READ, digest.effect)
+        assertFalse(digest.requiresApproval)
     }
 
     @Test
