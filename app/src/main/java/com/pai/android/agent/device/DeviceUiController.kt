@@ -141,12 +141,25 @@ object DeviceUiController {
                 put("app", label)
                 put("package", packageName)
                 put("screen", "${width}x${height}")
-            put("nodes", array)
+                put("nodes", array)
                 put("truncated", nodes.size >= maxNodes)
             }.toString()
+            val lines = nodes.mapIndexed { index, node -> nodeLine(node, index) }
+            val visible = lines.take(60)
+            val message = buildString {
+                appendLine("Экран ${label.ifBlank { packageName }} (${width}x${height}), узлов: ${nodes.size}")
+                if (visible.isEmpty()) {
+                    appendLine("(нет текстовых или интерактивных элементов)")
+                } else {
+                    visible.forEach { appendLine(it) }
+                }
+                if (lines.size > visible.size) {
+                    append("… ещё ${lines.size - visible.size} элементов; уточните запрос или используйте index из данных")
+                }
+            }.trim()
             SnapshotResult(
                 ok = true,
-                message = "Экран ${label.ifBlank { packageName }} (${width}x${height}), узлов: ${nodes.size}\n$json",
+                message = message,
                 data = mapOf(
                     "package" to packageName,
                     "app" to label,
@@ -451,6 +464,36 @@ object DeviceUiController {
         return text.isNotEmpty() || desc.isNotEmpty() ||
             node.isClickable || node.isEditable || node.isScrollable ||
             node.isCheckable || node.isPassword || node.isFocused
+    }
+
+    private fun nodeLine(node: AccessibilityNodeInfo, index: Int): String {
+        val rawText = if (node.isPassword) {
+            "••••••••"
+        } else {
+            node.text?.toString()?.trim().orEmpty()
+        }
+        val text = rawText.take(90)
+        val desc = node.contentDescription?.toString()?.trim().orEmpty().take(70)
+        val label = listOf(text, desc)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" / ")
+            .ifBlank { "—" }
+        val id = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
+        val cls = node.className?.toString()?.substringAfterLast('.').orEmpty().ifBlank { "View" }
+        val flags = buildList {
+            if (node.isClickable) add("click")
+            if (node.isEditable) add("edit")
+            if (node.isScrollable) add("scroll")
+            if (node.isPassword) add("password")
+            if (!node.isEnabled) add("disabled")
+        }.joinToString(",")
+        return buildString {
+            append("[$index] $cls")
+            if (id.isNotBlank()) append("#$id")
+            append(": $label")
+            if (flags.isNotBlank()) append(" ($flags)")
+        }
     }
 
     private fun nodeJson(node: AccessibilityNodeInfo, index: Int): JSONObject {

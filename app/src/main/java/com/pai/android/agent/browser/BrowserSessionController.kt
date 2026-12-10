@@ -133,12 +133,19 @@ object BrowserSessionController {
         }
         val elements = root.optJSONArray("elements") ?: JSONArray()
         val text = root.optString("text").take(MAX_PAGE_TEXT)
+        val lines = (0 until elements.length()).mapNotNull { index ->
+            elements.optJSONObject(index)?.let { elementLine(it) }
+        }
+        val message = buildString {
+            appendLine("DOM: ${root.optString("title").ifBlank { "(без заголовка)" }}")
+            appendLine("URL: ${root.optString("url")}")
+            appendLine("Элементов: ${elements.length()}")
+            lines.take(60).forEach { appendLine(it) }
+            if (lines.size > 60) append("… ещё ${lines.size - 60} элементов")
+        }.trim()
         DomResult(
             ok = true,
-            message = "DOM: ${root.optString("title").ifBlank { "(без заголовка)" }}\n" +
-                "URL: ${root.optString("url")}\n" +
-                "Элементов: ${elements.length()}\n" +
-                json,
+            message = message,
             data = mapOf(
                 "url" to root.optString("url"),
                 "title" to root.optString("title"),
@@ -255,6 +262,30 @@ object BrowserSessionController {
             }
         } catch (_: Exception) {
             value
+        }
+    }
+
+    private fun elementLine(element: JSONObject): String {
+        val id = element.optString("id")
+        val tag = element.optString("tag").ifBlank { "node" }
+        val type = element.optString("type")
+        val text = element.optString("text").take(80)
+        val placeholder = element.optString("placeholder").take(60)
+        val label = listOf(text, placeholder)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" / ")
+            .ifBlank { "—" }
+        val flags = buildList {
+            if (element.optBoolean("password")) add("password")
+            if (element.optBoolean("disabled")) add("disabled")
+            if (element.optString("role").isNotBlank()) add(element.optString("role"))
+        }.joinToString(",")
+        return buildString {
+            append("[$id] $tag")
+            if (type.isNotBlank()) append("[$type]")
+            append(": $label")
+            if (flags.isNotBlank()) append(" ($flags)")
         }
     }
 

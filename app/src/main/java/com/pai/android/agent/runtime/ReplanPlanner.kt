@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.runtime.HybridPlanParser.StepDraft
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,7 +15,8 @@ import javax.inject.Singleton
 @Singleton
 class ReplanPlanner @Inject constructor(
     private val gateway: HybridModelGateway,
-    private val hybridPlanFactory: HybridPlanFactory
+    private val hybridPlanFactory: HybridPlanFactory,
+    private val skillRegistry: SkillRegistry
 ) {
 
     suspend fun replan(
@@ -39,6 +41,16 @@ class ReplanPlanner @Inject constructor(
         val remainingBlock = remaining.joinToString("\n") { "- ${it.title} (${it.skill})" }
             .ifBlank { "(остальных шагов не было)" }
         val resultKeys = results.keys.take(30).joinToString(", ").ifBlank { "(нет)" }
+        val mcpSearchTools = skillRegistry.getAllSkills()
+            .filter { skill ->
+                skill.name.startsWith("mcp_") && (
+                    skill.description.contains("search", ignoreCase = true) ||
+                        skill.description.contains("web", ignoreCase = true) ||
+                        skill.name.contains("search", ignoreCase = true)
+                    )
+            }
+            .take(8)
+            .joinToString("\n") { "- ${it.name}: ${it.description.take(180)}" }
 
         val prompt = buildString {
             appendLine("Ты перепланируешь проваленную задачу мобильного агента.")
@@ -59,10 +71,18 @@ class ReplanPlanner @Inject constructor(
             appendLine(remainingBlock)
             appendLine()
             appendLine("Доступные результаты previous steps: $resultKeys")
+            if (mcpSearchTools.isNotBlank()) {
+                appendLine()
+                appendLine("Доступные MCP-инструменты поиска:")
+                appendLine(mcpSearchTools)
+            }
             appendLine("Контекст: ${request.context.take(2500)}")
             appendLine()
             appendLine("Правила:")
             appendLine("- не повторяй уже успешные действия и тот же упавший шаг с теми же params;")
+            if (failedSpec.skill == "web_search" && mcpSearchTools.isNotBlank()) {
+                appendLine("- если web_search упал из-за лимита/квоты/ошибки провайдера, замени его на один из MCP-инструментов поиска выше с тем же query; MCP-вызов требует подтверждения;")
+            }
             appendLine("- верни 1–6 новых шагов только для оставшейся работы;")
             appendLine("- id шагов начинай с r${replanNumber}_;")
             appendLine("- file_system: только list_files, read_file, write_file, append_file, create_folder,")

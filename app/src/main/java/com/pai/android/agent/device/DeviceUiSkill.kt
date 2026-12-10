@@ -24,7 +24,9 @@ class DeviceUiSkill @Inject constructor(
         "Read and control the phone screen through Android Accessibility: snapshot the current " +
             "window, click elements by text/description/id, type into fields, scroll, swipe, tap, " +
             "press back/home/recents, wait for text, take a screenshot. Use snapshot before acting. " +
-            "Passwords are blocked; ask the user before purchases, deletions, sending money or messages."
+            "In a user-facing reply, summarize the screen and show only the relevant elements; " +
+            "never paste the entire raw snapshot. Passwords are blocked; ask the user before " +
+            "purchases, deletions, sending money or messages."
 
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         val command = (params["command"] ?: params["action"])?.toString()?.lowercase()

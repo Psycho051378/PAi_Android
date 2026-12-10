@@ -762,6 +762,10 @@
     <string name="perm_media_images_desc">Gallery access for analysis and processing</string>
     <string name="perm_notification_listener">Notification Access</string>
     <string name="perm_notification_listener_desc">Listen to notifications from other apps (system setting)</string>
+    <string name="permissions_screen_control_title">Screen control</string>
+    <string name="permissions_screen_control_desc">Lets the agent read the screen and tap elements in other apps. Needed for API-less scenarios, the browser and app triggers.</string>
+    <string name="permissions_screen_control_open">Open settings</string>
+    <string name="permissions_screen_control_enabled">Enabled</string>
     <string name="device_ui_service_label">Screen control</string>
     <string name="device_ui_service_description">PAI reads the active screen and performs taps, typing and scrolling on user request. Password fields are never read or filled.</string>
     <string name="perm_manage_storage">Storage Management</string>
