@@ -5,6 +5,7 @@ import com.pai.android.agent.Intent
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
+import com.pai.android.agent.policy.OutboundMessageGuard
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -139,7 +140,7 @@ class DeviceUiSkill @Inject constructor(
         val value = stringParam(params, "value") ?: stringParam(params, "text")
             ?: return SkillResult.Error("Укажите value — текст для ввода")
         if (value.isEmpty()) return SkillResult.Error("Пустой текст не вводится")
-        if (MessengerTextGuard.looksLikeAssistantReport(value)) {
+        if (OutboundMessageGuard.looksLikeAssistantReport(value)) {
             return SkillResult.Error(
                 "Текст похож на ответ пользователю/отчёт (история переписки, «не могу подтвердить», «отправить?»), " +
                     "а не на сообщение контакту. Сформируйте короткий текст сообщения от первого лица без пояснений."

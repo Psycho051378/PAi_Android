@@ -1,10 +1,10 @@
-package com.pai.android.agent.device
+package com.pai.android.agent.policy
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MessengerTextGuardTest {
+class OutboundMessageGuardTest {
 
     @Test
     fun blocksUserFacingReportWithChatHistory() {
@@ -15,13 +15,13 @@ class MessengerTextGuardTest {
             • «Собираюсь собираться через часик» — получено в 15:28
             Скажи, отправить именно это или другой вариант.
         """.trimIndent()
-        assertTrue(MessengerTextGuard.looksLikeAssistantReport(text))
+        assertTrue(OutboundMessageGuard.looksLikeAssistantReport(text))
     }
 
     @Test
     fun allowsShortPersonalReply() {
         assertFalse(
-            MessengerTextGuard.looksLikeAssistantReport(
+            OutboundMessageGuard.looksLikeAssistantReport(
                 "Хорошо, собирайся спокойно. Напиши, как выедешь — я на связи."
             )
         )
@@ -31,6 +31,6 @@ class MessengerTextGuardTest {
     fun allowsLongMessageWithoutMetaMarkers() {
         val text = "Привет! Я освобожусь примерно через час и напишу, как поеду. " +
             "Если что-то срочное — звони."
-        assertFalse(MessengerTextGuard.looksLikeAssistantReport(text))
+        assertFalse(OutboundMessageGuard.looksLikeAssistantReport(text))
     }
 }
