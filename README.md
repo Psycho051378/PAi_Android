@@ -23,7 +23,7 @@
 - **Code generation** — Generate and execute Python code from plain text queries
 
 ### 📡 Communication & Skills
-- **Email** — Read, search, send, forward via IMAP/SMTP
+- **Email** — Read, search, send, forward via IMAP/SMTP; date-aware queries (today/yesterday/last 7 days/explicit date), newest-first compact lists and MIME-decoded sender names and subjects
 - **SMS** — Send messages with multipart, SIM subscription and sent/delivery status
 - **Phone calls** — Call or open the dialer by number or contact name, with runtime permission prompts
 - **Contacts** — Local structured search, create/edit/delete with WRITE_CONTACTS, contact-name resolution for calls/SMS

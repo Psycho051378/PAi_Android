@@ -6,10 +6,11 @@ import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.skills.home.security.SecretCipher
+import com.pai.android.agent.skills.email.EmailQueryParser
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Properties
 import java.util.Date
-import java.util.Calendar
+import java.util.Locale
 import java.text.SimpleDateFormat
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -18,6 +19,7 @@ import javax.mail.internet.MimeBodyPart
 import javax.mail.internet.MimeMultipart
 import javax.mail.internet.InternetAddress
 import javax.mail.internet.MimeMessage
+import javax.mail.internet.MimeUtility
 import javax.mail.search.*
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +38,9 @@ class EmailSkill @Inject constructor(
     }
 
     override val name: String = "email"
-    override val description: String = "Check, read, send emails via IMAP/SMTP"
+    override val description: String =
+        "Check, search, read and send email via IMAP/SMTP. email_list supports periods " +
+            "such as today/yesterday/last 7 days and explicit dates; headers are MIME-decoded."
 
     // Account JSON is encrypted with the Android Keystore before it reaches SharedPreferences.
     // Legacy plaintext values are migrated on first read.
@@ -142,6 +146,10 @@ class EmailSkill @Inject constructor(
     }
 
     private fun checkEmail(account: EmailAccount, params: Map<String, Any>): SkillResult {
+        val query = params["query"]?.toString().orEmpty()
+        if (EmailQueryParser.parsePeriod(query, Date()) != null) {
+            return listEmails(account, params)
+        }
         val store = connectStore(account)
         try {
             val inbox = store.getFolder("INBOX")
@@ -167,23 +175,33 @@ class EmailSkill @Inject constructor(
 
             if (unreadCount > 0) {
                 sb.appendLine("**📩 Непрочитанные письма:**")
-                unreadMessages.take(10).forEachIndexed { idx, msg ->
+                unreadMessages
+                    .sortedByDescending { it.receivedDate ?: it.sentDate ?: Date(0) }
+                    .take(10)
+                    .forEachIndexed { idx, msg ->
                     try {
-                        val from = InternetAddress.toString(msg.from); val fromRaw = try { (msg.from?.firstOrNull() as? javax.mail.internet.InternetAddress)?.address ?: "?" } catch(_:Exception) { "?" }
-                        val subject = msg.subject ?: "(без темы)"
-                        sb.appendLine("${idx + 1}. ✉️ [UID=" + (try { (inbox as? javax.mail.UIDFolder)?.getUID(msg) ?: msg.messageNumber } catch(_:Exception) { msg.messageNumber }) + "] [$from] addr=$fromRaw $subject")
+                        val from = formatFrom(msg)
+                        val subject = decodeHeader(msg.subject).ifBlank { "(без темы)" }
+                        sb.appendLine("${idx + 1}. ✉️ [UID=" + (try { (inbox as? javax.mail.UIDFolder)?.getUID(msg) ?: msg.messageNumber } catch(_:Exception) { msg.messageNumber }) + "] [$from] $subject")
                     } catch (_: Exception) { }
                 }
                 sb.appendLine()
             }
 
             sb.appendLine("**📋 Последние письма:**")
-            recentMessages.takeLast(20).forEachIndexed { idx, msg ->
+            recentMessages
+                .takeLast(20)
+                .sortedByDescending { it.receivedDate ?: it.sentDate ?: Date(0) }
+                .forEachIndexed { idx, msg ->
                 try {
-                    val from = InternetAddress.toString(msg.from)
-                    val subject = msg.subject ?: "(без темы)"
+                    val from = formatFrom(msg)
+                    val subject = decodeHeader(msg.subject).ifBlank { "(без темы)" }
                     val date = msg.receivedDate ?: msg.sentDate
-                    val dateStr = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault()).format(date)
+                    val dateStr = if (date != null) {
+                        SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(date)
+                    } else {
+                        "--:--"
+                    }
                     sb.appendLine("${idx + 1}. 📧 [UID=" + (try { (inbox as? javax.mail.UIDFolder)?.getUID(msg) ?: msg.messageNumber } catch(_:Exception) { msg.messageNumber }) + "] [$from] «$subject» ($dateStr)")
                 } catch (_: Exception) { }
             }
@@ -202,123 +220,162 @@ class EmailSkill @Inject constructor(
             inbox.open(Folder.READ_ONLY)
 
             val searchQuery = params["query"]?.toString()?.trim() ?: ""
-            val rawLimit = params["limit"]?.toString()?.toIntOrNull() ?: if (searchQuery.isNotBlank()) 50 else MAX_EMAILS
+            val now = Date()
+            val period = EmailQueryParser.parsePeriod(searchQuery, now)
+            val textQuery = EmailQueryParser.textQuery(searchQuery, now)
+            val defaultLimit = when {
+                period != null -> 40
+                textQuery.isNotBlank() -> 30
+                else -> MAX_EMAILS
+            }
+            val rawLimit = params["limit"]?.toString()?.toIntOrNull() ?: defaultLimit
             val limit = rawLimit.coerceIn(1, 100)
 
-            // Строим IMAP SEARCH термин (сервер делает поиск, не перебираем вручную)
-            val searchTerm = buildSearchTerm(searchQuery)
-            
-            val matchedMessages = if (searchTerm != null) {
-                inbox.search(searchTerm)
+            val total = inbox.messageCount
+            val candidates: List<Message> = if (period != null &&
+                period.start.before(Date(now.time - 45L * 24 * 3_600_000L))
+            ) {
+                // Для давних явных дат используем серверный диапазон, затем
+                // всё равно фильтруем локально по receivedDate.
+                runCatching {
+                    inbox.search(
+                        AndTerm(
+                            ReceivedDateTerm(ComparisonTerm.GE, period.start),
+                            ReceivedDateTerm(ComparisonTerm.LE, period.end)
+                        )
+                    ).toList()
+                }.getOrElse {
+                    val window = minOf(total, 300)
+                    val start = maxOf(1, total - window + 1)
+                    inbox.getMessages(start, total).toList()
+                }
             } else {
-                // Без поиска — последние N сообщений
-                val count = inbox.messageCount
-                val start = maxOf(1, count - limit * 2 + 1) // небольшой запас
-                inbox.getMessages(start, count)
+                val window = minOf(total, 300)
+                val start = maxOf(1, total - window + 1)
+                inbox.getMessages(start, total).toList()
             }
-            
-            val resultMessages = if (searchQuery.isNotBlank()) matchedMessages.toList() else matchedMessages.toList().takeLast(limit)
-            Log.d("EMAIL_SEARCH", "IMAP search: q='$searchQuery', found=${matchedMessages.size}, showing=${resultMessages.size}")
 
+            val matched = candidates
+                .filter { msg ->
+                    val date = msg.receivedDate ?: msg.sentDate
+                    val periodOk = period == null || (date != null &&
+                        !date.before(period.start) && !date.after(period.end))
+                    if (!periodOk) return@filter false
+                    if (textQuery.isBlank()) return@filter true
+                    matchesEmailQuery(textQuery, msg)
+                }
+                .sortedByDescending { it.receivedDate ?: it.sentDate ?: Date(0) }
+
+            val resultMessages = matched.take(limit)
             val sb = StringBuilder()
-            if (searchQuery.isNotBlank()) {
-                sb.appendLine("📧 **${account.displayName}** — поиск по запросу \"$searchQuery\":")
-            } else {
-                sb.appendLine("📧 **${account.displayName}** — последние письма:")
-            }
+            val rangeLabel = period?.label
+            sb.appendLine(
+                "📧 **${account.displayName}** — " +
+                    when {
+                        rangeLabel != null -> "письма: $rangeLabel"
+                        textQuery.isNotBlank() -> "поиск: $textQuery"
+                        else -> "последние письма"
+                    }
+            )
+            val unread = matched.count { !it.flags.contains(Flags.Flag.SEEN) }
+            sb.appendLine(
+                "Найдено: ${matched.size}" +
+                    if (resultMessages.size < matched.size) " · показано: ${resultMessages.size}" else "" +
+                        if (unread > 0) " · непрочитанных: $unread" else ""
+            )
             sb.appendLine()
 
+            var lastDay = ""
+            val multipleDays = resultMessages
+                .mapNotNull { it.receivedDate ?: it.sentDate }
+                .map { dayLabel(it) }
+                .distinct()
+                .size > 1
             for (msg in resultMessages) {
                 try {
-                    val from = InternetAddress.toString(msg.from)
-                    val subject = msg.subject ?: "(без темы)"
                     val date = msg.receivedDate ?: msg.sentDate
-                    val dateStr = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault()).format(date)
+                    if (date != null && multipleDays) {
+                        val day = dayLabel(date)
+                        if (day != lastDay) {
+                            if (lastDay.isNotBlank()) sb.appendLine()
+                            sb.appendLine("**$day**")
+                            lastDay = day
+                        }
+                    }
+                    val from = formatFrom(msg)
+                    val subject = decodeHeader(msg.subject).ifBlank { "(без темы)" }
                     val isUnread = !msg.flags.contains(Flags.Flag.SEEN)
-                    val uid = try { (inbox as? javax.mail.UIDFolder)?.getUID(msg) ?: msg.messageNumber.toLong() } catch (_: Exception) { msg.messageNumber.toLong() }
-                    
-                    sb.appendLine("${if (isUnread) "📩" else "📧"} [UID=$uid] | $from | «$subject» | $dateStr")
+                    val uid = try {
+                        (inbox as? javax.mail.UIDFolder)?.getUID(msg) ?: msg.messageNumber.toLong()
+                    } catch (_: Exception) {
+                        msg.messageNumber.toLong()
+                    }
+                    val time = if (date != null) {
+                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
+                    } else {
+                        "--:--"
+                    }
+                    sb.appendLine(
+                        "${if (isUnread) "📩" else "📧"} $time · $from — «$subject» · uid=$uid"
+                    )
                 } catch (_: Exception) { }
             }
 
-            if (resultMessages.isEmpty()) sb.appendLine("Писем по запросу не найдено.")
+            if (resultMessages.isEmpty()) {
+                sb.appendLine(
+                    if (period != null) "За этот период писем не найдено."
+                    else if (textQuery.isNotBlank()) "Писем по запросу не найдено."
+                    else "В почте нет писем."
+                )
+            }
 
             inbox.close(false)
-            return SkillResult.Success(message = sb.toString(), responseType = ResponseType.TEXT)
+            return SkillResult.Success(
+                message = sb.toString().trimEnd(),
+                data = mapOf(
+                    "count" to matched.size,
+                    "returned" to resultMessages.size,
+                    "unread" to unread,
+                    "period" to (period?.label ?: ""),
+                    "query" to textQuery
+                )
+            )
         } finally {
             try { store.close() } catch (_: Exception) { }
         }
     }
 
-    /**
-     * Строит IMAP SearchTerm из запроса пользователя.
-     * Поддерживает: отправитель (email/имя), тема (ключевые слова), дата (DD.MM.YYYY),
-     * и комбинации: "от кого-то про что-то"
-     */
-    private fun buildSearchTerm(query: String): SearchTerm? {
-        if (query.isBlank()) return null
-        
-        val q = query.lowercase().trim()
-        val terms = mutableListOf<SearchTerm>()
-        val dateFormat1 = SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
-        val dateFormat2 = SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
-        
-        // Ищем дату в запросе
-        val dateRegex = Regex("""(\d{2}\.\d{2}\.\d{4}|\d{4}-\d{2}-\d{2})""")
-        val dateMatch = dateRegex.find(q)
-        if (dateMatch != null) {
-            try {
-                val rawDate = dateMatch.value
-                val date = if (rawDate.contains(".")) dateFormat1.parse(rawDate) else dateFormat2.parse(rawDate)
-                if (date != null) {
-                    // Ищем письма ЗА эту дату (с 00:00 до 23:59)
-                    val cal = Calendar.getInstance().apply { time = date }
-                    val dayStart = cal.apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }.time
-                    val dayEnd = cal.apply { set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59) }.time
-                    terms.add(AndTerm(
-                        ReceivedDateTerm(ComparisonTerm.GE, dayStart),
-                        ReceivedDateTerm(ComparisonTerm.LE, dayEnd)
-                    ))
-                }
-            } catch (_: Exception) { }
+    private fun matchesEmailQuery(query: String, msg: Message): Boolean {
+        val haystack = buildString {
+            append(formatFrom(msg))
+            append(' ')
+            append(decodeHeader(msg.subject))
         }
-        
-        // Убираем дату из запроса для поиска по тексту
-        val textQuery = q.replace(dateRegex, "").trim()
-            .replace(Regex("[,\\.!?]+"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        
-        if (textQuery.isNotBlank()) {
-            val words = textQuery.split(" ").filter { it.length > 1 }
-            
-            // Проверяем, похоже ли слово на email (содержит @)
-            val emailWords = words.filter { it.contains("@") }
-            val subjectWords = words.filter { !it.contains("@") }
-            
-            // Поиск по отправителю (email)
-            if (emailWords.isNotEmpty()) {
-                val fromTerms = emailWords.map { FromStringTerm(it) }
-                terms.addAll(fromTerms)
-            }
-            
-            // Поиск по теме (ключевые слова)
-            if (subjectWords.isNotEmpty()) {
-                val subjectTerms = subjectWords.map { SubjectTerm(it) }
-                if (subjectTerms.size == 1) {
-                    terms.add(subjectTerms.first())
-                } else {
-                    terms.add(OrTerm(subjectTerms.toTypedArray()))
-                }
-            }
-        }
-        
-        return when {
-            terms.isEmpty() -> null
-            terms.size == 1 -> terms.first()
-            else -> AndTerm(terms.toTypedArray())
+        return EmailQueryParser.matchesTokens(query, haystack)
+    }
+
+    private fun formatFrom(msg: Message): String {
+        val addresses = msg.from.orEmpty()
+        if (addresses.isEmpty()) return "?"
+        return addresses.joinToString(", ") { address ->
+            val internet = address as? InternetAddress
+            val personal = decodeHeader(internet?.personal)
+            val email = internet?.address ?: address.toString()
+            if (personal.isBlank()) email else "$personal <$email>"
         }
     }
+
+    private fun decodeHeader(value: String?): String {
+        if (value.isNullOrBlank()) return ""
+        return try {
+            MimeUtility.decodeText(value).trim()
+        } catch (_: Exception) {
+            value.trim()
+        }
+    }
+
+    private fun dayLabel(date: Date): String =
+        SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(date)
 
     private fun readEmail(account: EmailAccount, params: Map<String, Any>): SkillResult {
         val uid = params["uid"]?.toString()?.toLongOrNull()
@@ -339,11 +396,20 @@ class EmailSkill @Inject constructor(
                 }
                 inbox.getMessage(pos)
             }
-            val from = InternetAddress.toString(msg.from)
-            val to = InternetAddress.toString(msg.allRecipients)
-            val subject = msg.subject ?: "(без темы)"
+            val from = formatFrom(msg)
+            val to = msg.allRecipients?.joinToString(", ") { address ->
+                val internet = address as? InternetAddress
+                val personal = decodeHeader(internet?.personal)
+                val email = internet?.address ?: address.toString()
+                if (personal.isBlank()) email else "$personal <$email>"
+            } ?: "?"
+            val subject = decodeHeader(msg.subject).ifBlank { "(без темы)" }
             val date = msg.receivedDate ?: msg.sentDate
-            val dateStr = java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(date)
+            val dateStr = if (date != null) {
+                SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(date)
+            } else {
+                "неизвестно"
+            }
 
             // Get content
             val content = getTextContent(msg)
