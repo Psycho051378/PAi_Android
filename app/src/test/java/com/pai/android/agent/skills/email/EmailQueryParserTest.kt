@@ -80,6 +80,12 @@ class EmailQueryParserTest {
     }
 
     @Test
+    fun searchTermsKeepMeaningfulNormalizedTokens() {
+        val terms = EmailQueryParser.searchTerms("письма от банка за сегодня", now)
+        assertEquals(listOf("банка"), terms)
+    }
+
+    @Test
     fun emailAddressSurvivesCleanup() {
         val query = "письма от yookassa@yoomoney.ru"
         assertEquals("yookassa@yoomoney.ru", EmailQueryParser.textQuery(query, now))

@@ -194,6 +194,15 @@ object EmailQueryParser {
         return matchesTokens(text, haystack)
     }
 
+    /** Значимые токены для SQL-поиска по локальному индексу. */
+    fun searchTerms(query: String, now: Date = Date()): List<String> =
+        textQuery(query, now)
+            .lowercase(Locale.ROOT)
+            .replace('ё', 'е')
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .distinct()
+
     /** Совпадение уже очищенного текстового запроса с отправителем/темой. */
     fun matchesTokens(query: String, haystack: String): Boolean {
         if (query.isBlank()) return true

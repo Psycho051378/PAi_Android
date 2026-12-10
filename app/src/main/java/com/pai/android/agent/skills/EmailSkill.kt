@@ -7,7 +7,13 @@ import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.skills.home.security.SecretCipher
 import com.pai.android.agent.skills.email.EmailActions
+import com.pai.android.agent.skills.email.EmailDigestBuilder
+import com.pai.android.agent.skills.email.EmailEnvelopeEntity
+import com.pai.android.agent.skills.email.EmailIndexFilter
+import com.pai.android.agent.skills.email.EmailIndexStore
 import com.pai.android.agent.skills.email.EmailQueryParser
+import com.pai.android.agent.skills.email.EmailSyncPlanner
+import com.pai.android.agent.skills.email.EmailSyncStateEntity
 import com.sun.mail.imap.IMAPFolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Properties
@@ -41,10 +47,12 @@ class EmailSkill @Inject constructor(
 
     override val name: String = "email"
     override val description: String =
-        "Check, search, read, send and organize email via IMAP/SMTP. email_list accepts " +
-            "structured filters: date_from/date_to (YYYY-MM-DD), sender, subject, unread_only, " +
-            "folder, account_id, plus natural-language periods. email_folders lists mailbox " +
-            "folders. email_mark_read/email_mark_unread change the seen flag by uid. " +
+        "Check, search, read, send and organize email via IMAP/SMTP. email_list uses a local " +
+            "envelope index with incremental IMAP sync and accepts structured filters: " +
+            "date_from/date_to (YYYY-MM-DD), sender, subject, unread_only, folder, account_id, " +
+            "all_accounts=true, offline=true, plus natural-language periods. email_digest " +
+            "summarizes today's mail across accounts. email_folders lists mailbox folders. " +
+            "email_mark_read/email_mark_unread change the seen flag by uid. " +
             "email_archive/email_move/email_delete move selected uids to Archive, a named folder " +
             "or Trash. Headers are MIME-decoded."
 
@@ -53,6 +61,8 @@ class EmailSkill @Inject constructor(
     private val prefs by lazy {
         context.getSharedPreferences("email_accounts", Context.MODE_PRIVATE)
     }
+
+    private val indexStore by lazy { EmailIndexStore.get(context) }
 
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         if (!enabled) return false
@@ -118,6 +128,8 @@ class EmailSkill @Inject constructor(
             val allAccounts = getAccounts()
             val accountSelector = (params["account_id"] ?: params["account"])
                 ?.toString()?.trim().orEmpty()
+            val allRequested = accountSelector.equals("all", ignoreCase = true) ||
+                boolParam(params, "all_accounts")
             val account = if (accountSelector.isBlank()) {
                 allAccounts.firstOrNull()
             } else {
@@ -128,21 +140,36 @@ class EmailSkill @Inject constructor(
                 } ?: allAccounts.firstOrNull()
             }
 
-            if (account == null) {
+            if (allAccounts.isEmpty()) {
                 return@withContext SkillResult.Error(
                     message = "Email not configured. Add an account: Skills > Email Client > Settings."
                 )
             }
+            if (account == null && command != EmailCommands.DIGEST) {
+                return@withContext SkillResult.Error("Не удалось выбрать почтовый аккаунт")
+            }
 
             when (command) {
-                EmailCommands.CHECK -> checkEmail(account, params)
-                EmailCommands.LIST -> listEmails(account, params)
-                EmailCommands.READ -> readEmail(account, params)
-                EmailCommands.SEND -> sendEmail(account, params)
-                EmailCommands.FOLDERS -> listFolders(account, params)
+                EmailCommands.CHECK -> checkEmail(account!!, params)
+                EmailCommands.LIST -> listEmails(
+                    account = account!!,
+                    params = params,
+                    allAccounts = allAccounts,
+                    allRequested = allRequested
+                )
+                EmailCommands.DIGEST -> digestEmails(
+                    allAccounts = allAccounts,
+                    account = account,
+                    params = params,
+                    allRequested = allRequested,
+                    explicitAccount = accountSelector.isNotBlank() && !allRequested
+                )
+                EmailCommands.READ -> readEmail(account!!, params)
+                EmailCommands.SEND -> sendEmail(account!!, params)
+                EmailCommands.FOLDERS -> listFolders(account!!, params)
                 EmailCommands.MARK_READ, EmailCommands.MARK_UNREAD,
                 EmailCommands.ARCHIVE, EmailCommands.MOVE, EmailCommands.DELETE ->
-                    mutateMailbox(account, params, command)
+                    mutateMailbox(account!!, params, command)
                 else -> SkillResult.Error(message = "Unknown email command: $command")
             }
         } catch (e: Exception) {
@@ -270,7 +297,7 @@ class EmailSkill @Inject constructor(
         }
     }
 
-    private fun mutateMailbox(
+    private suspend fun mutateMailbox(
         account: EmailAccount,
         params: Map<String, Any>,
         command: String
@@ -378,6 +405,38 @@ class EmailSkill @Inject constructor(
                     }
                 }
 
+                if (done > 0) {
+                    val resolvedUids = resolved.map { it.first }
+                    runCatching {
+                        when (command) {
+                            EmailCommands.MARK_READ -> indexStore.dao.updateSeen(
+                                account.id, source.fullName, resolvedUids, true,
+                                System.currentTimeMillis()
+                            )
+                            EmailCommands.MARK_UNREAD -> indexStore.dao.updateSeen(
+                                account.id, source.fullName, resolvedUids, false,
+                                System.currentTimeMillis()
+                            )
+                            else -> {
+                                val target = destination
+                                if (target == null) {
+                                    indexStore.dao.deleteUids(
+                                        account.id, source.fullName, resolvedUids
+                                    )
+                                } else {
+                                    indexStore.dao.move(
+                                        account.id,
+                                        source.fullName,
+                                        target.fullName,
+                                        resolvedUids,
+                                        System.currentTimeMillis()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val sb = StringBuilder()
                 val verb = when (command) {
                     EmailCommands.MARK_READ -> "Отмечено прочитанными"
@@ -459,10 +518,10 @@ class EmailSkill @Inject constructor(
         else -> value?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes", "on")
     }
 
-    private fun checkEmail(account: EmailAccount, params: Map<String, Any>): SkillResult {
+    private suspend fun checkEmail(account: EmailAccount, params: Map<String, Any>): SkillResult {
         val query = params["query"]?.toString().orEmpty()
         if (EmailQueryParser.parsePeriod(query, Date()) != null) {
-            return listEmails(account, params)
+            return listEmails(account, params, listOf(account), allRequested = false)
         }
         val store = connectStore(account)
         try {
@@ -527,7 +586,453 @@ class EmailSkill @Inject constructor(
         }
     }
 
-    private fun listEmails(account: EmailAccount, params: Map<String, Any>): SkillResult {
+    private data class ListQuery(
+        val folder: String,
+        val period: EmailQueryParser.Period?,
+        val sender: String,
+        val subject: String,
+        val textQuery: String,
+        val textTerms: List<String>,
+        val unreadOnly: Boolean,
+        val limit: Int
+    )
+
+    private data class SyncReport(
+        val accountId: String,
+        val folder: String,
+        val synced: Int,
+        val fullSync: Boolean,
+        val syncedAt: Long,
+        val error: String? = null
+    )
+
+    private fun parseListQuery(params: Map<String, Any>): ListQuery {
+        val now = Date()
+        val searchQuery = params["query"]?.toString()?.trim() ?: ""
+        val fromParam = EmailQueryParser.parseDate(params["date_from"]?.toString(), now)
+        val toParam = EmailQueryParser.parseDate(params["date_to"]?.toString(), now)
+        val paramPeriod = if (fromParam != null || toParam != null) {
+            EmailQueryParser.Period(
+                start = fromParam?.let { EmailQueryParser.startOfDay(it) } ?: Date(0),
+                end = toParam?.let { EmailQueryParser.endOfDay(it) } ?: now,
+                label = buildString {
+                    append("с ")
+                    append(
+                        fromParam?.let {
+                            SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(it)
+                        } ?: "начала"
+                    )
+                    append(" по ")
+                    append(
+                        toParam?.let {
+                            SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(it)
+                        } ?: "сегодня"
+                    )
+                },
+                matched = ""
+            )
+        } else null
+        val period = paramPeriod ?: EmailQueryParser.parsePeriod(searchQuery, now)
+        val sender = params["sender"]?.toString()?.trim().orEmpty()
+        val subject = params["subject"]?.toString()?.trim().orEmpty()
+        val textQuery = buildList {
+            if (sender.isNotBlank()) add(sender)
+            if (subject.isNotBlank()) add(subject)
+            val parsed = EmailQueryParser.textQuery(searchQuery, now)
+            if (parsed.isNotBlank()) add(parsed)
+        }.joinToString(" ").trim()
+        val unreadOnly = boolParam(params, "unread_only")
+        val defaultLimit = when {
+            period != null -> 40
+            textQuery.isNotBlank() -> 30
+            else -> MAX_EMAILS
+        }
+        val limit = (params["limit"]?.toString()?.toIntOrNull() ?: defaultLimit)
+            .coerceIn(1, 100)
+        return ListQuery(
+            folder = params["folder"]?.toString()?.trim()?.ifBlank { null } ?: "INBOX",
+            period = period,
+            sender = sender,
+            subject = subject,
+            textQuery = textQuery,
+            textTerms = EmailQueryParser.searchTerms(searchQuery, now),
+            unreadOnly = unreadOnly,
+            limit = limit
+        )
+    }
+
+    private suspend fun listEmails(
+        account: EmailAccount,
+        params: Map<String, Any>,
+        allAccounts: List<EmailAccount>,
+        allRequested: Boolean
+    ): SkillResult {
+        val query = parseListQuery(params)
+        val now = Date()
+        val offline = boolParam(params, "offline")
+        // Старые явные даты ищем на сервере: в локальном окне их может не быть.
+        if (!offline && query.period != null &&
+            query.period.start.before(Date(now.time - 45L * 24 * 3_600_000L))
+        ) {
+            return listEmailsFromImap(account, params)
+        }
+        val accounts = if (allRequested) allAccounts else listOf(account)
+        val reports: List<Pair<EmailAccount, SyncReport>> = if (offline) {
+            emptyList()
+        } else {
+            accounts.map { acc ->
+                acc to runCatching {
+                    syncFolder(acc, query.folder, maxOf(200, query.limit * 2))
+                }.getOrElse { error ->
+                    SyncReport(
+                        accountId = acc.id,
+                        folder = query.folder,
+                        synced = 0,
+                        fullSync = false,
+                        syncedAt = 0,
+                        error = error.message ?: "sync failed"
+                    )
+                }
+            }
+        }
+        val indexed = runCatching {
+            accounts.flatMap { acc ->
+                indexStore.query(
+                    EmailIndexFilter(
+                        accountIds = listOf(acc.id),
+                        folder = query.folder,
+                        fromMs = query.period?.start?.time,
+                        toMs = query.period?.end?.time,
+                        sender = query.sender,
+                        subject = query.subject,
+                        unreadOnly = query.unreadOnly,
+                        textTerms = query.textTerms,
+                        limit = query.limit
+                    )
+                )
+            }
+        }.getOrElse { emptyList() }
+
+        val seenKeys = mutableSetOf<String>()
+        val unique = indexed
+            .sortedByDescending { maxOf(it.receivedAt, it.sentAt) }
+            .filter { seenKeys.add(EmailDigestBuilder.dedupeKey(it)) }
+            .take(query.limit)
+
+        if (unique.isEmpty()) {
+            if (offline) {
+                return SkillResult.Success(
+                    message = "📧 Офлайн: в локальном индексе писем не найдено.",
+                    data = mapOf(
+                        "count" to 0,
+                        "source" to "index",
+                        "cached" to true
+                    ),
+                    responseType = ResponseType.TEXT
+                )
+            }
+            // Индекс мог не успеть наполниться — отдаём старый проверенный путь.
+            return listEmailsFromImap(account, params)
+        }
+
+        val accountNames = accounts.associate { it.id to it.displayName }
+        val sb = StringBuilder()
+        val headerName = if (accounts.size > 1) "Все аккаунты" else account.displayName
+        sb.appendLine(
+            "📧 **$headerName**" +
+                if (query.folder != "INBOX") " · ${query.folder}" else "" +
+                " — " +
+                when {
+                    query.period?.label != null -> "письма: ${query.period.label}"
+                    query.textQuery.isNotBlank() -> "поиск: ${query.textQuery}"
+                    query.unreadOnly -> "непрочитанные"
+                    else -> "последние письма"
+                }
+        )
+        val unread = unique.count { !it.seen }
+        sb.appendLine(
+            "Найдено: ${unique.size}" +
+                (if (unread > 0) " · непрочитанных: $unread" else "") +
+                if (offline) " · кэш" else ""
+        )
+        sb.appendLine()
+        val multipleDays = unique
+            .mapNotNull { envelopeDate(it) }
+            .map { dayLabel(it) }
+            .distinct()
+            .size > 1
+        var lastDay = ""
+        for (envelope in unique) {
+            val date = envelopeDate(envelope)
+            if (date != null && multipleDays) {
+                val day = dayLabel(date)
+                if (day != lastDay) {
+                    if (lastDay.isNotBlank()) sb.appendLine()
+                    sb.appendLine("**$day**")
+                    lastDay = day
+                }
+            }
+            val from = envelope.fromName.ifBlank { envelope.fromAddress }.ifBlank { "?" }
+            val subject = envelope.subject.ifBlank { "(без темы)" }
+            val time = date?.let {
+                SimpleDateFormat("HH:mm", Locale.getDefault()).format(it)
+            } ?: "--:--"
+            val accountSuffix = if (accounts.size > 1) {
+                " · " + (accountNames[envelope.accountId] ?: envelope.accountId)
+            } else ""
+            sb.appendLine(
+                "${if (envelope.seen) "📧" else "📩"} $time · $from — «$subject» · " +
+                    "uid=${envelope.uid}$accountSuffix"
+            )
+        }
+        val errors = reports.mapNotNull { it.second.error }
+        if (errors.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("⚠️ Не удалось обновить индекс: ${errors.first().take(200)}")
+        }
+        return SkillResult.Success(
+            message = sb.toString().trimEnd(),
+            data = mapOf(
+                "count" to unique.size,
+                "unread" to unread,
+                "source" to "index",
+                "cached" to offline,
+                "accounts" to accounts.size,
+                "sync_errors" to errors.size
+            )
+        )
+    }
+
+    private suspend fun digestEmails(
+        allAccounts: List<EmailAccount>,
+        account: EmailAccount?,
+        params: Map<String, Any>,
+        allRequested: Boolean,
+        explicitAccount: Boolean
+    ): SkillResult {
+        val now = Date()
+        val requestedDay = EmailQueryParser.parseDate(params["date"]?.toString(), now) ?: now
+        val start = EmailQueryParser.startOfDay(requestedDay)
+        val sameDay = EmailQueryParser.startOfDay(now).time == start.time
+        val end = if (sameDay) now else EmailQueryParser.endOfDay(requestedDay)
+        val accounts = if (allRequested || !explicitAccount) {
+            allAccounts
+        } else {
+            listOfNotNull(account)
+        }
+        val reports = accounts.map { acc ->
+            acc to runCatching { syncFolder(acc, "INBOX", 200) }
+                .getOrElse { error ->
+                    SyncReport(
+                        accountId = acc.id,
+                        folder = "INBOX",
+                        synced = 0,
+                        fullSync = false,
+                        syncedAt = 0,
+                        error = error.message ?: "sync failed"
+                    )
+                }
+        }
+        val groups = accounts.map { acc ->
+            val items = runCatching {
+                indexStore.query(
+                    EmailIndexFilter(
+                        accountIds = listOf(acc.id),
+                        folder = "INBOX",
+                        fromMs = start.time,
+                        toMs = end.time,
+                        limit = 100
+                    )
+                )
+            }.getOrElse { emptyList() }
+            EmailDigestBuilder.DigestGroup(
+                name = acc.displayName,
+                accountId = acc.id,
+                emails = items
+            )
+        }
+        val errors = reports.mapNotNull { it.second.error }
+        if (groups.all { it.emails.isEmpty() } && errors.isNotEmpty()) {
+            return SkillResult.Error(
+                message = "Не удалось прочитать почту: ${errors.first().take(200)}",
+                details = "Локальный индекс пуст, синхронизация не удалась."
+            )
+        }
+        val title = if (sameDay) {
+            "Почта за сегодня"
+        } else {
+            "Почта за " + SimpleDateFormat("dd.MM", Locale.getDefault()).format(requestedDay)
+        }
+        var message = EmailDigestBuilder.build(groups, title)
+        if (errors.isNotEmpty()) {
+            message += "\n\n⚠️ Не удалось обновить: ${errors.first().take(200)}"
+        }
+        val all = groups.flatMap { it.emails }
+        return SkillResult.Success(
+            message = message,
+            data = mapOf(
+                "count" to all.size,
+                "unread" to all.count { !it.seen },
+                "accounts" to accounts.size,
+                "source" to "index",
+                "sync_errors" to errors.size
+            )
+        )
+    }
+
+    private suspend fun syncFolder(account: EmailAccount, folderName: String, limit: Int): SyncReport {
+        val store = connectStore(account)
+        var openedFolder: Folder? = null
+        try {
+            val folder = store.getFolder(folderName)
+            openedFolder = folder
+            folder.open(Folder.READ_ONLY)
+            val uidFolder = folder as? UIDFolder
+                ?: return SyncReport(account.id, folderName, 0, false, 0, "папка не поддерживает UID")
+            val uidValidity = runCatching { uidFolder.uidValidity }.getOrDefault(0L)
+            val messageCount = folder.messageCount
+            val uidNext = runCatching { uidFolder.uidNext }.getOrDefault(0L)
+            val state = indexStore.dao.syncState(account.id, folderName)
+            val plan = EmailSyncPlanner.plan(
+                state = state,
+                uidValidity = uidValidity,
+                messageCount = messageCount,
+                uidNext = uidNext,
+                limit = limit
+            )
+            val now = System.currentTimeMillis()
+            val messages = if (plan.fullSync) {
+                if (messageCount <= 0 || plan.sequenceEnd < plan.sequenceStart) {
+                    emptyList()
+                } else {
+                    folder.getMessages(plan.sequenceStart, plan.sequenceEnd).toList()
+                }
+            } else {
+                uidFolder.getMessagesByUID(plan.startUid, UIDFolder.LASTUID).toList()
+            }
+            val items = fetchEnvelopes(account.id, folderName, folder, uidFolder, messages, now)
+            if (plan.fullSync) {
+                indexStore.dao.deleteFolder(account.id, folderName)
+            }
+            if (items.isNotEmpty()) {
+                indexStore.dao.upsert(items)
+            }
+            var maxUid = maxOf(state?.lastUid ?: 0L, items.maxOfOrNull { it.uid } ?: 0L)
+
+            // Флаги прочтения меняются вне приложения. Освежаем последние
+            // письма, чтобы счётчик непрочитанных не врал.
+            if (!plan.fullSync && messageCount > 0 &&
+                (state == null || now - state.lastSyncAt > 30_000L)
+            ) {
+                val recentStart = maxOf(1, messageCount - minOf(100, messageCount) + 1)
+                val recent = folder.getMessages(recentStart, messageCount).toList()
+                val recentItems = fetchEnvelopes(
+                    account.id,
+                    folderName,
+                    folder,
+                    uidFolder,
+                    recent,
+                    now
+                )
+                if (recentItems.isNotEmpty()) {
+                    indexStore.dao.upsert(recentItems)
+                    maxUid = maxOf(maxUid, recentItems.maxOfOrNull { it.uid } ?: 0L)
+                }
+            }
+            indexStore.dao.saveSyncState(
+                EmailSyncStateEntity(
+                    accountId = account.id,
+                    folder = folderName,
+                    uidValidity = uidValidity,
+                    lastUid = maxUid,
+                    lastSyncAt = now,
+                    messageCount = messageCount
+                )
+            )
+            return SyncReport(
+                accountId = account.id,
+                folder = folderName,
+                synced = items.size,
+                fullSync = plan.fullSync,
+                syncedAt = now
+            )
+        } catch (e: Exception) {
+            return SyncReport(
+                accountId = account.id,
+                folder = folderName,
+                synced = 0,
+                fullSync = false,
+                syncedAt = 0,
+                error = e.message ?: e.javaClass.simpleName
+            )
+        } finally {
+            runCatching { openedFolder?.takeIf { it.isOpen }?.close(false) }
+            runCatching { store.close() }
+        }
+    }
+
+    private fun fetchEnvelopes(
+        accountId: String,
+        folderName: String,
+        folder: Folder,
+        uidFolder: UIDFolder,
+        messages: List<Message>,
+        now: Long
+    ): List<EmailEnvelopeEntity> {
+        if (messages.isEmpty()) return emptyList()
+        val profile = FetchProfile().apply {
+            add(FetchProfile.Item.ENVELOPE)
+            add(FetchProfile.Item.FLAGS)
+            add(FetchProfile.Item.SIZE)
+            add(UIDFolder.FetchProfileItem.UID)
+        }
+        runCatching { folder.fetch(messages.toTypedArray(), profile) }
+        return messages.mapNotNull { msg ->
+            runCatching {
+                val uid = uidFolder.getUID(msg)
+                val subject = decodeHeader(msg.subject)
+                val from = msg.from?.firstOrNull()
+                val internet = from as? InternetAddress
+                val fromName = decodeHeader(internet?.personal)
+                val fromAddress = internet?.address ?: from?.toString().orEmpty()
+                val flags = runCatching { msg.flags }.getOrNull()
+                val received = runCatching { msg.receivedDate }.getOrNull()
+                    ?: runCatching { msg.sentDate }.getOrNull()
+                val sent = runCatching { msg.sentDate }.getOrNull() ?: received
+                val subjectLower = subject.lowercase().replace('ё', 'е')
+                val fromLower = "$fromName $fromAddress".lowercase().replace('ё', 'е')
+                EmailEnvelopeEntity(
+                    accountId = accountId,
+                    folder = folderName,
+                    uid = uid,
+                    messageId = runCatching { (msg as? MimeMessage)?.messageID }
+                        .getOrNull().orEmpty(),
+                    subject = subject,
+                    subjectLower = subjectLower,
+                    fromName = fromName,
+                    fromAddress = fromAddress,
+                    fromLower = fromLower,
+                    receivedAt = received?.time ?: 0L,
+                    sentAt = sent?.time ?: 0L,
+                    seen = flags?.contains(Flags.Flag.SEEN) == true,
+                    flagged = flags?.contains(Flags.Flag.FLAGGED) == true,
+                    hasAttachments = false,
+                    size = runCatching { msg.size.toLong() }.getOrDefault(0L),
+                    searchText = "$subjectLower $fromLower".trim(),
+                    updatedAt = now
+                )
+            }.getOrNull()
+        }
+    }
+
+    private fun envelopeDate(envelope: EmailEnvelopeEntity): Date? =
+        when {
+            envelope.receivedAt > 0 -> Date(envelope.receivedAt)
+            envelope.sentAt > 0 -> Date(envelope.sentAt)
+            else -> null
+        }
+
+    private fun listEmailsFromImap(account: EmailAccount, params: Map<String, Any>): SkillResult {
         val store = connectStore(account)
         try {
             val folderName = params["folder"]?.toString()?.trim()?.ifBlank { null } ?: "INBOX"

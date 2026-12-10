@@ -1068,5 +1068,9 @@
     <string name="skill_store_enabling">Testing…</string>
     <string name="skill_store_no_tests_warning">This skill has no tests.</string>
     <string name="skill_store_unsigned_warning">The skill is unsigned. Enable it only if you trust the code.</string>
+    <string name="email_settings_digest_title">Morning digest</string>
+    <string name="email_settings_digest_hint">Every day at 09:00: how many emails arrived, what is unread, by account. Change the time in Tasks.</string>
+    <string name="email_settings_digest_add">Create a 09:00 digest</string>
+    <string name="email_settings_digest_added">Task created. Change its time or toggle it in Tasks.</string>
 
 </resources>

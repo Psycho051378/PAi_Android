@@ -17,10 +17,12 @@ import com.pai.android.R
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.pai.android.agent.ScheduledTask
 import com.pai.android.agent.skills.EmailAccount
 import com.pai.android.agent.skills.EmailSkill
 import com.pai.android.ui.theme.PaiAmbientBackground
 import com.pai.android.ui.theme.PaiCard
+import dagger.hilt.android.EntryPointAccessors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,9 +32,21 @@ fun EmailSettingsScreen(
 ) {
     val context = LocalContext.current
     val skill = remember(emailSkill, context) { emailSkill ?: EmailSkill(context) }
+    val scheduler = remember(context) {
+        val activity = context as? android.app.Activity
+        activity?.let {
+            runCatching {
+                EntryPointAccessors.fromApplication(
+                    it.applicationContext,
+                    SchedulerEntryPoint::class.java
+                ).taskScheduler
+            }.getOrNull()
+        }
+    }
     var accounts by remember { mutableStateOf(skill.listAccounts()) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<EmailAccount?>(null) }
+    var digestAdded by remember { mutableStateOf(false) }
 
     PaiAmbientBackground {
     Scaffold(
@@ -89,7 +103,52 @@ fun EmailSettingsScreen(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
+
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        stringResource(R.string.email_settings_digest_title),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.email_settings_digest_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            scheduler?.addTask(
+                                ScheduledTask(
+                                    id = "email_morning_digest",
+                                    name = "Утренний дайджест почты",
+                                    prompt = "сделай утренний дайджест почты",
+                                    cronExpression = "09:00",
+                                    enabled = true,
+                                    createdAt = System.currentTimeMillis()
+                                )
+                            )
+                            digestAdded = true
+                        },
+                        enabled = scheduler != null && accounts.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.email_settings_digest_add))
+                    }
+                    if (digestAdded) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.email_settings_digest_added),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
 
             Button(
                 onClick = { showAddDialog = true },

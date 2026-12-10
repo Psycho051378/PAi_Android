@@ -1100,5 +1100,9 @@
     <string name="skill_store_enabling">Проверка…</string>
     <string name="skill_store_no_tests_warning">У навыка нет проверок.</string>
     <string name="skill_store_unsigned_warning">Навык без подписи. Включайте только если доверяете коду.</string>
+    <string name="email_settings_digest_title">Утренний дайджест</string>
+    <string name="email_settings_digest_hint">Ежедневно в 09:00: сколько писем пришло, что непрочитано, по аккаунтам. Время можно изменить в «Задачах».</string>
+    <string name="email_settings_digest_add">Создать дайджест на 09:00</string>
+    <string name="email_settings_digest_added">Задача создана. Время и включение — в разделе «Задачи».</string>
 
 </resources>

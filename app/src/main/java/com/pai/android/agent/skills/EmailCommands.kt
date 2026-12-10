@@ -18,6 +18,7 @@ object EmailCommands {
     const val ARCHIVE = "archive"
     const val MOVE = "move"
     const val DELETE = "delete"
+    const val DIGEST = "digest"
 
     private val sendAliases = setOf("send", "email_send", "forward", "email_forward")
     private val checkAliases = setOf("check", "email_check")
@@ -29,6 +30,9 @@ object EmailCommands {
     private val archiveAliases = setOf("archive", "email_archive")
     private val moveAliases = setOf("move", "email_move", "email_move_to")
     private val deleteAliases = setOf("delete", "email_delete", "trash", "email_trash")
+    private val digestAliases = setOf(
+        "digest", "email_digest", "email_summary", "morning_digest", "email_morning_digest"
+    )
 
     fun from(params: Map<String, Any>): String {
         val raw = (params["command"] ?: params["action"] ?: params["operation"])
@@ -50,6 +54,7 @@ object EmailCommands {
             in archiveAliases -> ARCHIVE
             in moveAliases -> MOVE
             in deleteAliases -> DELETE
+            in digestAliases -> DIGEST
             else -> raw
         }
     }
