@@ -1104,5 +1104,8 @@
     <string name="email_settings_digest_hint">Ежедневно в 09:00: сколько писем пришло, что непрочитано, по аккаунтам. Время можно изменить в «Задачах».</string>
     <string name="email_settings_digest_add">Создать дайджест на 09:00</string>
     <string name="email_settings_digest_added">Задача создана. Время и включение — в разделе «Задачи».</string>
+    <string name="skill_store_scratch_header">Черновики Python</string>
+    <string name="skill_store_scratch_empty">Временных скриптов нет.</string>
+    <string name="skill_store_scratch_title">Черновик</string>
 
 </resources>

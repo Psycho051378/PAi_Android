@@ -322,6 +322,27 @@ class AgentActionPolicy @Inject constructor() {
                     "исполнение сгенерированного кода"
                 ).copy(group = ActionGroup.CODE)
 
+            "python_scratch" -> when (command) {
+                "list", "inspect", "output" ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "просмотр scratch-скриптов")
+                "write", "fix", "discard", "delete" ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "черновик скрипта")
+                "promote", "save_skill" ->
+                    decision(
+                        StepEffect.IRREVERSIBLE,
+                        RiskLevel.CRITICAL,
+                        true,
+                        "закрепление scratch-скрипта как навыка"
+                    ).copy(group = ActionGroup.CODE)
+                else ->
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.HIGH,
+                        true,
+                        "запуск временного Python-скрипта"
+                    ).copy(group = ActionGroup.CODE)
+            }
+
             else -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "неизвестный навык — подтверждение")
         }
     }

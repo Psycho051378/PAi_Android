@@ -1309,6 +1309,7 @@ object AppModule {
         mcpClientManager: com.pai.android.agent.mcp.McpClientManager,
         pythonSkill: PythonSkill,
         skillForgeSkill: com.pai.android.agent.skills.SkillForgeSkill,
+        pythonScratchSkill: com.pai.android.agent.skills.PythonScratchSkill,
         emailSkill: EmailSkill,
         homeSkill: HomeSkill,
         appHelpSkill: com.pai.android.agent.skills.AppHelpSkill,
@@ -1365,6 +1366,7 @@ object AppModule {
         skillRegistry.register(appLaunchSkill)
         skillRegistry.register(pythonSkill)
         skillRegistry.register(skillForgeSkill)
+        skillRegistry.register(pythonScratchSkill)
         skillRegistry.register(emailSkill)
         skillRegistry.register(officeSkill)
         skillRegistry.register(researchSkill)

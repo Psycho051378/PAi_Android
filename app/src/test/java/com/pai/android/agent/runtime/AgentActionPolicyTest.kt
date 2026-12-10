@@ -108,6 +108,27 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `python scratch list is read but run and promote need approval`() {
+        val list = policy.classify("python_scratch", mapOf("command" to "list"))
+        assertEquals(StepEffect.READ, list.effect)
+        assertFalse(list.requiresApproval)
+
+        val run = policy.classify(
+            "python_scratch",
+            mapOf("command" to "run", "id" to "x")
+        )
+        assertEquals(StepEffect.EXTERNAL, run.effect)
+        assertTrue(run.requiresApproval)
+
+        val promote = policy.classify(
+            "python_scratch",
+            mapOf("command" to "promote", "id" to "x")
+        )
+        assertEquals(StepEffect.IRREVERSIBLE, promote.effect)
+        assertTrue(promote.requiresApproval)
+    }
+
+    @Test
     fun `deleting a file is irreversible and requires approval`() {
         val decision = policy.classify("file_system", mapOf("command" to "delete", "path" to "a.txt"))
         assertEquals(StepEffect.IRREVERSIBLE, decision.effect)

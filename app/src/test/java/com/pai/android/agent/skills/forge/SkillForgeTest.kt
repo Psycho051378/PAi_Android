@@ -34,6 +34,14 @@ class SkillForgeTest {
             manifest.signature == sign(manifest)
     }
 
+    private class FakeResearch : ForgeResearch {
+        override suspend fun research(goal: String): ForgeResearchResult =
+            ForgeResearchResult(
+                summary = "Official source: https://www.lme.com/en/data",
+                sources = listOf("https://www.lme.com/en/data")
+            )
+    }
+
     private class FakeStore : ForgeStore {
         var writtenManifest: SkillManifest? = null
         var writtenCode: String? = null
@@ -71,7 +79,7 @@ class SkillForgeTest {
         model: FakeModel,
         policy: FakePolicy = FakePolicy(ForgePolicyResult(true)),
         store: FakeStore = FakeStore()
-    ) = SkillForge(model, policy, FakeSigner(), store).let { forge ->
+    ) = SkillForge(model, policy, FakeSigner(), store, FakeResearch()).let { forge ->
         forge to runBlocking { forge.forge("узнать погоду") }
     }
 
@@ -99,8 +107,51 @@ class SkillForgeTest {
     }
 
     @Test
-    fun `policy failure prevents review and write`() {
-        val model = FakeModel(mutableListOf(Result.success(generationJson)))
+    fun `retries after reviewer rejection and succeeds on a later attempt`() {
+        val rejected = Result.success("""{"matches_goal":false,"reason":"использован прокси"}""")
+        val model = FakeModel(
+            mutableListOf(
+                Result.success(generationJson), rejected,
+                Result.success(generationJson), Result.success(reviewJson)
+            )
+        )
+        val store = FakeStore()
+        val (_, outcome) = forge(model, store = store)
+
+        assertTrue(outcome.success)
+        assertEquals(2, outcome.attempts.size)
+        assertTrue(outcome.message.contains("Попыток: 2"))
+        assertTrue(outcome.attempts.first().detail.contains("прокси"))
+        assertNotNull(store.writtenManifest)
+    }
+
+    @Test
+    fun `repairs invalid JSON and retries`() {
+        val model = FakeModel(
+            mutableListOf(
+                Result.success("not json at all"),
+                Result.success(generationJson),
+                Result.success(reviewJson)
+            )
+        )
+        val store = FakeStore()
+        val (_, outcome) = forge(model, store = store)
+
+        assertTrue(outcome.success)
+        assertEquals(2, outcome.attempts.size)
+        assertTrue(outcome.attempts.first().stage.contains("манифест"))
+        assertNotNull(store.writtenManifest)
+    }
+
+    @Test
+    fun `policy failure retries and prevents write`() {
+        val model = FakeModel(
+            mutableListOf(
+                Result.success(generationJson),
+                Result.success(generationJson),
+                Result.success(generationJson)
+            )
+        )
         val store = FakeStore()
         val (_, outcome) = forge(
             model,
@@ -110,16 +161,19 @@ class SkillForgeTest {
 
         assertFalse(outcome.success)
         assertTrue(outcome.message.contains("subprocess"))
-        assertEquals(1, model.prompts.size)
+        assertEquals(3, model.prompts.size)
+        assertEquals(3, outcome.attempts.size)
         assertNull(store.writtenManifest)
     }
 
     @Test
     fun `review rejection prevents write`() {
+        val rejected = Result.success("""{"matches_goal":false,"reason":"печатает константу"}""")
         val model = FakeModel(
             mutableListOf(
-                Result.success(generationJson),
-                Result.success("""{"matches_goal":false,"reason":"печатает константу"}""")
+                Result.success(generationJson), rejected,
+                Result.success(generationJson), rejected,
+                Result.success(generationJson), rejected
             )
         )
         val store = FakeStore()
@@ -127,6 +181,8 @@ class SkillForgeTest {
 
         assertFalse(outcome.success)
         assertTrue(outcome.message.contains("печатает константу"))
+        assertEquals(6, model.prompts.size)
+        assertEquals(3, outcome.attempts.size)
         assertNull(store.writtenManifest)
     }
 
@@ -135,12 +191,18 @@ class SkillForgeTest {
         val json = """
             {"id":"x","name":"X","description":"d","triggers":["x"],"code":"print(1)"}
         """.trimIndent()
-        val model = FakeModel(mutableListOf(Result.success(json)))
+        val model = FakeModel(
+            mutableListOf(
+                Result.success(json),
+                Result.success(json),
+                Result.success(json)
+            )
+        )
         val store = FakeStore()
         val (_, outcome) = forge(model, store = store)
 
         assertFalse(outcome.success)
-        assertEquals(1, model.prompts.size)
+        assertEquals(3, model.prompts.size)
         assertNull(store.writtenManifest)
     }
 
@@ -156,6 +218,61 @@ class SkillForgeTest {
     }
 
     @Test
+    fun `promote signs a tested scratch script`() {
+        val model = FakeModel(mutableListOf(Result.success(reviewJson)))
+        val store = FakeStore()
+        val forge = SkillForge(
+            model,
+            FakePolicy(ForgePolicyResult(true)),
+            FakeSigner(),
+            store,
+            FakeResearch()
+        )
+        val outcome = runBlocking {
+            forge.promote(
+                goal = "считать цены",
+                code = "print('ok')",
+                nameHint = "Price helper",
+                tests = listOf(com.pai.android.agent.skills.SkillTestCase("x", "ok")),
+                capabilities = emptyList()
+            )
+        }
+
+        assertTrue(outcome.success)
+        assertEquals(1, outcome.tests)
+        assertTrue(outcome.message.contains("scratchpad"))
+        assertEquals(1, model.prompts.size)
+        val manifest = store.writtenManifest
+        assertNotNull(manifest)
+        assertFalse(manifest!!.enabled)
+        assertEquals("sig-price_helper", manifest.signature)
+        assertEquals(1, manifest.tests.size)
+    }
+
+    @Test
+    fun `promote rejects a reviewer veto`() {
+        val model = FakeModel(
+            mutableListOf(
+                Result.success("""{"matches_goal":false,"reason":"не тот источник"}""")
+            )
+        )
+        val store = FakeStore()
+        val forge = SkillForge(
+            model,
+            FakePolicy(ForgePolicyResult(true)),
+            FakeSigner(),
+            store,
+            FakeResearch()
+        )
+        val outcome = runBlocking {
+            forge.promote("LME цены", "print('lg')", "LME")
+        }
+        assertFalse(outcome.success)
+        assertTrue(outcome.message.contains("не тот источник"))
+        assertNull(store.writtenManifest)
+    }
+
+    @Test
     fun `write failure is reported`() {
         val model = FakeModel(
             mutableListOf(Result.success(generationJson), Result.success(reviewJson))
@@ -165,7 +282,13 @@ class SkillForgeTest {
             override fun write(manifest: SkillManifest, code: String): String? = null
             override suspend fun remember(manifest: SkillManifest) = Unit
         }
-        val forge = SkillForge(model, FakePolicy(ForgePolicyResult(true)), FakeSigner(), store)
+        val forge = SkillForge(
+            model,
+            FakePolicy(ForgePolicyResult(true)),
+            FakeSigner(),
+            store,
+            FakeResearch()
+        )
         val outcome = runBlocking { forge.forge("узнать погоду") }
 
         assertFalse(outcome.success)

@@ -1072,5 +1072,8 @@
     <string name="email_settings_digest_hint">Every day at 09:00: how many emails arrived, what is unread, by account. Change the time in Tasks.</string>
     <string name="email_settings_digest_add">Create a 09:00 digest</string>
     <string name="email_settings_digest_added">Task created. Change its time or toggle it in Tasks.</string>
+    <string name="skill_store_scratch_header">Python scratch</string>
+    <string name="skill_store_scratch_empty">No temporary scripts.</string>
+    <string name="skill_store_scratch_title">Scratch script</string>
 
 </resources>

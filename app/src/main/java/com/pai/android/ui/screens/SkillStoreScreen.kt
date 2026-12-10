@@ -34,16 +34,17 @@ import kotlinx.coroutines.launch
 fun SkillStoreScreen(navController: NavHostController) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
-    val repository = remember(activity) {
+    val hiltEntry = remember(activity) {
         activity?.let {
             try {
-                val entry = EntryPointAccessors.fromApplication(
+                EntryPointAccessors.fromApplication(
                     it.applicationContext, SkillStoreEntryPoint::class.java
                 )
-                entry.externalSkillRepository
             } catch (e: Exception) { null }
         }
     }
+    val repository = hiltEntry?.externalSkillRepository
+    val scratchSkill = hiltEntry?.pythonScratchSkill
 
     var available by remember { mutableStateOf<List<SkillIndexEntry>>(emptyList()) }
     var installed by remember { mutableStateOf<List<SkillManifest>>(emptyList()) }
@@ -54,6 +55,13 @@ fun SkillStoreScreen(navController: NavHostController) {
     var reviewCode by remember { mutableStateOf<String?>(null) }
     var reviewError by remember { mutableStateOf<String?>(null) }
     var reviewBusy by remember { mutableStateOf(false) }
+    var scratchEntries by remember {
+        mutableStateOf<List<com.pai.android.agent.skills.PythonScratchSkill.ScratchEntry>>(emptyList())
+    }
+    var scratchView by remember {
+        mutableStateOf<com.pai.android.agent.skills.PythonScratchSkill.ScratchEntry?>(null)
+    }
+    var scratchCode by remember { mutableStateOf<String?>(null) }
     val reviewErrorFallback = stringResource(R.string.skill_store_review_error)
     val scope = rememberCoroutineScope()
 
@@ -70,6 +78,14 @@ fun SkillStoreScreen(navController: NavHostController) {
 
     LaunchedEffect(reviewSkill?.id) {
         reviewCode = reviewSkill?.let { skill -> repository?.readSkillCode(skill) }
+    }
+
+    LaunchedEffect(refreshTrigger, scratchSkill) {
+        scratchEntries = scratchSkill?.entries().orEmpty()
+    }
+
+    LaunchedEffect(scratchView?.id) {
+        scratchCode = scratchView?.let { entry -> scratchSkill?.read(entry.id) }
     }
 
     // Диалог подтверждения удаления
@@ -123,6 +139,44 @@ fun SkillStoreScreen(navController: NavHostController) {
                 }
             },
             onDismiss = { if (!reviewBusy) reviewSkill = null }
+        )
+    }
+
+    scratchView?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { scratchView = null },
+            title = { Text(stringResource(R.string.skill_store_scratch_title) + ": " + entry.id) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = scratchCode ?: "…",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = entry.id
+                    scratchView = null
+                    scratchCode = null
+                    scope.launch {
+                        scratchSkill?.discardById(id)
+                        scratchEntries = scratchSkill?.entries().orEmpty()
+                    }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { scratchView = null }) {
+                    Text(stringResource(R.string.skill_store_close))
+                }
+            }
         )
     }
 
@@ -288,6 +342,63 @@ fun SkillStoreScreen(navController: NavHostController) {
                             deletingSkill = skill
                         }
                     )
+                }
+
+                item {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.skill_store_scratch_header),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                if (scratchEntries.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.skill_store_scratch_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                items(scratchEntries) { entry ->
+                    PaiCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.id, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${entry.size} B",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = {
+                                scratchView = entry
+                                scratchCode = null
+                            }) {
+                                Text(
+                                    stringResource(R.string.skill_store_code),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    scratchSkill?.discardById(entry.id)
+                                    scratchEntries = scratchSkill?.entries().orEmpty()
+                                }
+                            }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.delete),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -678,4 +789,5 @@ private fun EmailAccountsDialog(
 @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
 interface SkillStoreEntryPoint {
     val externalSkillRepository: ExternalSkillRepository
+    val pythonScratchSkill: com.pai.android.agent.skills.PythonScratchSkill
 }

@@ -26,5 +26,9 @@ abstract class ForgeModule {
 
     @Binds
     @Singleton
+    abstract fun bindForgeResearch(impl: WebForgeResearch): ForgeResearch
+
+    @Binds
+    @Singleton
     abstract fun bindSkillSigner(impl: KeystoreSkillSigner): SkillSigner
 }

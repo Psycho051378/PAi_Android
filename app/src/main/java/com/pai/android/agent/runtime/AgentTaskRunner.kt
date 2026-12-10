@@ -295,6 +295,9 @@ class AgentTaskRunner @Inject constructor(
             }
         }
 
+        // Пользователь, разрешивший один запуск scratch-скрипта, разрешает
+        // итерации write/run/fix в рамках этой же задачи.
+        var scratchSessionApproved = false
         var index = startIndex
         while (index < activePlan.steps.size) {
             var spec = activePlan.steps[index]
@@ -314,6 +317,12 @@ class AgentTaskRunner @Inject constructor(
             }
 
             var decision = policy.classify(spec.skill, spec.params)
+            // Точное разрешение из фонового уведомления: только этот шаг,
+            // только в этом запуске. Повторный шаг с новым id спросит снова.
+            val preApproved = stepEntity.id in request.approvedStepIds
+            val scratchRun = spec.skill == "python_scratch" &&
+                spec.params["command"]?.toString()?.equals("run", ignoreCase = true) == true
+            if (preApproved && scratchRun) scratchSessionApproved = true
             val scoped = permissionResolver.decide(
                 skill = spec.skill,
                 params = spec.params,
@@ -325,10 +334,6 @@ class AgentTaskRunner @Inject constructor(
                 StepEffect.IRREVERSIBLE -> approvalSettings.autoApproveIrreversible
                 StepEffect.READ, StepEffect.LOCAL_WRITE -> false
             }
-            // Точное разрешение из фонового уведомления: только этот шаг,
-            // только в этом запуске. Повторный шаг с новым id спросит снова.
-            val preApproved = stepEntity.id in request.approvedStepIds
-
             // Явный DENY сильнее любого подтверждения и глобального авторежима.
             if (scoped?.effect == PermissionEffect.DENY) {
                 stepEntity = stepEntity.copy(
@@ -354,7 +359,9 @@ class AgentTaskRunner @Inject constructor(
                 )
             }
 
-            val needsApproval = when (scoped?.effect) {
+            val needsApproval = if (scratchRun && scratchSessionApproved) {
+                false
+            } else when (scoped?.effect) {
                 PermissionEffect.ALLOW -> false
                 PermissionEffect.ASK -> !preApproved
                 PermissionEffect.DENY -> false // обработан выше
@@ -396,6 +403,9 @@ class AgentTaskRunner @Inject constructor(
                         append(describe(spec))
                         scoped?.reason?.takeIf { it.isNotBlank() }?.let {
                             append("\nПравило: ").append(it)
+                        }
+                        if (scratchRun) {
+                            append("\nПодтверждение разрешит повторные запуски scratch в этой задаче.")
                         }
                     },
                     risk = decision.risk,
@@ -499,6 +509,7 @@ class AgentTaskRunner @Inject constructor(
                     )
                     return fail(currentTask, "Шаг ${spec.index + 1} отклонён пользователем", steps)
                 }
+                if (scratchRun) scratchSessionApproved = true
                 auditStep(
                     currentTask,
                     request,

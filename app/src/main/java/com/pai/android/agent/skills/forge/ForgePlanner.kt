@@ -41,43 +41,87 @@ object ForgePlanner {
 
     private val ALLOWED_CAPABILITIES = setOf("network", "files")
 
-    fun buildGenerationPrompt(goal: String, nameHint: String?): String = """
-        Create a small Python skill for an Android AI agent.
-        Goal: "${goal.take(2_000)}"
-        ${if (!nameHint.isNullOrBlank()) "Preferred id: $nameHint" else ""}
-
-        The script runs with a global variable `query` (the user request as a string).
-        It must print the result to stdout and be self-contained.
-        Use the standard library by default. Import `requests` only when the goal
-        explicitly needs the network, and then declare the "network" capability.
-        Never use subprocess, ctypes, eval, exec, __import__, os.system, os.popen,
-        file deletion, or dynamic imports.
-
-        Provide 1-5 realistic tests. `expected_contains` must be a short literal
-        that actually appears in the output for that input.
-
-        Return ONLY valid JSON:
-        {
-          "id": "snake_case_id",
-          "name": "human readable name",
-          "description": "what it does",
-          "triggers": ["specific keyword or short phrase"],
-          "capabilities": [],
-          "code": "print(...)",
-          "tests": [
-            {"input": "sample query", "expected_contains": "literal result fragment"}
-          ],
-          "smoke_input": "one sample query"
+    fun buildGenerationPrompt(
+        goal: String,
+        nameHint: String?,
+        previous: Draft? = null,
+        previousRaw: String? = null,
+        feedback: String? = null,
+        research: String? = null
+    ): String = buildString {
+        appendLine("Create a small Python skill for an Android AI agent.")
+        appendLine("Goal: \"${goal.take(2_000)}\"")
+        if (!nameHint.isNullOrBlank()) appendLine("Preferred id: $nameHint")
+        appendLine()
+        appendLine("The script runs with a global variable `query` (the user request as a string).")
+        appendLine("It must print the result to stdout and be self-contained.")
+        appendLine("Use the standard library by default. Import `requests` only when the goal")
+        appendLine("explicitly needs the network, and then declare the \"network\" capability.")
+        appendLine("Never use subprocess, ctypes, eval, exec, __import__, os.system, os.popen,")
+        appendLine("file deletion, or dynamic imports.")
+        appendLine()
+        appendLine("Research evidence (use it; do not invent a different data source):")
+        appendLine(research?.take(4_000)?.ifBlank { "(no research available)" } ?: "(no research available)")
+        appendLine()
+        appendLine("Critical sourcing rule: never substitute a different exchange, proxy or")
+        appendLine("fabricated reference data for the source named in the goal. If the official")
+        appendLine("source requires an API key or subscription, write a skill that reads the")
+        appendLine("configured endpoint/key and fails clearly when they are missing. Do not")
+        appendLine("pretend that COMEX, Yahoo, Stooq or another exchange is the requested source.")
+        appendLine()
+        appendLine("Provide 1-5 realistic tests. `expected_contains` must be a short literal")
+        appendLine("that actually appears in the output. Never assert a live price; assert the")
+        appendLine("schema, source name, units or an explicit missing-credentials message.")
+        appendLine()
+        if (!feedback.isNullOrBlank()) {
+            appendLine("Previous attempt was rejected. Fix exactly these issues:")
+            appendLine(feedback.take(3_000))
+            appendLine()
         }
-    """.trimIndent()
+        if (previous != null) {
+            appendLine("Previous code (repair it; do not repeat the same mistake):")
+            appendLine("```python")
+            appendLine(previous.code.take(6_000))
+            appendLine("```")
+            appendLine("Previous tests: " + previous.tests.joinToString("; ") { it.input + " => " + it.expectedContains })
+            appendLine()
+        }
+        if (!previousRaw.isNullOrBlank()) {
+            appendLine("Previous raw response (convert it to the required JSON if it was close):")
+            appendLine(previousRaw.take(6_000))
+            appendLine()
+        }
+        appendLine("Return ONLY valid JSON:")
+        appendLine("""
+            {
+              "id": "snake_case_id",
+              "name": "human readable name",
+              "description": "what it does",
+              "triggers": ["specific keyword or short phrase"],
+              "capabilities": [],
+              "code": "print(...)",
+              "tests": [
+                {"input": "sample query", "expected_contains": "literal result fragment"}
+              ],
+              "smoke_input": "one sample query"
+            }
+        """.trimIndent())
+    }
 
-    fun buildReviewPrompt(goal: String, draft: Draft): String = buildString {
-        appendLine("Ты строгий ревьюер навыка мобильного агента.")
+    fun buildReviewPrompt(
+        goal: String,
+        draft: Draft,
+        research: String? = null,
+        attempt: Int = 1
+    ): String = buildString {
+        appendLine("Ты строгий ревьюер навыка мобильного агента. Попытка $attempt.")
         appendLine("Цель пользователя: ${goal.take(2_000)}")
         appendLine("Навык: ${draft.name} (${draft.id})")
         appendLine("Описание: ${draft.description}")
         appendLine("Триггеры: ${draft.triggers.joinToString(", ")}")
         appendLine("Capabilities: ${draft.capabilities.ifEmpty { listOf("none") }.joinToString(", ")}")
+        appendLine("Research evidence:")
+        appendLine(research?.take(3_000)?.ifBlank { "(no research available)" } ?: "(no research available)")
         appendLine("Тесты:")
         draft.tests.forEach { test ->
             appendLine("- input=${test.input.take(300)}; expected_contains=${test.expectedContains}")
@@ -89,6 +133,11 @@ object ForgePlanner {
         appendLine("```")
         appendLine()
         appendLine("Реши, действительно ли код выполняет цель, а не имитирует её.")
+        appendLine("If the official source requires credentials and the code clearly reports")
+        appendLine("missing credentials instead of substituting another exchange, accept it:")
+        appendLine("an honest configuration requirement matches the goal better than fake data.")
+        appendLine("Reject proxies, wrong exchanges, wrong units, static fallback values and")
+        appendLine("claims that the source is the requested one when it is not.")
         appendLine("Return ONLY JSON: {\"matches_goal\": true|false, \"reason\": \"...\"}")
     }
 
