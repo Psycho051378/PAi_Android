@@ -38,6 +38,12 @@ class SkillForge @Inject constructor(
 
     suspend fun forge(goal: String, nameHint: String? = null): ForgeOutcome = withContext(Dispatchers.IO) {
         if (goal.isBlank()) return@withContext ForgeOutcome(false, "Пустая цель навыка")
+        if (!PythonSkill.enabled) {
+            return@withContext ForgeOutcome(
+                false,
+                "Python выключен в разделе «Навыки». Включите его, чтобы создавать Python-навыки."
+            )
+        }
 
         val response = aiRepository.sendMessage(
             messages = listOf(Message.createUserMessage("skill_forge", buildPrompt(goal, nameHint))),

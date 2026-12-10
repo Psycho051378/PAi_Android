@@ -28,6 +28,9 @@ class ExternalSkillAdapter(
     }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
+        if (!manifest.enabled) {
+            return@withContext SkillResult.Error("Навык «${manifest.name}» выключен в разделе «Навыки».")
+        }
         try {
             val query = params["query"] as? String ?: params["q"] as? String ?: ""
             val skipPattern = if (manifest.skip_words.isNotEmpty()) manifest.skip_words.joinToString("|") { Regex.escape(it) } else ""

@@ -37,6 +37,14 @@ class PythonSkill @Inject constructor(
         return false
     }
 override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
+        // canHandle проверяется только при выборе навыка; внешние Python-навыки
+        // и другие прямые вызовы обходят его, поэтому выключенный Python
+        // должен останавливать и execute.
+        if (!enabled) {
+            return@withContext SkillResult.Error(
+                "Python выключен в разделе «Навыки». Включите его, чтобы запускать Python-навыки."
+            )
+        }
         try {
             if (!initialized) { initPy() }
             if (initError != null)
