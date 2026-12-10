@@ -53,7 +53,7 @@ class AgentStepExecutor @Inject constructor(
                     "project_test" -> executeProjectTest(params, request)
                     "ai_chat" -> executeChat(step, params, request)
                     "agent_query" -> executeLegacy(step, params, request)
-                    else -> executeSkill(step.skill, params)
+                    else -> executeSkill(step.skill, params, request)
                 }
             }
         } catch (e: CancellationException) {
@@ -674,16 +674,24 @@ class AgentStepExecutor @Inject constructor(
 
     private suspend fun executeSkill(
         skillName: String,
-        params: Map<String, Any>
+        params: Map<String, Any>,
+        request: AgentRunRequest
     ): StepExecution {
+        // External-навыку всегда доступен исходный запрос: планировщик мог
+        // подставить пример/тестовый input из описания вместо реального текста.
+        val effectiveParams = if (skillName.startsWith("ext_")) {
+            params + ("_original_query" to request.query)
+        } else {
+            params
+        }
         val directSkill = skillRegistry.getSkill(skillName)
         if (directSkill != null) {
-            return mapSkillResult(directSkill.execute(params))
+            return mapSkillResult(directSkill.execute(effectiveParams))
         }
 
         val tool = toolRegistry.getTool(skillName)
         if (tool != null) {
-            return mapSkillResult(ToolSkillAdapter(tool).execute(params))
+            return mapSkillResult(ToolSkillAdapter(tool).execute(effectiveParams))
         }
 
         return StepExecution(

@@ -32,7 +32,13 @@ class ExternalSkillAdapter(
             return@withContext SkillResult.Error("Навык «${manifest.name}» выключен в разделе «Навыки».")
         }
         try {
-            val query = params["query"] as? String ?: params["q"] as? String ?: ""
+            val rawQuery = params["query"] as? String ?: params["q"] as? String ?: ""
+            val query = SkillQueryResolver.resolve(
+                rawQuery = rawQuery,
+                originalQuery = params["_original_query"]?.toString().orEmpty(),
+                testInputs = manifest.tests.map { it.input },
+                description = manifest.description
+            )
             val skipPattern = if (manifest.skip_words.isNotEmpty()) manifest.skip_words.joinToString("|") { Regex.escape(it) } else ""
             var cleanQuery = if (skipPattern.isNotEmpty()) query.replace(Regex("(?i)(" + skipPattern + ")\\s*"), "").trim() else query.trim()
             val searchQuery = if (cleanQuery.length < 3) query else cleanQuery

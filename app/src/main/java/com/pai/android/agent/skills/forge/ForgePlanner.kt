@@ -101,7 +101,7 @@ object ForgePlanner {
             {
               "id": "snake_case_id",
               "name": "human readable name",
-              "description": "what it does",
+              "description": "what it does; no examples or test values",
               "triggers": ["specific keyword or short phrase"],
               "capabilities": [],
               "tests": [

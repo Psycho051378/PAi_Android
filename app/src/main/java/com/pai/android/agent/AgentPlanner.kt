@@ -288,6 +288,7 @@ RULES:
 61. For a recurring morning email digest ("каждое утро в 9", "daily at 8"), use task_scheduler with command=add, task_time, and task_prompt="сделай утренний дайджест почты". The scheduled run should use email command=email_digest, not a fresh web/AI answer.
 62. When no dedicated skill/tool covers a computational, parsing or data task, use python_scratch: write a small script, run it, inspect stdout/errors, fix and run again. Keep it temporary; discard when done or promote it if the user wants a reusable skill. Do NOT use python_scratch for screen/app actions when device_ui exists, for sending messages, or for anything a built-in skill already handles. Network/files in scratch require allow_network/allow_files.
 63. skill_forge is iterative by design: if it reports rejected attempts, relay the actual reasons and the needed source/credentials. Never silently replace a requested data source with a proxy or claim a failed skill was created. If the official source requires an API key/subscription, ask for it or create a skill that reports missing access honestly.
+64. For ext_* skills pass params.query = the original user request. Never copy an example or test input from the skill description/manifest (for example, a converter's sample "10 miles") as the query. The runtime falls back to the original request if a test input is repeated, but the plan should be correct on its own.
 
 EXAMPLES:
 {"requires_planning":false,"steps":[{"skill":"weather","params":{"command":"weather","city":"Moscow","days":3}}],"reasoning":"Simple weather query"}
