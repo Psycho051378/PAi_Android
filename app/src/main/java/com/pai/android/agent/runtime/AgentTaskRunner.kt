@@ -685,7 +685,7 @@ class AgentTaskRunner @Inject constructor(
 
                 return fail(
                     currentTask,
-                    "Шаг ${spec.index + 1} не подтверждён: $failureText",
+                    "Шаг ${spec.index + 1} не выполнен: $failureText",
                     steps
                 )
             }
