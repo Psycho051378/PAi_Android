@@ -513,10 +513,18 @@ object DeviceUiController {
     private fun isRelevant(node: AccessibilityNodeInfo): Boolean {
         val text = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        return text.isNotEmpty() || desc.isNotEmpty() ||
+        val hint = hintText(node)
+        return text.isNotEmpty() || desc.isNotEmpty() || hint.isNotEmpty() ||
             node.isClickable || node.isEditable || node.isScrollable ||
             node.isCheckable || node.isPassword || node.isFocused
     }
+
+    private fun hintText(node: AccessibilityNodeInfo): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            node.hintText?.toString()?.trim().orEmpty()
+        } else {
+            ""
+        }
 
     private fun nodeLine(node: AccessibilityNodeInfo, index: Int): String {
         val rawText = if (node.isPassword) {
@@ -526,7 +534,8 @@ object DeviceUiController {
         }
         val text = rawText.take(90)
         val desc = node.contentDescription?.toString()?.trim().orEmpty().take(70)
-        val label = listOf(text, desc)
+        val hint = hintText(node).take(60)
+        val label = listOf(text, desc, hint)
             .filter { it.isNotBlank() }
             .distinct()
             .joinToString(" / ")
@@ -554,11 +563,13 @@ object DeviceUiController {
             else -> node.text?.toString()?.trim().orEmpty().take(160)
         }
         val desc = node.contentDescription?.toString()?.trim().orEmpty().take(100)
+        val hint = hintText(node).take(100)
         val rect = Rect().also { node.getBoundsInScreen(it) }
         return JSONObject().apply {
             put("i", index)
             if (text.isNotEmpty()) put("text", text)
             if (desc.isNotEmpty()) put("desc", desc)
+            if (hint.isNotEmpty()) put("hint", hint)
             put("class", node.className?.toString()?.substringAfterLast('.') ?: "")
             node.viewIdResourceName?.substringAfterLast('/')?.let {
                 if (it.isNotBlank()) put("id", it)
@@ -746,6 +757,7 @@ object DeviceUiController {
     private fun nodeValues(node: AccessibilityNodeInfo): List<String> = buildList {
         node.text?.toString()?.let { add(it) }
         node.contentDescription?.toString()?.let { add(it) }
+        hintText(node).takeIf { it.isNotBlank() }?.let { add(it) }
         node.viewIdResourceName?.substringAfterLast('/')?.let { add(it) }
         node.className?.toString()?.substringAfterLast('.')?.let { add(it) }
     }
@@ -756,9 +768,10 @@ object DeviceUiController {
     private fun describeNode(node: AccessibilityNodeInfo): String {
         val text = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val hint = hintText(node)
         val id = node.viewIdResourceName?.substringAfterLast('/').orEmpty()
         val cls = node.className?.toString()?.substringAfterLast('.').orEmpty()
-        return listOf(text, desc, id, cls).firstOrNull { it.isNotBlank() } ?: "элемент"
+        return listOf(text, desc, hint, id, cls).firstOrNull { it.isNotBlank() } ?: "элемент"
     }
 
     private fun notFoundMessage(
@@ -773,13 +786,51 @@ object DeviceUiController {
         } else {
             "Активное окно: ${active.ifBlank { activePackage }} ($activePackage)."
         }
+        val hints = candidateHints(service, target)
+        val hintText = if (hints.isNotBlank()) "\n$hints" else ""
         return if (index != null) {
             "Элемент с индексом $index не найден. $activeText " +
-                "Сделайте новый snapshot; если это не целевое приложение — откройте его."
+                "Сделайте новый snapshot; если это не целевое приложение — откройте его. $hintText"
         } else {
             "Элемент «${target.orEmpty()}» не найден. $activeText " +
-                "Сделайте новый snapshot; если список длинный — используйте поиск или прокрутку."
+                "Сделайте новый snapshot; если список длинный — используйте поиск или прокрутку. $hintText"
         }
+    }
+
+    private fun candidateHints(service: AccessibilityService, target: String?): String {
+        val root = activeRoot(service) ?: return ""
+        val nodes = collectRelevantNodes(root, 160)
+        if (nodes.isEmpty()) return ""
+        val tokens = UiTextMatcher.tokens(target.orEmpty())
+        val hints = mutableListOf<AccessibilityNodeInfo>()
+
+        // Поля ввода важнее всего: в мессенджере это поле сообщения.
+        nodes.filter { it.isEditable }.take(4).forEach { hints.add(it) }
+
+        nodes.filter { node ->
+            if (!node.isClickable) return@filter false
+            val values = nodeValues(node).map { UiTextMatcher.normalize(it) }
+            values.any { value ->
+                tokens.any { token -> token.length >= 3 && value.contains(token) } ||
+                    value.contains("send") || value.contains("отправ") ||
+                    value.contains("сообщ") || value.contains("message") ||
+                    value.contains("reply") || value.contains("ответ")
+            }
+        }.take(6).forEach { hints.add(it) }
+
+        if (hints.isEmpty()) {
+            nodes.filter { it.isClickable }.take(6).forEach { hints.add(it) }
+        }
+        if (hints.isEmpty()) return ""
+
+        val unique = hints.distinctBy { System.identityHashCode(it) }.take(8)
+        return buildString {
+            appendLine("Похожие элементы (можно использовать как target/index):")
+            unique.forEach { node ->
+                val index = nodes.indexOfFirst { it === node }
+                appendLine(if (index >= 0) nodeLine(node, index) else nodeLine(node, 0))
+            }
+        }.trimEnd()
     }
 
     private fun appLabel(service: AccessibilityService, packageName: String): String = try {

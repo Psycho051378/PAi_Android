@@ -39,8 +39,9 @@ class EmailSkill @Inject constructor(
 
     override val name: String = "email"
     override val description: String =
-        "Check, search, read and send email via IMAP/SMTP. email_list supports periods " +
-            "such as today/yesterday/last 7 days and explicit dates; headers are MIME-decoded."
+        "Check, search, read and send email via IMAP/SMTP. email_list accepts structured " +
+            "filters: date_from/date_to (YYYY-MM-DD), sender, subject, unread_only, folder, " +
+            "account_id, plus natural-language periods. Headers are MIME-decoded."
 
     // Account JSON is encrypted with the Android Keystore before it reaches SharedPreferences.
     // Legacy plaintext values are migrated on first read.
@@ -109,9 +110,18 @@ class EmailSkill @Inject constructor(
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
         try {
             val command = EmailCommands.from(params)
-            // Always use the first configured account (ignore wrong account names)
             val allAccounts = getAccounts()
-            val account = allAccounts.firstOrNull()
+            val accountSelector = (params["account_id"] ?: params["account"])
+                ?.toString()?.trim().orEmpty()
+            val account = if (accountSelector.isBlank()) {
+                allAccounts.firstOrNull()
+            } else {
+                allAccounts.firstOrNull {
+                    it.id.equals(accountSelector, ignoreCase = true) ||
+                        it.displayName.equals(accountSelector, ignoreCase = true) ||
+                        it.username.equals(accountSelector, ignoreCase = true)
+                } ?: allAccounts.firstOrNull()
+            }
 
             if (account == null) {
                 return@withContext SkillResult.Error(
@@ -216,13 +226,42 @@ class EmailSkill @Inject constructor(
     private fun listEmails(account: EmailAccount, params: Map<String, Any>): SkillResult {
         val store = connectStore(account)
         try {
-            val inbox = store.getFolder("INBOX")
+            val folderName = params["folder"]?.toString()?.trim()?.ifBlank { null } ?: "INBOX"
+            val inbox = store.getFolder(folderName)
             inbox.open(Folder.READ_ONLY)
 
             val searchQuery = params["query"]?.toString()?.trim() ?: ""
             val now = Date()
-            val period = EmailQueryParser.parsePeriod(searchQuery, now)
-            val textQuery = EmailQueryParser.textQuery(searchQuery, now)
+            val fromParam = EmailQueryParser.parseDate(params["date_from"]?.toString(), now)
+            val toParam = EmailQueryParser.parseDate(params["date_to"]?.toString(), now)
+            val paramPeriod = if (fromParam != null || toParam != null) {
+                EmailQueryParser.Period(
+                    start = fromParam?.let { EmailQueryParser.startOfDay(it) } ?: Date(0),
+                    end = toParam?.let { EmailQueryParser.endOfDay(it) } ?: now,
+                    label = buildString {
+                        append("с ")
+                        append(fromParam?.let { SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(it) } ?: "начала")
+                        append(" по ")
+                        append(toParam?.let { SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(it) } ?: "сегодня")
+                    },
+                    matched = ""
+                )
+            } else null
+            val period = paramPeriod ?: EmailQueryParser.parsePeriod(searchQuery, now)
+            val senderFilter = params["sender"]?.toString()?.trim().orEmpty()
+            val subjectFilter = params["subject"]?.toString()?.trim().orEmpty()
+            val textQuery = buildList {
+                if (senderFilter.isNotBlank()) add(senderFilter)
+                if (subjectFilter.isNotBlank()) add(subjectFilter)
+                val parsed = EmailQueryParser.textQuery(searchQuery, now)
+                if (parsed.isNotBlank()) add(parsed)
+            }.joinToString(" ").trim()
+            val unreadOnly = when (val value = params["unread_only"]) {
+                is Boolean -> value
+                is Number -> value.toInt() != 0
+                else -> value?.toString()?.trim()?.lowercase()
+                    ?.let { it in setOf("true", "1", "yes", "on") } == true
+            }
             val defaultLimit = when {
                 period != null -> 40
                 textQuery.isNotBlank() -> 30
@@ -232,6 +271,7 @@ class EmailSkill @Inject constructor(
             val limit = rawLimit.coerceIn(1, 100)
 
             val total = inbox.messageCount
+            val windowLimit = if (period != null || textQuery.isNotBlank() || unreadOnly) 500 else 300
             val candidates: List<Message> = if (period != null &&
                 period.start.before(Date(now.time - 45L * 24 * 3_600_000L))
             ) {
@@ -245,12 +285,12 @@ class EmailSkill @Inject constructor(
                         )
                     ).toList()
                 }.getOrElse {
-                    val window = minOf(total, 300)
+                    val window = minOf(total, windowLimit)
                     val start = maxOf(1, total - window + 1)
                     inbox.getMessages(start, total).toList()
                 }
             } else {
-                val window = minOf(total, 300)
+                val window = minOf(total, windowLimit)
                 val start = maxOf(1, total - window + 1)
                 inbox.getMessages(start, total).toList()
             }
@@ -261,6 +301,7 @@ class EmailSkill @Inject constructor(
                     val periodOk = period == null || (date != null &&
                         !date.before(period.start) && !date.after(period.end))
                     if (!periodOk) return@filter false
+                    if (unreadOnly && msg.flags.contains(Flags.Flag.SEEN)) return@filter false
                     if (textQuery.isBlank()) return@filter true
                     matchesEmailQuery(textQuery, msg)
                 }
@@ -270,10 +311,13 @@ class EmailSkill @Inject constructor(
             val sb = StringBuilder()
             val rangeLabel = period?.label
             sb.appendLine(
-                "📧 **${account.displayName}** — " +
+                "📧 **${account.displayName}**" +
+                    if (folderName != "INBOX") " · $folderName" else "" +
+                    " — " +
                     when {
                         rangeLabel != null -> "письма: $rangeLabel"
                         textQuery.isNotBlank() -> "поиск: $textQuery"
+                        unreadOnly -> "непрочитанные"
                         else -> "последние письма"
                     }
             )
@@ -337,7 +381,9 @@ class EmailSkill @Inject constructor(
                     "returned" to resultMessages.size,
                     "unread" to unread,
                     "period" to (period?.label ?: ""),
-                    "query" to textQuery
+                    "query" to textQuery,
+                    "folder" to folderName,
+                    "unread_only" to unreadOnly
                 )
             )
         } finally {

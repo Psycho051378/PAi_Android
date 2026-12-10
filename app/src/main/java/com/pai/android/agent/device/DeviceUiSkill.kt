@@ -25,8 +25,10 @@ class DeviceUiSkill @Inject constructor(
             "window, click elements by text/description/id, type into fields, scroll, swipe, tap, " +
             "press back/home/recents, wait for text, take a screenshot. Use snapshot before acting; " +
             "pass package=<pkg> to verify the target app is foreground. If an element is not found, " +
-            "take a fresh snapshot, use the app's search field or scroll; do not repeat the same " +
-            "target blindly. In a user-facing reply, summarize the screen and show only the " +
+            "take a fresh snapshot, use the app's search field or scroll; the error lists similar " +
+            "editable/clickable elements. Never invent labels like Message or Send; use only text " +
+            "from the snapshot. For a text field without a label, call type without a target. " +
+            "In a user-facing reply, summarize the screen and show only the " +
             "relevant elements; never paste the entire raw snapshot. Passwords are blocked; ask " +
             "the user before purchases, deletions, sending money or messages."
 

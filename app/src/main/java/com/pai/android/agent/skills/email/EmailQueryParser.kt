@@ -208,6 +208,45 @@ object EmailQueryParser {
             }
     }
 
+    fun parseDate(raw: String?, now: Date = Date()): Date? {
+        val value = raw?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        val patterns = listOf(
+            "yyyy-MM-dd" to value,
+            "dd.MM.yyyy" to value,
+            "dd.MM" to "$value.${Calendar.getInstance().apply { time = now }.get(Calendar.YEAR)}"
+        )
+        for ((pattern, candidate) in patterns) {
+            val date = runCatching {
+                SimpleDateFormat(pattern, Locale.ROOT).apply { isLenient = false }.parse(candidate)
+            }.getOrNull()
+            if (date != null) return date
+        }
+        return null
+    }
+
+    fun endOfDay(date: Date): Date {
+        val cal = Calendar.getInstance().apply {
+            time = date
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }
+        return cal.time
+    }
+
+    fun startOfDay(date: Date): Date {
+        val cal = Calendar.getInstance().apply {
+            time = date
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return cal.time
+    }
+
     private fun dayPeriod(
         date: Date,
         label: String,
