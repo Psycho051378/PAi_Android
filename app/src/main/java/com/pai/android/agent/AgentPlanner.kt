@@ -326,6 +326,8 @@ EXAMPLES:
 
 {"requires_planning":false,"steps":[{"skill":"memory","params":{"command":"save_fact","category":"locations","key":"home_address","value":"г.Петергоф, ул. Парковая д.16"}}],"reasoning":"Save home address for later routes"}
 
+{"requires_planning":false,"steps":[{"skill":"audio","params":{"command":"transcribe_file","path":"<exact audio path from [ФАЙЛЫ ИЗ ДИАЛОГА]>"}}],"reasoning":"The user points to an existing recording; transcribe_file reads that file instead of opening the microphone"}
+
 {"requires_planning":true,"steps":[{"skill":"memory","params":{"command":"save_fact","category":"preferences","key":"favorite_band","value":"Nirvana"},"result_as":"saved"},{"skill":"ai_chat","params":{"query":"User shared their favorite band. Respond warmly acknowledging this preference."}}],"reasoning":"Save the band preference, then respond warmly"}
 
 Пользовательский запрос:
