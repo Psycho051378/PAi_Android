@@ -1,6 +1,14 @@
 package com.pai.android.agent.mcp
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.pai.android.MainActivity
 import com.pai.android.agent.ContextEngine
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.SkillResult
@@ -104,6 +112,7 @@ class McpServerController @Inject constructor(
             acceptThread = thread(name = "mcp-server-accept", isDaemon = true) {
                 acceptLoop(socket)
             }
+            postStatusNotification(socket.localPort, exposeLan)
             Result.success(status())
         } catch (e: Exception) {
             serverSocket = null
@@ -118,6 +127,7 @@ class McpServerController @Inject constructor(
         runCatching { socket.close() }
         acceptThread = null
         bindLan = false
+        cancelStatusNotification()
         return true
     }
 
@@ -490,6 +500,66 @@ class McpServerController @Inject constructor(
         else -> value
     }
 
+    private fun postStatusNotification(port: Int, bindLan: Boolean) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            manager.getNotificationChannel(CHANNEL_ID) == null
+        ) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "PAI MCP server",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Показывает, что MCP-сервер телефона запущен"
+                    setShowBadge(false)
+                }
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getBroadcast(
+            context,
+            NOTIFICATION_ID + 1,
+            Intent(context, McpServerStopReceiver::class.java).apply {
+                action = McpServerStopReceiver.ACTION_STOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val endpoint = "http://${if (bindLan) "0.0.0.0" else "127.0.0.1"}:$port/mcp"
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("PAI MCP-сервер работает")
+            .setContentText(endpoint)
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "$endpoint\nТолько read-only инструменты. Токен: Настройки → MCP."
+                )
+            )
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(open)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Остановить", stop)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun cancelStatusNotification() {
+        runCatching {
+            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+        }
+    }
+
     private fun loadToken(): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cipher = SecretCipher()
@@ -519,6 +589,8 @@ class McpServerController @Inject constructor(
         private const val MAX_TEXT = 20_000
         private const val PREFS = "mcp_server"
         private const val KEY_TOKEN = "token"
+        private const val CHANNEL_ID = "mcp_server_status"
+        private const val NOTIFICATION_ID = 7301
 
         /**
          * Явный allowlist вместо «все READ-навыки»: новый чувствительный

@@ -1,5 +1,6 @@
 package com.pai.android.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,10 +73,13 @@ import com.pai.android.agent.mcp.McpServerView
 import com.pai.android.agent.mcp.McpToolInfo
 import com.pai.android.presentation.mcp.McpServersViewModel
 import com.pai.android.presentation.mcp.McpToolTestUi
+import com.pai.android.presentation.mcp.PhoneMcpServerUi
 import com.pai.android.ui.theme.PaiAmbientBackground
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,7 +91,17 @@ fun McpServersScreen(navController: NavController) {
     var editorConfig by remember { mutableStateOf<McpServerConfig?>(null) }
     var editorOpen by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<McpServerView?>(null) }
+    var lanConfirm by remember { mutableStateOf(false) }
+    var phoneToken by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     val dateFormat = remember { SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()) }
+
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            viewModel.refreshPhoneServerStatus()
+            delay(2_000)
+        }
+    }
 
     LaunchedEffect(state.message, state.error) {
         val text = state.error ?: state.message ?: return@LaunchedEffect
@@ -148,6 +163,38 @@ fun McpServersScreen(navController: NavController) {
                             modifier = Modifier.padding(16.dp)
                         )
                     }
+                }
+
+                item {
+                    PhoneMcpServerCard(
+                        server = state.phoneServer,
+                        tokenVisible = phoneToken != null,
+                        token = phoneToken,
+                        onToggleToken = {
+                            phoneToken = if (phoneToken == null) {
+                                viewModel.currentPhoneServerToken()
+                            } else {
+                                null
+                            }
+                        },
+                        onCopyToken = {
+                            val token = viewModel.currentPhoneServerToken()
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(
+                                android.content.ClipData.newPlainText("PAI MCP token", token)
+                            )
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.mcp_phone_token_copied),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onStart = { viewModel.startPhoneServer(bindLan = false) },
+                        onStartLan = { lanConfirm = true },
+                        onStop = viewModel::stopPhoneServer,
+                        onRefresh = viewModel::refreshPhoneServerStatus
+                    )
                 }
 
                 item {
@@ -254,12 +301,176 @@ fun McpServersScreen(navController: NavController) {
         )
     }
 
+    if (lanConfirm) {
+        AlertDialog(
+            onDismissRequest = { lanConfirm = false },
+            title = { Text(stringResource(R.string.mcp_phone_lan_confirm_title)) },
+            text = { Text(stringResource(R.string.mcp_phone_lan_confirm_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        lanConfirm = false
+                        viewModel.startPhoneServer(bindLan = true)
+                    }
+                ) {
+                    Text(stringResource(R.string.mcp_phone_lan_start))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { lanConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
     toolTest?.let { test ->
         McpToolTestDialog(
             test = test,
             onDismiss = viewModel::closeToolTest,
             onRun = { arguments -> viewModel.runToolTest(test.tool, arguments) }
         )
+    }
+}
+
+@Composable
+private fun PhoneMcpServerCard(
+    server: PhoneMcpServerUi,
+    tokenVisible: Boolean,
+    token: String?,
+    onToggleToken: () -> Unit,
+    onCopyToken: () -> Unit,
+    onStart: () -> Unit,
+    onStartLan: () -> Unit,
+    onStop: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    val statusColor = if (server.running) {
+        MaterialTheme.colorScheme.tertiary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+        ),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.mcp_phone_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onRefresh, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = "● " + stringResource(
+                    if (server.running) R.string.mcp_phone_running
+                    else R.string.mcp_phone_stopped
+                ) + if (server.running) {
+                    " · ${server.requests} " +
+                        stringResource(R.string.mcp_phone_requests).lowercase()
+                } else {
+                    ""
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = statusColor
+            )
+            Text(
+                text = stringResource(R.string.mcp_phone_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (server.running) {
+                Text(
+                    text = stringResource(R.string.mcp_phone_endpoint) + ": " +
+                        "http://" +
+                        (if (server.bindLan) "0.0.0.0" else "127.0.0.1") +
+                        ":${server.port}/mcp",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = stringResource(R.string.mcp_phone_token) + ": " +
+                        if (tokenVisible) {
+                            token.orEmpty()
+                        } else {
+                            server.tokenMasked
+                        },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onToggleToken) {
+                        Icon(
+                            if (tokenVisible) Icons.Default.VisibilityOff
+                            else Icons.Default.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            stringResource(
+                                if (tokenVisible) R.string.mcp_phone_hide_token
+                                else R.string.mcp_phone_show_token
+                            )
+                        )
+                    }
+                    TextButton(onClick = onCopyToken) {
+                        Text(stringResource(R.string.mcp_phone_copy_token))
+                    }
+                }
+                OutlinedButton(
+                    onClick = onStop,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.mcp_phone_stop))
+                }
+            } else {
+                Button(
+                    onClick = onStart,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.mcp_phone_start))
+                }
+                OutlinedButton(
+                    onClick = onStartLan,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.mcp_phone_lan_start))
+                }
+            }
+            Text(
+                text = stringResource(R.string.mcp_phone_lifetime),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = stringResource(R.string.mcp_phone_tools),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

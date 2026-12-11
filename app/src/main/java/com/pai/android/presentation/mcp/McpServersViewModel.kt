@@ -9,6 +9,7 @@ import com.pai.android.R
 import com.pai.android.agent.mcp.McpClientManager
 import com.pai.android.agent.mcp.McpConfigStore
 import com.pai.android.agent.mcp.McpOAuthManager
+import com.pai.android.agent.mcp.McpServerController
 import com.pai.android.agent.mcp.McpServerView
 import com.pai.android.agent.mcp.McpToolInfo
 import com.pai.android.agent.tools.LocaleManager
@@ -26,8 +27,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+data class PhoneMcpServerUi(
+    val running: Boolean = false,
+    val port: Int = 0,
+    val bindLan: Boolean = false,
+    val requests: Long = 0,
+    val tokenMasked: String = "",
+    val startedAt: Long = 0
+)
+
 data class McpServersUiState(
     val servers: List<McpServerView> = emptyList(),
+    val phoneServer: PhoneMcpServerUi = PhoneMcpServerUi(),
     val busy: Boolean = false,
     val message: String? = null,
     val error: String? = null
@@ -45,10 +56,16 @@ class McpServersViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val store: McpConfigStore,
     private val manager: McpClientManager,
-    private val oauth: McpOAuthManager
+    private val oauth: McpOAuthManager,
+    private val phoneServer: McpServerController
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(McpServersUiState(servers = loadViews()))
+    private val _state = MutableStateFlow(
+        McpServersUiState(
+            servers = loadViews(),
+            phoneServer = phoneServerUi()
+        )
+    )
     val state: StateFlow<McpServersUiState> = _state.asStateFlow()
     private val strings = LocaleManager(context).applyLocale(context)
 
@@ -127,6 +144,68 @@ class McpServersViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    fun refreshPhoneServerStatus() {
+        _state.update { it.copy(phoneServer = phoneServerUi()) }
+    }
+
+    fun startPhoneServer(bindLan: Boolean) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                phoneServer.start(McpServerController.DEFAULT_PORT, bindLan)
+            }
+            _state.update {
+                it.copy(
+                    phoneServer = phoneServerUi(),
+                    message = if (result.isSuccess) {
+                        strings.getString(
+                            if (bindLan) R.string.mcp_phone_started_lan
+                            else R.string.mcp_phone_started
+                        )
+                    } else {
+                        null
+                    },
+                    error = result.exceptionOrNull()?.let { error ->
+                        strings.getString(
+                            R.string.mcp_phone_start_failed,
+                            error.message ?: error.javaClass.simpleName
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    fun stopPhoneServer() {
+        viewModelScope.launch {
+            val stopped = withContext(Dispatchers.IO) { phoneServer.stop() }
+            _state.update {
+                it.copy(
+                    phoneServer = phoneServerUi(),
+                    message = if (stopped) {
+                        strings.getString(R.string.mcp_phone_stopped_message)
+                    } else {
+                        null
+                    },
+                    error = null
+                )
+            }
+        }
+    }
+
+    fun currentPhoneServerToken(): String = phoneServer.currentToken()
+
+    private fun phoneServerUi(): PhoneMcpServerUi {
+        val status = phoneServer.status()
+        return PhoneMcpServerUi(
+            running = status.running,
+            port = status.port,
+            bindLan = status.bindLan,
+            requests = status.requests,
+            tokenMasked = status.tokenMasked,
+            startedAt = status.startedAt
+        )
     }
 
     private fun loadViews(): List<McpServerView> =
