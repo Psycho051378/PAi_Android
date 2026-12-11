@@ -61,6 +61,14 @@ class EmailCommandsTest {
             EmailCommands.from(mapOf("command" to "email_folders"))
         )
         assertEquals(
+            EmailCommands.ATTACHMENT,
+            EmailCommands.from(mapOf("command" to "email_attachment"))
+        )
+        assertEquals(
+            EmailCommands.ATTACHMENT,
+            EmailCommands.from(mapOf("action" to "save_attachment"))
+        )
+        assertEquals(
             EmailCommands.MARK_READ,
             EmailCommands.from(mapOf("command" to "email_mark_read"))
         )

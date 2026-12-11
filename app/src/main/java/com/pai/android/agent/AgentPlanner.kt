@@ -290,6 +290,7 @@ RULES:
 63. skill_forge is iterative by design: if it reports rejected attempts, relay the actual reasons and the needed source/credentials. Never silently replace a requested data source with a proxy or claim a failed skill was created. If the official source requires an API key/subscription, ask for it or create a skill that reports missing access honestly.
 64. For ext_* skills pass params.query = the original user request. Never copy an example or test input from the skill description/manifest (for example, a converter's sample "10 miles") as the query. The runtime falls back to the original request if a test input is repeated, but the plan should be correct on its own.
 65. If an ext_* skill declares a `parameters` schema, fill its named fields directly (value, units, dates, ids, etc.) instead of packing structured data into `query`. If a required field is missing or ambiguous, ask the user or use python_scratch to determine it; do not rely on the skill to guess defaults.
+66. email_read lists attachment numbers and an HTML preview path. To use an attachment, call email with command=email_attachment, uid=<uid>, attachment=<number>; never claim to have read a file that was not saved. Give the HTML preview path to the user instead of pasting raw HTML into chat.
 
 EXAMPLES:
 {"requires_planning":false,"steps":[{"skill":"weather","params":{"command":"weather","city":"Moscow","days":3}}],"reasoning":"Simple weather query"}

@@ -13,6 +13,7 @@ object EmailCommands {
     const val READ = "read"
     const val SEND = "send"
     const val FOLDERS = "folders"
+    const val ATTACHMENT = "attachment"
     const val MARK_READ = "mark_read"
     const val MARK_UNREAD = "mark_unread"
     const val ARCHIVE = "archive"
@@ -25,6 +26,9 @@ object EmailCommands {
     private val listAliases = setOf("list", "email_list", "search", "email_search")
     private val readAliases = setOf("read", "email_read")
     private val folderAliases = setOf("folders", "email_folders", "list_folders", "email_list_folders")
+    private val attachmentAliases = setOf(
+        "attachment", "email_attachment", "save_attachment", "email_save_attachment"
+    )
     private val markReadAliases = setOf("mark_read", "email_mark_read", "seen")
     private val markUnreadAliases = setOf("mark_unread", "email_mark_unread", "unseen")
     private val archiveAliases = setOf("archive", "email_archive")
@@ -49,6 +53,7 @@ object EmailCommands {
             in listAliases -> LIST
             in readAliases -> READ
             in folderAliases -> FOLDERS
+            in attachmentAliases -> ATTACHMENT
             in markReadAliases -> MARK_READ
             in markUnreadAliases -> MARK_UNREAD
             in archiveAliases -> ARCHIVE

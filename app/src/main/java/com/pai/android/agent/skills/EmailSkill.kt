@@ -7,6 +7,7 @@ import com.pai.android.agent.SkillResult
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.skills.home.security.SecretCipher
 import com.pai.android.agent.skills.email.EmailActions
+import com.pai.android.agent.skills.email.EmailContent
 import com.pai.android.agent.skills.email.EmailDigestBuilder
 import com.pai.android.agent.skills.email.EmailEnvelopeEntity
 import com.pai.android.agent.skills.email.EmailIndexFilter
@@ -54,7 +55,10 @@ class EmailSkill @Inject constructor(
             "summarizes today's mail across accounts. email_folders lists mailbox folders. " +
             "email_mark_read/email_mark_unread change the seen flag by uid. " +
             "email_archive/email_move/email_delete move selected uids to Archive, a named folder " +
-            "or Trash. Headers are MIME-decoded."
+            "or Trash. email_read returns plain text, attachment metadata and a safe local HTML " +
+            "preview path; use email_attachment with uid and attachment=<number> to save a file " +
+            "into the workspace. When account_id is omitted the default account is used. " +
+            "Headers are MIME-decoded."
 
     // Account JSON is encrypted with the Android Keystore before it reaches SharedPreferences.
     // Legacy plaintext values are migrated on first read.
@@ -107,20 +111,35 @@ class EmailSkill @Inject constructor(
 
     fun addAccount(account: EmailAccount) {
         val accounts = getAccounts().toMutableList()
+        val wasEmpty = accounts.isEmpty()
         accounts.removeAll { it.id == account.id }
         accounts.add(account)
         saveAccounts(accounts)
+        if (wasEmpty || defaultAccountId().isBlank()) {
+            setDefaultAccount(account.id)
+        }
     }
 
     fun removeAccount(id: String) {
         val accounts = getAccounts().toMutableList()
         accounts.removeAll { it.id == id }
         saveAccounts(accounts)
+        if (defaultAccountId() == id) {
+            setDefaultAccount(accounts.firstOrNull()?.id.orEmpty())
+        }
     }
 
     fun getAccount(id: String): EmailAccount? = getAccounts().find { it.id == id }
 
     fun listAccounts(): List<EmailAccount> = getAccounts()
+
+    /** Аккаунт по умолчанию; при отсутствии выбора — первый добавленный. */
+    fun defaultAccountId(): String =
+        prefs.getString("default_account_id", null).orEmpty()
+
+    fun setDefaultAccount(id: String) {
+        prefs.edit().putString("default_account_id", id).apply()
+    }
 
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
         try {
@@ -130,14 +149,15 @@ class EmailSkill @Inject constructor(
                 ?.toString()?.trim().orEmpty()
             val allRequested = accountSelector.equals("all", ignoreCase = true) ||
                 boolParam(params, "all_accounts")
-            val account = if (accountSelector.isBlank()) {
-                allAccounts.firstOrNull()
-            } else {
-                allAccounts.firstOrNull {
+            val defaultAccount = allAccounts.firstOrNull { it.id == defaultAccountId() }
+                ?: allAccounts.firstOrNull()
+            val account = when {
+                accountSelector.isBlank() || allRequested -> defaultAccount
+                else -> allAccounts.firstOrNull {
                     it.id.equals(accountSelector, ignoreCase = true) ||
                         it.displayName.equals(accountSelector, ignoreCase = true) ||
                         it.username.equals(accountSelector, ignoreCase = true)
-                } ?: allAccounts.firstOrNull()
+                }
             }
 
             if (allAccounts.isEmpty()) {
@@ -145,8 +165,13 @@ class EmailSkill @Inject constructor(
                     message = "Email not configured. Add an account: Skills > Email Client > Settings."
                 )
             }
-            if (account == null && command != EmailCommands.DIGEST) {
-                return@withContext SkillResult.Error("Не удалось выбрать почтовый аккаунт")
+            if (account == null) {
+                val available = allAccounts.joinToString(", ") {
+                    "${it.displayName} (${it.id})"
+                }
+                return@withContext SkillResult.Error(
+                    "Аккаунт «$accountSelector» не найден. Доступны: $available"
+                )
             }
 
             when (command) {
@@ -165,6 +190,7 @@ class EmailSkill @Inject constructor(
                     explicitAccount = accountSelector.isNotBlank() && !allRequested
                 )
                 EmailCommands.READ -> readEmail(account!!, params)
+                EmailCommands.ATTACHMENT -> saveAttachment(account!!, params)
                 EmailCommands.SEND -> sendEmail(account!!, params)
                 EmailCommands.FOLDERS -> listFolders(account!!, params)
                 EmailCommands.MARK_READ, EmailCommands.MARK_UNREAD,
@@ -1239,18 +1265,14 @@ class EmailSkill @Inject constructor(
 
         val store = connectStore(account)
         try {
-            val inbox = store.getFolder("INBOX")
-            inbox.open(Folder.READ_ONLY)
-
-            val msg: javax.mail.Message = try {
-                (inbox as? javax.mail.UIDFolder)?.getMessageByUID(uid)
-            } catch (_: Exception) { null } ?: run {
-                val pos = uid.toInt()
-                if (pos < 1 || pos > inbox.messageCount) {
-                    return@readEmail SkillResult.Error(message = "Письмо #$uid не найдено")
-                }
-                inbox.getMessage(pos)
-            }
+            val folder = resolveReadFolder(store, params["folder"]?.toString())
+                ?: return SkillResult.Error(
+                    message = "Папка не найдена: ${params["folder"]}",
+                    details = folderHint(collectFolders(store))
+                )
+            folder.open(Folder.READ_ONLY)
+            val msg = messageByUid(folder, uid)
+                ?: return SkillResult.Error(message = "Письмо #$uid не найдено")
             val from = formatFrom(msg)
             val to = msg.allRecipients?.joinToString(", ") { address ->
                 val internet = address as? InternetAddress
@@ -1266,8 +1288,14 @@ class EmailSkill @Inject constructor(
                 "неизвестно"
             }
 
-            // Get content
-            val content = getTextContent(msg)
+            val inspection = EmailContent.inspect(msg)
+            val content = inspection.plain
+                .ifBlank { EmailContent.htmlToText(inspection.html) }
+                .ifBlank { "(пустое письмо)" }
+            val htmlPath = runCatching {
+                saveHtmlPreview(account, uid, inspection.html)
+            }.getOrNull()
+            val attachments = inspection.attachmentInfo
 
             val sb = StringBuilder()
             sb.appendLine("📄 **Письмо [UID=$uid]**")
@@ -1275,17 +1303,184 @@ class EmailSkill @Inject constructor(
             sb.appendLine("📤 От: $from")
             sb.appendLine("📥 Кому: $to")
             sb.appendLine("📌 Тема: $subject")
+            if (attachments.isNotEmpty()) {
+                sb.appendLine("📎 Вложения: ${attachments.size}")
+                attachments.forEach { attachment ->
+                    sb.appendLine(
+                        "  ${attachment.index}. ${attachment.fileName} · " +
+                            "${attachment.mimeType} · ${EmailContent.formatSize(attachment.size)}" +
+                            if (attachment.inline) " · inline" else ""
+                    )
+                }
+                sb.appendLine(
+                    "Сохранить: command=email_attachment, uid=$uid, " +
+                        "attachment=<номер>"
+                )
+            } else {
+                sb.appendLine("📎 Вложений нет")
+            }
+            if (htmlPath != null) {
+                sb.appendLine("🌐 HTML-превью: $htmlPath")
+            }
             sb.appendLine()
             sb.appendLine("```")
             sb.appendLine(content.take(5000))
             sb.appendLine("```")
 
-            inbox.close(false)
-            return SkillResult.Success(message = sb.toString(), responseType = ResponseType.TEXT)
+            folder.close(false)
+            return SkillResult.Success(
+                message = sb.toString(),
+                data = mapOf(
+                    "uid" to uid,
+                    "subject" to subject,
+                    "from" to from,
+                    "to" to to,
+                    "date" to dateStr,
+                    "html_path" to htmlPath.orEmpty(),
+                    "attachments" to attachments.size,
+                    "attachment_names" to attachments.joinToString(", ") { it.fileName }
+                ),
+                responseType = ResponseType.TEXT
+            )
         } finally {
             try { store.close() } catch (_: Exception) { }
         }
     }
+
+    /**
+     * Сохраняет выбранное вложение в workspace, чтобы агент мог его прочитать
+     * или приложить к следующему письму. Выбор — номер из email_read.
+     */
+    private fun saveAttachment(account: EmailAccount, params: Map<String, Any>): SkillResult {
+        val uid = params["uid"]?.toString()?.toLongOrNull()
+            ?: params["id"]?.toString()?.toLongOrNull()
+            ?: return SkillResult.Error(message = "Укажите номер письма (uid)")
+        val store = connectStore(account)
+        try {
+            val folder = resolveReadFolder(store, params["folder"]?.toString())
+                ?: return SkillResult.Error(
+                    message = "Папка не найдена: ${params["folder"]}",
+                    details = folderHint(collectFolders(store))
+                )
+            folder.open(Folder.READ_ONLY)
+            val msg = messageByUid(folder, uid)
+                ?: return SkillResult.Error(message = "Письмо #$uid не найдено")
+            val attachments = EmailContent.inspect(msg).attachments
+            if (attachments.isEmpty()) {
+                return SkillResult.Success(
+                    message = "В письме #$uid нет вложений",
+                    data = mapOf("count" to 0)
+                )
+            }
+            val selector = (params["attachment"]
+                ?: params["attachment_index"]
+                ?: params["part"]
+                ?: params["filename"])
+                ?.toString()?.trim()
+            val chosen = when {
+                selector.isNullOrBlank() && attachments.size == 1 -> attachments.first()
+                selector.isNullOrBlank() -> return SkillResult.Error(
+                    message = "В письме несколько вложений — выберите номер",
+                    details = attachmentList(attachments.map { it.attachment })
+                )
+                selector.toIntOrNull() != null -> attachments.getOrNull(selector.toInt())
+                else -> attachments.firstOrNull {
+                    it.attachment.fileName.equals(selector, ignoreCase = true)
+                }
+            } ?: return SkillResult.Error(
+                message = "Вложение не найдено: $selector",
+                details = attachmentList(attachments.map { it.attachment })
+            )
+
+            val dir = java.io.File(emailWorkspaceRoot(), "attachments/$uid")
+                .apply { mkdirs() }
+            val target = uniqueFile(
+                dir,
+                EmailContent.safeFileName(chosen.attachment.fileName)
+            )
+            chosen.part.inputStream.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            return SkillResult.Success(
+                message = "📎 Вложение сохранено: ${target.absolutePath}\n" +
+                    "📦 ${chosen.attachment.fileName} · " +
+                    "${EmailContent.formatSize(target.length())} · " +
+                    chosen.attachment.mimeType,
+                data = mapOf(
+                    "path" to target.absolutePath,
+                    "file_name" to chosen.attachment.fileName,
+                    "mime_type" to chosen.attachment.mimeType,
+                    "size" to target.length()
+                ),
+                responseType = ResponseType.TEXT
+            )
+        } finally {
+            try { store.close() } catch (_: Exception) { }
+        }
+    }
+
+    private fun resolveReadFolder(store: Store, requested: String?): Folder? {
+        if (requested.isNullOrBlank() || requested.equals("INBOX", ignoreCase = true)) {
+            return store.getFolder("INBOX")
+        }
+        return findFolder(collectFolders(store), requested, listOf("INBOX"))
+    }
+
+    private fun messageByUid(folder: Folder, uid: Long): Message? {
+        val byUid = try {
+            (folder as? javax.mail.UIDFolder)?.getMessageByUID(uid)
+        } catch (_: Exception) {
+            null
+        }
+        if (byUid != null) return byUid
+        val position = uid.toInt()
+        if (position < 1 || position > folder.messageCount) return null
+        return runCatching { folder.getMessage(position) }.getOrNull()
+    }
+
+    private fun saveHtmlPreview(account: EmailAccount, uid: Long, html: String): String? {
+        if (html.isBlank()) return null
+        val dir = java.io.File(emailWorkspaceRoot(), "previews").apply { mkdirs() }
+        val file = java.io.File(
+            dir,
+            EmailContent.safeFileName("${account.id}-$uid.html")
+        )
+        file.writeText(EmailContent.sanitizeHtml(html), Charsets.UTF_8)
+        // Превью — производные файлы; держим последние 50, чтобы не растим кэш.
+        runCatching {
+            dir.listFiles()
+                ?.filter { it.isFile }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(50)
+                ?.forEach { it.delete() }
+        }
+        return file.absolutePath
+    }
+
+    private fun emailWorkspaceRoot(): java.io.File {
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        return java.io.File(base, "workspace/email")
+    }
+
+    private fun uniqueFile(dir: java.io.File, name: String): java.io.File {
+        var candidate = java.io.File(dir, name)
+        if (!candidate.exists()) return candidate
+        val base = name.substringBeforeLast('.', name)
+        val extension = name.substringAfterLast('.', "")
+        var index = 1
+        while (candidate.exists()) {
+            val next = if (extension.isBlank()) "$base-$index" else "$base-$index.$extension"
+            candidate = java.io.File(dir, next)
+            index++
+        }
+        return candidate
+    }
+
+    private fun attachmentList(attachments: List<EmailContent.Attachment>): String =
+        attachments.joinToString("\n") {
+            "${it.index}. ${it.fileName} · ${it.mimeType} · " +
+                EmailContent.formatSize(it.size)
+        }
 
     private fun sendEmail(account: EmailAccount, params: Map<String, Any>): SkillResult {
         val to = params["to"]?.toString() ?: return SkillResult.Error(message = "Укажите получателя (to)")

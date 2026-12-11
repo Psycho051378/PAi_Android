@@ -581,6 +581,8 @@
     <string name="email_settings_hint">Добавьте email-аккаунт. Используйте пароль приложения.</string>
     <string name="email_settings_empty">Аккаунты не добавлены.\nНажмите кнопку «+» чтобы добавить.</string>
     <string name="email_settings_add">Добавить аккаунт</string>
+    <string name="email_settings_default">По умолчанию</string>
+    <string name="email_settings_make_default">Сделать аккаунтом по умолчанию</string>
     <string name="email_settings_edit">Редактировать</string>
     <string name="email_settings_add_title">Добавить почтовый ящик</string>
     <string name="email_settings_edit_title">Редактировать почтовый ящик</string>

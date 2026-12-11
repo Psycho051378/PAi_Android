@@ -276,6 +276,8 @@ class AgentActionPolicy @Inject constructor() {
                     )
                 EmailCommands.MARK_READ, EmailCommands.MARK_UNREAD ->
                     decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "отметка письма")
+                EmailCommands.ATTACHMENT ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "сохранение вложения")
                 else -> decision(StepEffect.READ, RiskLevel.LOW, false, "чтение почты")
             }
 

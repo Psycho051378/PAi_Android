@@ -44,9 +44,12 @@ fun EmailSettingsScreen(
         }
     }
     var accounts by remember { mutableStateOf(skill.listAccounts()) }
+    var defaultId by remember { mutableStateOf(skill.defaultAccountId()) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingAccount by remember { mutableStateOf<EmailAccount?>(null) }
     var digestAdded by remember { mutableStateOf(false) }
+    val effectiveDefaultId = accounts.firstOrNull { it.id == defaultId }?.id
+        ?: accounts.firstOrNull()?.id.orEmpty()
 
     PaiAmbientBackground {
     Scaffold(
@@ -93,10 +96,16 @@ fun EmailSettingsScreen(
                 accounts.forEach { account ->
                     EmailAccountCard(
                         account = account,
+                        isDefault = account.id == effectiveDefaultId,
+                        onMakeDefault = {
+                            skill.setDefaultAccount(account.id)
+                            defaultId = account.id
+                        },
                         onEdit = { editingAccount = account },
                         onDelete = {
                             skill.removeAccount(account.id)
                             accounts = skill.listAccounts() ?: emptyList()
+                            defaultId = skill.defaultAccountId()
                         }
                     )
                     Spacer(Modifier.height(8.dp))
@@ -169,6 +178,7 @@ fun EmailSettingsScreen(
             onSave = { account ->
                 skill.addAccount(account)
                 accounts = skill.listAccounts() ?: emptyList()
+                defaultId = skill.defaultAccountId()
                 showAddDialog = false
             }
         )
@@ -190,6 +200,8 @@ fun EmailSettingsScreen(
 @Composable
 private fun EmailAccountCard(
     account: EmailAccount,
+    isDefault: Boolean,
+    onMakeDefault: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -203,12 +215,33 @@ private fun EmailAccountCard(
             Icon(Icons.Default.Send, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(account.displayName, style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(account.displayName, style = MaterialTheme.typography.titleSmall)
+                    if (isDefault) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            stringResource(R.string.email_settings_default),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 Text(account.username, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("IMAP: ${account.imapServer}:${account.imapPort}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onMakeDefault, enabled = !isDefault) {
+                Icon(
+                    Icons.Default.Star,
+                    stringResource(R.string.email_settings_make_default),
+                    tint = if (isDefault) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
             }
             IconButton(onClick = onEdit) {
                 Icon(Icons.Default.Create, stringResource(R.string.email_settings_edit), tint = MaterialTheme.colorScheme.primary)

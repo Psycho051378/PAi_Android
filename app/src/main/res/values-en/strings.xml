@@ -415,6 +415,8 @@
     <string name="email_settings_hint">Add an email account. Use an app password.</string>
     <string name="email_settings_empty">No accounts added.\nPress the "+" button to add one.</string>
     <string name="email_settings_add">Add account</string>
+    <string name="email_settings_default">Default</string>
+    <string name="email_settings_make_default">Make default account</string>
     <string name="email_settings_edit">Edit</string>
     <string name="email_settings_add_title">Add mailbox</string>
     <string name="email_settings_edit_title">Edit mailbox</string>
