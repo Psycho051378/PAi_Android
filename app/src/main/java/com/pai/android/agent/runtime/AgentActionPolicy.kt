@@ -265,14 +265,33 @@ class AgentActionPolicy @Inject constructor() {
                     decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "индексация документов")
             }
 
-            "file_system" -> when {
-                command in setOf("list_files", "read_file", "get_file_info") ->
-                    decision(StepEffect.READ, RiskLevel.LOW, false, "чтение файлов")
-                command == "delete" ->
-                    decision(StepEffect.IRREVERSIBLE, RiskLevel.HIGH, true, "удаление файла")
-                command in setOf("write_file", "append_file", "create_folder", "move", "edit_file", "format_file") ->
-                    decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "запись файла")
-                else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "файловая операция")
+            "file_system" -> {
+                val dryRun = when (val value = params["dry_run"]) {
+                    is Boolean -> value
+                    is Number -> value.toInt() != 0
+                    else -> value?.toString()?.trim()?.lowercase() in
+                        setOf("true", "1", "yes", "on")
+                }
+                if (dryRun) {
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "предпросмотр файловой операции")
+                } else when {
+                    command in setOf("list_files", "read_file", "get_file_info", "trash_list") ->
+                        decision(StepEffect.READ, RiskLevel.LOW, false, "чтение файлов")
+                    command == "delete" ->
+                        decision(StepEffect.IRREVERSIBLE, RiskLevel.HIGH, true, "удаление файла")
+                    command == "trash_empty" ->
+                        decision(
+                            StepEffect.IRREVERSIBLE,
+                            RiskLevel.HIGH,
+                            true,
+                            "безвозвратная очистка корзины"
+                        )
+                    command == "trash_restore" ->
+                        decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "восстановление файла")
+                    command in setOf("write_file", "append_file", "create_folder", "move", "edit_file", "format_file") ->
+                        decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "запись файла")
+                    else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "файловая операция")
+                }
             }
 
             "office" -> {

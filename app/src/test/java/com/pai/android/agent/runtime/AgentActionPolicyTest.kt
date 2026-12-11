@@ -54,6 +54,23 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `file dry run is read only even for delete`() {
+        val preview = policy.classify(
+            "file_system",
+            mapOf("command" to "delete", "path" to "a.txt", "dry_run" to true)
+        )
+        assertEquals(StepEffect.READ, preview.effect)
+        assertFalse(preview.requiresApproval)
+
+        val real = policy.classify(
+            "file_system",
+            mapOf("command" to "delete", "path" to "a.txt")
+        )
+        assertEquals(StepEffect.IRREVERSIBLE, real.effect)
+        assertTrue(real.requiresApproval)
+    }
+
+    @Test
     fun `reading a file needs no approval`() {
         val decision = policy.classify("file_system", mapOf("command" to "read_file", "path" to "a.txt"))
         assertEquals(StepEffect.READ, decision.effect)

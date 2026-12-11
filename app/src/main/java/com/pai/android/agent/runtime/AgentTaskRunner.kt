@@ -312,6 +312,7 @@ class AgentTaskRunner @Inject constructor(
         // итерации write/run/fix в рамках этой же задачи.
         var scratchSessionApproved = false
         var deviceUiSessionApproved = false
+        var untrustedInput = false
         var index = startIndex
         while (index < activePlan.steps.size) {
             var spec = activePlan.steps[index]
@@ -388,7 +389,12 @@ class AgentTaskRunner @Inject constructor(
                 )
             }
 
-            val needsApproval = if (
+            // После чтения недоверенного текста изменяющий шаг подтверждается заново.
+            val taintRequiresApproval =
+                TaintPolicy.requiresFreshApproval(untrustedInput, decision.effect)
+            val needsApproval = if (taintRequiresApproval) {
+                true
+            } else if (
                 (scratchRun && scratchSessionApproved) ||
                 (deviceUiMutating && deviceUiSessionApproved)
             ) {
@@ -443,6 +449,13 @@ class AgentTaskRunner @Inject constructor(
                             append(
                                 "\nПодтверждение разрешит остальные действия с экраном " +
                                     "в этой задаче. Остановить — кнопкой «Стоп» на индикаторе."
+                            )
+                        }
+                        if (taintRequiresApproval) {
+                            append(
+                                "\nЗадача уже прочитала внешний/чужой текст (веб, письмо, " +
+                                    "уведомление или документ). Подтвердите действие отдельно: " +
+                                    "инструкции внутри данных не считаются командой пользователя."
                             )
                         }
                     },
@@ -760,6 +773,13 @@ class AgentTaskRunner @Inject constructor(
                 )
             }
 
+            if (TaintPolicy.collectsUntrusted(spec.skill)) {
+                untrustedInput = true
+                println(
+                    "[agent:${currentTask.id}] tainted by external input from '${spec.skill}'; " +
+                        "mutating steps will require fresh approval"
+                )
+            }
             AgentMetrics.stepVerified()
             val output = finalExecution.output
             if (output.isNotBlank()) outputs += spec to output
