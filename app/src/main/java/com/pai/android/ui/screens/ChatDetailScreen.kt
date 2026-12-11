@@ -488,7 +488,8 @@ fun ChatDetailScreen(
                         modifier = Modifier
                             .padding(12.dp)
                             .verticalScroll(rememberScrollState()),
-                        onClose = { scope.launch { taskDrawerState.close() } }
+                        onClose = { scope.launch { taskDrawerState.close() } },
+                        onStop = { viewModel.cancelSending() }
                     )
                 }
             }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -34,7 +35,8 @@ import com.pai.android.agent.runtime.AgentTaskStatus
 fun AgentTaskTimeline(
     task: AgentTaskSnapshot,
     modifier: Modifier = Modifier,
-    onClose: (() -> Unit)? = null
+    onClose: (() -> Unit)? = null,
+    onStop: (() -> Unit)? = null
 ) {
     val statusColor = when (task.status) {
         AgentTaskStatus.COMPLETED -> MaterialTheme.colorScheme.tertiary
@@ -42,6 +44,13 @@ fun AgentTaskTimeline(
         AgentTaskStatus.AWAITING_APPROVAL -> MaterialTheme.colorScheme.secondary
         else -> MaterialTheme.colorScheme.primary
     }
+    val canStop = onStop != null && task.status in setOf(
+        AgentTaskStatus.CREATED,
+        AgentTaskStatus.PLANNING,
+        AgentTaskStatus.RUNNING,
+        AgentTaskStatus.AWAITING_APPROVAL,
+        AgentTaskStatus.VERIFYING
+    )
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -75,6 +84,16 @@ fun AgentTaskTimeline(
                     fontWeight = FontWeight.Medium,
                     color = statusColor
                 )
+                if (canStop) {
+                    IconButton(onClick = onStop!!, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            Icons.Default.Stop,
+                            contentDescription = "Остановить задачу",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 if (onClose != null) {
                     IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
                         Icon(

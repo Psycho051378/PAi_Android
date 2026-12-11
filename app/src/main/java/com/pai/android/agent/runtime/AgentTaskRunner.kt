@@ -9,6 +9,7 @@ import com.pai.android.agent.PlannerStep
 import com.pai.android.agent.SchedulerNotifier
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
+import com.pai.android.agent.device.DeviceUiSession
 import com.pai.android.agent.permissions.PermissionEffect
 import com.pai.android.agent.permissions.ScopedPermissionResolver
 import com.pai.android.agent.rag.RagContextBuilder
@@ -21,11 +22,14 @@ import com.pai.android.data.repository.AgentTaskRepository
 import com.pai.android.data.repository.RagRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -70,10 +74,14 @@ class AgentTaskRunner @Inject constructor(
     private val retryIntentResolver: RetryIntentResolver,
     private val backgroundApprovals: BackgroundApprovalStore,
     private val schedulerNotifier: SchedulerNotifier,
+    private val deviceUiSession: DeviceUiSession,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
 
     private val gson = Gson()
+
+    /** Активные запуски: позволяют остановить задачу из индикатора на экране. */
+    private val runningJobs = ConcurrentHashMap<String, Job>()
 
     private val _activeTask = MutableStateFlow<AgentTaskSnapshot?>(null)
     val activeTask: StateFlow<AgentTaskSnapshot?> = _activeTask
@@ -110,6 +118,8 @@ class AgentTaskRunner @Inject constructor(
         AgentMetrics.taskStarted()
         println("[agent:$taskId] task started: ${request.query.take(120)}")
 
+        val runJob = currentCoroutineContext()[Job]
+        if (runJob != null) runningJobs[taskId] = runJob
         try {
             val forgeIntent = Regex(
                 "(создай|сделай|напиши|create|make).{0,30}(навык|skill)",
@@ -214,6 +224,9 @@ class AgentTaskRunner @Inject constructor(
             println("[agent:$taskId] fatal: ${e.message}")
             val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())
             fail(task, e.message ?: e.javaClass.simpleName, steps)
+        } finally {
+            runningJobs.remove(taskId)
+            deviceUiSession.end(taskId)
         }
     }
 
@@ -298,6 +311,7 @@ class AgentTaskRunner @Inject constructor(
         // Пользователь, разрешивший один запуск scratch-скрипта, разрешает
         // итерации write/run/fix в рамках этой же задачи.
         var scratchSessionApproved = false
+        var deviceUiSessionApproved = false
         var index = startIndex
         while (index < activePlan.steps.size) {
             var spec = activePlan.steps[index]
@@ -323,6 +337,21 @@ class AgentTaskRunner @Inject constructor(
             val scratchRun = spec.skill == "python_scratch" &&
                 spec.params["command"]?.toString()?.equals("run", ignoreCase = true) == true
             if (preApproved && scratchRun) scratchSessionApproved = true
+            // Действие на экране. После первого подтверждения сессия
+            // распространяется на остальные действия этой задачи.
+            val deviceUiMutating = spec.skill == "device_ui" &&
+                decision.effect != StepEffect.READ
+            if (deviceUiMutating &&
+                !deviceUiSession.isActiveFor(currentTask.id) &&
+                !deviceUiSession.canStart(currentTask.id)
+            ) {
+                return fail(
+                    currentTask,
+                    "Экраном уже управляет другая задача агента. Дождитесь её завершения " +
+                        "или остановите её кнопкой «Стоп».",
+                    steps
+                )
+            }
             val scoped = permissionResolver.decide(
                 skill = spec.skill,
                 params = spec.params,
@@ -359,7 +388,10 @@ class AgentTaskRunner @Inject constructor(
                 )
             }
 
-            val needsApproval = if (scratchRun && scratchSessionApproved) {
+            val needsApproval = if (
+                (scratchRun && scratchSessionApproved) ||
+                (deviceUiMutating && deviceUiSessionApproved)
+            ) {
                 false
             } else when (scoped?.effect) {
                 PermissionEffect.ALLOW -> false
@@ -406,6 +438,12 @@ class AgentTaskRunner @Inject constructor(
                         }
                         if (scratchRun) {
                             append("\nПодтверждение разрешит повторные запуски scratch в этой задаче.")
+                        }
+                        if (deviceUiMutating && request.interactiveApproval) {
+                            append(
+                                "\nПодтверждение разрешит остальные действия с экраном " +
+                                    "в этой задаче. Остановить — кнопкой «Стоп» на индикаторе."
+                            )
                         }
                     },
                     risk = decision.risk,
@@ -510,6 +548,7 @@ class AgentTaskRunner @Inject constructor(
                     return fail(currentTask, "Шаг ${spec.index + 1} отклонён пользователем", steps)
                 }
                 if (scratchRun) scratchSessionApproved = true
+                if (deviceUiMutating) deviceUiSessionApproved = true
                 auditStep(
                     currentTask,
                     request,
@@ -538,6 +577,7 @@ class AgentTaskRunner @Inject constructor(
                 needsApproval -> null
                 scoped?.effect == PermissionEffect.ALLOW -> null // уже записано выше
                 preApproved -> AuditDecision.USER_APPROVED
+                deviceUiMutating && deviceUiSessionApproved -> AuditDecision.USER_APPROVED
                 policyNeedsApproval && globalAutoApproves -> AuditDecision.AUTO_APPROVED_GLOBAL
                 decision.effect != StepEffect.READ -> AuditDecision.AUTO_APPROVED_POLICY
                 else -> null
@@ -551,7 +591,11 @@ class AgentTaskRunner @Inject constructor(
                     decision,
                     autoOutcome,
                     when (autoOutcome) {
-                        AuditDecision.USER_APPROVED -> "Подтверждено ранее в уведомлении"
+                        AuditDecision.USER_APPROVED -> if (deviceUiMutating && deviceUiSessionApproved) {
+                            "Подтверждено в сессии управления экраном"
+                        } else {
+                            "Подтверждено ранее в уведомлении"
+                        }
                         AuditDecision.AUTO_APPROVED_GLOBAL -> "Глобальное автоподтверждение"
                         else -> "Политика задачи: ${request.approvalPolicy.mode.name}"
                     }
@@ -576,13 +620,25 @@ class AgentTaskRunner @Inject constructor(
                 repository.updateStep(stepEntity)
                 publish(currentTask, steps)
 
-                execution = withTimeoutOrNull(spec.timeoutMs) {
-                    executor.execute(spec, request, results)
-                } ?: StepExecution(
-                    success = false,
-                    output = "",
-                    error = "Таймаут шага ${spec.timeoutMs} мс"
-                )
+                val uiActionNow = spec.skill == "device_ui" &&
+                    policy.classify(spec.skill, spec.params).effect != StepEffect.READ
+                val sessionReady = !uiActionNow ||
+                    deviceUiSession.start(currentTask.id) { stopTask(currentTask.id) }
+                execution = if (!sessionReady) {
+                    StepExecution(
+                        success = false,
+                        output = "",
+                        error = "Экраном уже управляет другая задача агента"
+                    )
+                } else {
+                    withTimeoutOrNull(spec.timeoutMs) {
+                        executor.execute(spec, request, results)
+                    } ?: StepExecution(
+                        success = false,
+                        output = "",
+                        error = "Таймаут шага ${spec.timeoutMs} мс"
+                    )
+                }
                 verified = verifier.verify(spec.verification, execution, spec.outputKind)
                 if (execution.success && verified.verified) break
 
@@ -989,6 +1045,16 @@ class AgentTaskRunner @Inject constructor(
                 steps
             )
         }
+    }
+
+    /**
+     * Останавливает активный запуск задачи. Используется кнопкой «Стоп»
+     * на индикаторе управления экраном, когда UI чата может быть не виден.
+     */
+    fun stopTask(taskId: String, reason: String = "Остановлено пользователем"): Boolean {
+        val job = runningJobs[taskId] ?: return false
+        job.cancel(CancellationException(reason))
+        return true
     }
 
     fun approve(requestId: String): Boolean = approvalBroker.approve(requestId)

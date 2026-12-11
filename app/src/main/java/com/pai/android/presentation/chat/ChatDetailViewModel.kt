@@ -427,6 +427,11 @@ class ChatDetailViewModel @Inject constructor(
      * Отменяет отправку и генерацию ответа.
      */
     fun cancelSending() {
+        // Задача могла быть запущена не из этого ViewModel (голос, планировщик):
+        // останавливаем сам рантайм, а не только текущую корутину отправки.
+        agentTaskRunner.activeTask.value
+            ?.takeIf { it.chatId == chatId }
+            ?.let { agentTaskRunner.stopTask(it.taskId) }
         sendMessageJob?.cancel()
         sendMessageJob = null
         sendJobScope.cancel()

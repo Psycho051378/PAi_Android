@@ -7,6 +7,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -23,12 +24,25 @@ class DeviceUiService : AccessibilityService() {
     @Inject
     lateinit var automationEngine: AutomationEngine
 
+    @Inject
+    lateinit var deviceUiSession: DeviceUiSession
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastPackage: String = ""
+    private var overlay: DeviceUiOverlay? = null
+    private var overlayJob: Job? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         DeviceUiController.attach(this)
+        val indicator = DeviceUiOverlay(this) { deviceUiSession.requestStop() }
+        overlay = indicator
+        overlayJob?.cancel()
+        overlayJob = scope.launch(Dispatchers.Main) {
+            deviceUiSession.active.collect { active ->
+                if (active == null) indicator.hide() else indicator.show()
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -57,11 +71,19 @@ class DeviceUiService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         DeviceUiController.detach(this)
+        overlayJob?.cancel()
+        overlayJob = null
+        overlay?.hide()
+        overlay = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         DeviceUiController.detach(this)
+        overlayJob?.cancel()
+        overlayJob = null
+        overlay?.hide()
+        overlay = null
         scope.cancel()
         super.onDestroy()
     }
