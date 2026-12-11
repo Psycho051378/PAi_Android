@@ -25,7 +25,14 @@ object AudioPcmDecoder {
     const val TARGET_CHANNELS = 1
     private const val TARGET_BYTES_PER_SECOND = TARGET_SAMPLE_RATE * 2L
 
-    data class Decoded(val file: File, val durationMs: Long, val bytes: Long)
+    data class Decoded(
+        val file: File,
+        val durationMs: Long,
+        val bytes: Long,
+        val outputRate: Int,
+        val outputChannels: Int,
+        val sourceFrames: Long
+    )
 
     fun decodeTo16kMono(input: File, output: File): Decoded? {
         if (!input.isFile || input.length() == 0L) return null
@@ -117,7 +124,10 @@ object AudioPcmDecoder {
                 Decoded(
                     file = output,
                     durationMs = bytes * 1000L / TARGET_BYTES_PER_SECOND,
-                    bytes = bytes
+                    bytes = bytes,
+                    outputRate = pcmWriter.sourceRateValue,
+                    outputChannels = pcmWriter.sourceChannelsValue,
+                    sourceFrames = pcmWriter.sourceFramesValue
                 )
             }
         } catch (_: Exception) {
@@ -195,7 +205,13 @@ object AudioPcmDecoder {
         private var channels = sourceChannels.coerceAtLeast(1)
         private var accumulator = 0.0
         private var accumulated = 0
+        private var phase = 0.0
         private var closed = false
+
+        val sourceRateValue: Int get() = rate
+        val sourceChannelsValue: Int get() = channels
+        var sourceFramesValue: Long = 0
+            private set
 
         fun update(newRate: Int, newChannels: Int) {
             rate = newRate.coerceAtLeast(1)
@@ -208,6 +224,7 @@ object AudioPcmDecoder {
             val shorts = buffer.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             val frames = shorts.remaining() / channels
             if (frames <= 0) return
+            sourceFramesValue += frames
             val step = rate.toDouble() / TARGET_SAMPLE_RATE
             for (frame in 0 until frames) {
                 var sum = 0
@@ -218,12 +235,16 @@ object AudioPcmDecoder {
                 if (step >= 1.0) {
                     accumulator += mono
                     accumulated++
-                    if (accumulated >= step) {
+                    phase += 1.0
+                    // Фаза дробная: при шаге 1.378 нельзя ждать двух целых
+                    // отсчётов, иначе теряется четверть длительности.
+                    if (phase >= step) {
                         val sample = (accumulator / accumulated)
                             .roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                         writeShort(sample)
                         accumulator = 0.0
                         accumulated = 0
+                        phase -= step
                     }
                 } else {
                     // Редкий случай: источник ниже 16 кГц. Дублируем отсчёт.

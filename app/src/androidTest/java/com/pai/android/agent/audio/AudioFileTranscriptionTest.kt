@@ -4,8 +4,11 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.pai.android.agent.SkillResult
 import com.pai.android.data.service.VoiceRecognitionService
+import com.pai.android.data.service.VoskModelStore
+import com.pai.android.data.service.VoskTranscriber
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.runBlocking
@@ -17,22 +20,29 @@ import org.junit.runner.RunWith
 /**
  * Проверяет декодирование M4A и транскрипцию уже сохранённого файла.
  *
- * Для запуска положите короткую русскую запись в
- * /sdcard/Android/data/com.pai.android/files/workspace/audio/pai_sample.m4a
- * и выдайте RECORD_AUDIO. Если файла нет, тест пропускается.
+ * Синтетическая русская фраза лежит в assets тестового APK, поэтому тест
+ * не зависит от adb push и внешнего хранилища. Нужен RECORD_AUDIO и
+ * сервис распознавания речи на устройстве.
  */
 @RunWith(AndroidJUnit4::class)
 class AudioFileTranscriptionTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun sample(): File =
-        File(context.getExternalFilesDir(null), "workspace/audio/pai_sample.m4a")
+    private fun sample(): File {
+        val out = File(context.cacheDir, "pai_sample.m4a")
+        if (!out.isFile) {
+            val assets = InstrumentationRegistry.getInstrumentation().context.assets
+            assets.open("pai_sample.m4a").use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+        return out
+    }
 
     @Test
     fun decodesM4aTo16kMonoPcm() {
         val input = sample()
-        assumeTrue("no sample at ${input.absolutePath}", input.isFile)
         val output = File(context.cacheDir, "audio-test-${System.currentTimeMillis()}.pcm")
         val decoded = AudioPcmDecoder.decodeTo16kMono(input, output)
         try {
@@ -51,7 +61,9 @@ class AudioFileTranscriptionTest {
                 runCatching { retriever.release() }
             }
             assertTrue(
-                "decoded ${decoded.durationMs} ms vs source $expectedMs ms",
+                "decoded ${decoded.durationMs} ms vs source $expectedMs ms " +
+                    "(rate=${decoded.outputRate}, channels=${decoded.outputChannels}, " +
+                    "frames=${decoded.sourceFrames}, bytes=${decoded.bytes})",
                 expectedMs == 0L || abs(decoded.durationMs - expectedMs) < 1_500
             )
         } finally {
@@ -62,11 +74,11 @@ class AudioFileTranscriptionTest {
     @Test
     fun transcribesSavedRecording() = runBlocking {
         val input = sample()
-        assumeTrue("no sample at ${input.absolutePath}", input.isFile)
         val skill = AudioSkill(
             context,
             AudioRecorder(context),
-            VoiceRecognitionService(context)
+            VoiceRecognitionService(context),
+            VoskTranscriber(VoskModelStore(context))
         )
         val result = skill.execute(
             mapOf(
@@ -75,12 +87,21 @@ class AudioFileTranscriptionTest {
                 "language" to "ru-RU"
             )
         )
+        if (result is SkillResult.Error &&
+            result.details?.contains("модель Vosk не загружена") == true
+        ) {
+            // Нет ни системного файлового распознавания, ни сети для модели —
+            // это ограничение окружения, а не ошибка кода.
+            assumeTrue("Vosk model unavailable in this environment", false)
+        }
         assertTrue("result=$result", result is SkillResult.Success)
         val success = result as SkillResult.Success
         assertTrue(success.message, success.message.contains("Транскрипция готова"))
+        val transcript = success.data?.get("path")?.toString()
         assertTrue(
             "no transcript path in ${success.data}",
-            success.data?.get("path")?.toString()?.contains("transcripts") == true
+            transcript?.contains("transcripts") == true
         )
+        assertTrue("transcript missing: $transcript", File(transcript!!).isFile)
     }
 }

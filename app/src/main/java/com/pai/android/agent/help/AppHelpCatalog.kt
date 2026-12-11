@@ -1215,6 +1215,14 @@ object AppHelpCatalog {
                 • wake word — активация по слову;
                 • выбор языка и голоса.
 
+                Запись и транскрипция:
+                • «запиши аудио» — файл .m4a в workspace/audio;
+                • «начни заметки встречи» — живой транскрипт в workspace/audio/meetings;
+                • «транскрибируй эту запись» — обработка уже сохранённого файла;
+                  результат в workspace/audio/transcripts. Системный распознаватель
+                  может не принимать файл — тогда используется офлайн Vosk
+                  (модель ~40 МБ скачивается один раз).
+
                 Что нужно:
                 • разрешение на микрофон;
                 • скачанная модель Vosk для выбранного языка;
@@ -1233,6 +1241,14 @@ object AppHelpCatalog {
                 • TTS — spoken answers;
                 • wake word activation;
                 • language and voice selection.
+
+                Recording and transcription:
+                • "record audio" — an .m4a file in workspace/audio;
+                • "start meeting notes" — a live transcript in workspace/audio/meetings;
+                • "transcribe this recording" — process an existing file;
+                  the result goes to workspace/audio/transcripts. If the system
+                  recognizer rejects the file, offline Vosk is used
+                  (the ~40 MB model is downloaded once).
 
                 Requirements:
                 • microphone permission;

@@ -15,6 +15,8 @@ import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.data.service.RecognitionResult
 import com.pai.android.data.service.VoiceRecognitionService
+import com.pai.android.data.service.VoskModelStore
+import com.pai.android.data.service.VoskTranscriber
 import com.pai.android.data.util.LocalFileResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -54,7 +56,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AudioSkill @Inject constructor(
     @ApplicationContext private val context: Context,
     private val recorder: AudioRecorder,
-    private val voiceRecognition: VoiceRecognitionService
+    private val voiceRecognition: VoiceRecognitionService,
+    private val voskTranscriber: VoskTranscriber
 ) : Skill {
 
     override val name: String = "audio"
@@ -300,6 +303,7 @@ class AudioSkill @Inject constructor(
 
         val segments = mutableListOf<Pair<Long, String>>()
         val errors = mutableListOf<String>()
+        var usedVosk = false
         try {
             chunks.forEachIndexed { index, chunk ->
                 val offsetMs = index.toLong() * CHUNK_SECONDS * 1000L
@@ -322,6 +326,20 @@ class AudioSkill @Inject constructor(
                     else -> Unit
                 }
             }
+            // Системный распознаватель на части устройств (в том числе на
+            // эмуляторе) не принимает EXTRA_AUDIO_SOURCE. Vosk — офлайн-
+            // запасной путь по тому же PCM, без отправки звука в облако.
+            if (segments.isEmpty() && VoskModelStore.modelName(language) != null) {
+                when (val offline = voskTranscriber.transcribe(pcm, language)) {
+                    is com.pai.android.data.service.VoskTranscriber.Result.Success -> {
+                        segments += 0L to offline.text
+                        usedVosk = true
+                    }
+                    is com.pai.android.data.service.VoskTranscriber.Result.Failure -> {
+                        errors += "офлайн Vosk: ${offline.reason}"
+                    }
+                }
+            }
         } finally {
             withContext(Dispatchers.IO) {
                 AudioPcmDecoder.deleteChunks(chunks)
@@ -340,10 +358,10 @@ class AudioSkill @Inject constructor(
                     )
                     if (reason.isNotBlank()) appendLine("Ответ распознавателя: $reason")
                     append(
-                        "Системный распознаватель не принял файл. Это бывает, если сервис " +
-                            "распознавания на устройстве не поддерживает файловый источник " +
-                            "(EXTRA_AUDIO_SOURCE). Живая транскрипция встречи (meeting_start) " +
-                            "работает через микрофон и остаётся запасным вариантом."
+                        "Системный распознаватель не принял файл, и офлайн-модель Vosk " +
+                            "тоже не распознала речь. Проверьте, что в записи есть речь, " +
+                            "и повторите; живая транскрипция встречи (meeting_start) " +
+                            "работает через микрофон."
                     )
                 }
             )
@@ -364,6 +382,9 @@ class AudioSkill @Inject constructor(
                     "фрагментов: ${segments.size}" +
                     if (errors.isNotEmpty()) " · ошибок: ${errors.size}" else ""
             )
+            if (usedVosk) {
+                appendLine("Движок: офлайн Vosk (системный распознаватель не принял файл)")
+            }
             appendLine()
             append(transcript.take(6_000))
         }.trim()
@@ -377,6 +398,7 @@ class AudioSkill @Inject constructor(
                 put("errors", errors.size)
                 put("duration_ms", decoded.durationMs)
                 put("language", language)
+                put("engine", if (usedVosk) "vosk" else "system")
             },
             ResponseType.TEXT
         )
@@ -461,7 +483,12 @@ class AudioSkill @Inject constructor(
                 appendLine()
             }
         }
-        return runCatching { file.writeText(markdown, Charsets.UTF_8); file }.getOrNull()
+        return runCatching {
+            file.writeText(markdown, Charsets.UTF_8)
+            file
+        }.onFailure {
+            android.util.Log.e("AudioSkill", "saveTranscript failed: ${file.absolutePath}", it)
+        }.getOrNull()
     }
 
     private fun startMeeting(params: Map<String, Any>): SkillResult {

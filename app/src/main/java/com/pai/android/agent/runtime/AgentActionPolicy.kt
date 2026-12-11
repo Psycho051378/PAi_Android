@@ -151,7 +151,7 @@ class AgentActionPolicy @Inject constructor() {
                         StepEffect.EXTERNAL,
                         RiskLevel.HIGH,
                         true,
-                        "отправка сохранённого аудио в распознавание речи"
+                        "распознавание сохранённого аудио; если системный сервис не примет файл, скачается офлайн-модель Vosk (~40 МБ)"
                     )
                 else ->
                     decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "аудио")
