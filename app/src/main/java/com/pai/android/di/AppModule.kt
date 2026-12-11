@@ -1318,6 +1318,7 @@ object AppModule {
         browserSkill: com.pai.android.agent.browser.BrowserSkill,
         automationSkill: com.pai.android.agent.automation.AutomationSkill,
         delegateSkill: com.pai.android.agent.delegate.DelegateSkill,
+        audioSkill: com.pai.android.agent.audio.AudioSkill,
         visionSkill: com.pai.android.agent.vision.VisionSkill,
         ragSkill: com.pai.android.agent.rag.RagSkill,
         officeSkill: OfficeSkill,
@@ -1390,6 +1391,7 @@ object AppModule {
         skillRegistry.register(browserSkill)
         skillRegistry.register(automationSkill)
         skillRegistry.register(delegateSkill)
+        skillRegistry.register(audioSkill)
         skillRegistry.register(visionSkill)
         skillRegistry.register(ragSkill)
         skillRegistry.register(com.pai.android.agent.skills.GeoSkill(context, geoTaskRepository, locationService))
