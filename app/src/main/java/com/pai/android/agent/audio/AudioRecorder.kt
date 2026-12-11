@@ -63,6 +63,14 @@ class AudioRecorder @Inject constructor(
                 )
             )
         }
+        if (!ensureNotificationChannel()) {
+            return Result.failure(
+                IllegalStateException(
+                    "Канал уведомлений «Запись звука» заблокирован. " +
+                        "Разрешите его в настройках приложения."
+                )
+            )
+        }
         val file = File(audioDir(), fileName(name))
         val mediaRecorder = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -89,7 +97,7 @@ class AudioRecorder @Inject constructor(
             val state = Recording(file.absolutePath, System.currentTimeMillis())
             recording = state
             _recordingState.value = state
-            postNotification(file.name)
+            postNotification(file.name, state.startedAt)
             Result.success(state)
         } catch (e: Exception) {
             runCatching { mediaRecorder.release() }
@@ -139,23 +147,34 @@ class AudioRecorder @Inject constructor(
         return if (prefix.endsWith(".m4a", ignoreCase = true)) prefix else "$prefix.m4a"
     }
 
-    private fun postNotification(fileName: String) {
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    /**
+     * Канал обычной важности: low-importance Android/OEM часто сворачивают
+     * так, что кнопка действия не видна. Звук отключаем отдельно.
+     */
+    private fun ensureNotificationChannel(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            manager.getNotificationChannel(CHANNEL_ID) == null
-        ) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "Запись звука",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "Показывает активную запись микрофона"
-                    setShowBadge(false)
-                }
-            )
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        if (existing != null) {
+            return existing.importance != NotificationManager.IMPORTANCE_NONE
         }
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Запись звука",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Показывает активную запись микрофона и кнопку «Стоп»"
+                setShowBadge(true)
+                setSound(null, null)
+            }
+        )
+        return true
+    }
+
+    private fun postNotification(fileName: String, startedAt: Long) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        ensureNotificationChannel()
         val open = PendingIntent.getActivity(
             context,
             NOTIFICATION_ID,
@@ -176,6 +195,16 @@ class AudioRecorder @Inject constructor(
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("PAi записывает звук")
             .setContentText(fileName)
+            .setSubText("Нажмите «Стоп», чтобы остановить")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "$fileName\nНажмите «Стоп», чтобы остановить запись."
+                )
+            )
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setWhen(startedAt)
+            .setUsesChronometer(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -194,7 +223,7 @@ class AudioRecorder @Inject constructor(
     }
 
     companion object {
-        private const val CHANNEL_ID = "audio_recording"
+        private const val CHANNEL_ID = "audio_recording_v2"
         private const val NOTIFICATION_ID = 7201
     }
 }
