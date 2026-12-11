@@ -1,11 +1,21 @@
 package com.pai.android.agent.audio
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent as AndroidIntent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.pai.android.MainActivity
 import com.pai.android.agent.Intent
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.data.service.RecognitionResult
 import com.pai.android.data.service.VoiceRecognitionService
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,6 +32,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -38,6 +51,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 @Singleton
 class AudioSkill @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val recorder: AudioRecorder,
     private val voiceRecognition: VoiceRecognitionService
 ) : Skill {
@@ -45,11 +59,11 @@ class AudioSkill @Inject constructor(
     override val name: String = "audio"
     override val description: String =
         "Record audio, dictate, or transcribe a meeting live. record_start saves an M4A file " +
-            "in workspace/audio (an ongoing notification has a Stop button); record_stop returns " +
-            "its path; record_cancel deletes it. transcribe listens to one utterance and returns " +
-            "text. meeting_start/meeting_stop keep a timestamped transcript and write a Markdown " +
-            "meeting note. Recording and meeting transcription cannot run at the same time. " +
-            "Microphone permission is required."
+            "in workspace/audio; record_stop returns its path; record_cancel deletes it. " +
+            "meeting_start/meeting_stop write a timestamped Markdown transcript but do NOT save " +
+            "raw audio. Both modes show an in-chat banner and an ongoing notification with a Stop " +
+            "button. transcribe listens to one utterance. Recording and meeting transcription " +
+            "cannot run at the same time (one microphone). Microphone permission is required."
 
     private data class Meeting(
         val startedAt: Long,
@@ -58,8 +72,26 @@ class AudioSkill @Inject constructor(
         val errors: AtomicInteger = AtomicInteger()
     )
 
+    data class MeetingUi(
+        val startedAt: Long,
+        val language: String,
+        val segments: Int,
+        val errors: Int
+    )
+
+    data class MeetingFinish(
+        val path: String,
+        val durationMs: Long,
+        val segments: Int,
+        val markdown: String
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val meetingRef = AtomicReference<Meeting?>(null)
+
+    private val _meetingUi = MutableStateFlow<MeetingUi?>(null)
+    val meetingUi: StateFlow<MeetingUi?> = _meetingUi.asStateFlow()
+
     @Volatile
     private var meetingJob: Job? = null
 
@@ -209,10 +241,23 @@ class AudioSkill @Inject constructor(
         if (meetingRef.get() != null) {
             return SkillResult.Error("Транскрипция встречи уже идёт")
         }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            return SkillResult.Error(
+                "Включите уведомления приложения, чтобы видеть индикатор и кнопку остановки."
+            )
+        }
+        if (!ensureMeetingChannel()) {
+            return SkillResult.Error(
+                "Канал уведомлений «Транскрипция встречи» заблокирован. " +
+                    "Разрешите его в настройках приложения."
+            )
+        }
         val language = params["language"]?.toString()?.trim()
             ?.takeIf { it.isNotBlank() } ?: "ru-RU"
         val meeting = Meeting(System.currentTimeMillis(), language)
         meetingRef.set(meeting)
+        publishMeetingUi(meeting)
+        postMeetingNotification(meeting)
         meetingJob = scope.launch {
             try {
                 while (currentCoroutineContext().isActive) {
@@ -231,9 +276,11 @@ class AudioSkill @Inject constructor(
                                     text = text
                                 )
                             )
+                            publishMeetingUi(meeting)
                         }
                     } else if (result is RecognitionResult.Error) {
                         meeting.errors.incrementAndGet()
+                        publishMeetingUi(meeting)
                         if (result.message.contains("разреш", ignoreCase = true)) {
                             break
                         }
@@ -242,28 +289,62 @@ class AudioSkill @Inject constructor(
                 }
             } catch (_: CancellationException) {
                 // meeting_stop отменяет цикл.
+            } finally {
+                if (meetingRef.compareAndSet(meeting, null)) {
+                    _meetingUi.value = null
+                    cancelMeetingNotification()
+                }
             }
         }
         return SkillResult.Success(
             "🎧 Транскрипция встречи началась ($language).\n" +
-                "Остановить и сохранить: audio meeting_stop",
+                "Остановить и сохранить: кнопка в чате/уведомлении или audio meeting_stop",
             mapOf("meeting" to true, "language" to language),
             ResponseType.TEXT
         )
     }
 
+    private fun publishMeetingUi(meeting: Meeting) {
+        _meetingUi.value = MeetingUi(
+            startedAt = meeting.startedAt,
+            language = meeting.language,
+            segments = meeting.segments.size,
+            errors = meeting.errors.get()
+        )
+    }
+
     private fun stopMeeting(params: Map<String, Any>): SkillResult {
-        val meeting = meetingRef.getAndSet(null)
+        val title = params["name"]?.toString()?.trim()?.takeIf { it.isNotBlank() }
+        val finish = finishMeeting(title)
             ?: return SkillResult.Error("Транскрипция встречи не идёт")
+        return SkillResult.Success(
+            "📝 Заметки встречи сохранены: ${finish.path}\n" +
+                "Фрагментов: ${finish.segments} · ${AudioNotes.duration(finish.durationMs)}\n\n" +
+                finish.markdown.take(6_000),
+            mapOf(
+                "path" to finish.path,
+                "segments" to finish.segments,
+                "duration_ms" to finish.durationMs
+            ),
+            ResponseType.TEXT
+        )
+    }
+
+    /** Остановка из кнопки в чате или из уведомления. */
+    fun stopMeetingFromUi(): MeetingFinish? = finishMeeting(null)
+
+    private fun finishMeeting(title: String?): MeetingFinish? {
+        val meeting = meetingRef.getAndSet(null) ?: return null
         meetingJob?.cancel()
         meetingJob = null
+        _meetingUi.value = null
+        cancelMeetingNotification()
         val duration = System.currentTimeMillis() - meeting.startedAt
-        val title = params["name"]?.toString()?.trim()
-            ?.takeIf { it.isNotBlank() }
+        val effectiveTitle = title?.trim()?.takeIf { it.isNotBlank() }
             ?: "Встреча " + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
                 .format(Date(meeting.startedAt))
         val markdown = AudioNotes.markdown(
-            title = title,
+            title = effectiveTitle,
             startedAt = meeting.startedAt,
             durationMs = duration,
             segments = meeting.segments.toList()
@@ -274,21 +355,91 @@ class AudioSkill @Inject constructor(
             "meeting-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT)
                 .format(Date(meeting.startedAt)) + ".md"
         )
-        return runCatching {
+        val written = runCatching {
             file.writeText(markdown, Charsets.UTF_8)
-            SkillResult.Success(
-                "📝 Заметки встречи сохранены: ${file.absolutePath}\n" +
-                    "Фрагментов: ${meeting.segments.size} · ${AudioNotes.duration(duration)}\n\n" +
-                    markdown.take(6_000),
-                mapOf(
-                    "path" to file.absolutePath,
-                    "segments" to meeting.segments.size,
-                    "duration_ms" to duration
-                ),
-                ResponseType.TEXT
+            true
+        }.getOrDefault(false)
+        if (!written) return null
+        return MeetingFinish(
+            path = file.absolutePath,
+            durationMs = duration,
+            segments = meeting.segments.size,
+            markdown = markdown
+        )
+    }
+
+    private fun ensureMeetingChannel(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val existing = manager.getNotificationChannel(MEETING_CHANNEL_ID)
+        if (existing != null) {
+            return existing.importance != NotificationManager.IMPORTANCE_NONE
+        }
+        manager.createNotificationChannel(
+            NotificationChannel(
+                MEETING_CHANNEL_ID,
+                "Транскрипция встречи",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Показывает активную транскрипцию встречи и кнопку остановки"
+                setShowBadge(true)
+                setSound(null, null)
+            }
+        )
+        return true
+    }
+
+    private fun postMeetingNotification(meeting: Meeting) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        ensureMeetingChannel()
+        val open = PendingIntent.getActivity(
+            context,
+            MEETING_NOTIFICATION_ID,
+            AndroidIntent(context, MainActivity::class.java).apply {
+                flags = AndroidIntent.FLAG_ACTIVITY_NEW_TASK or
+                    AndroidIntent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getBroadcast(
+            context,
+            MEETING_NOTIFICATION_ID + 1,
+            AndroidIntent(context, AudioStopReceiver::class.java).apply {
+                action = AudioStopReceiver.ACTION_MEETING_STOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, MEETING_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("PAi транскрибирует встречу")
+            .setContentText("Язык: ${meeting.language}")
+            .setSubText("Нажмите «Стоп», чтобы сохранить заметки")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Транскрипция встречи (${meeting.language}).\n" +
+                        "Нажмите «Стоп», чтобы остановить и сохранить заметки."
+                )
             )
-        }.getOrElse {
-            SkillResult.Error("Не удалось сохранить заметки: ${it.message}")
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setWhen(meeting.startedAt)
+            .setUsesChronometer(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(open)
+            .addAction(android.R.drawable.ic_media_pause, "Стоп", stop)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(MEETING_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun cancelMeetingNotification() {
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .cancel(MEETING_NOTIFICATION_ID)
         }
     }
 
@@ -400,6 +551,9 @@ class AudioSkill @Inject constructor(
     }
 
     companion object {
+        private const val MEETING_CHANNEL_ID = "audio_meeting_v1"
+        private const val MEETING_NOTIFICATION_ID = 7202
+
         private val COMMANDS = setOf(
             "record_start", "start_recording", "record_stop", "stop_recording",
             "record_cancel", "cancel_recording", "status", "transcribe", "transcribe_now",

@@ -13,13 +13,18 @@ class AudioStopReceiver : BroadcastReceiver() {
     @Inject
     lateinit var recorder: AudioRecorder
 
+    @Inject
+    lateinit var audioSkill: AudioSkill
+
     override fun onReceive(context: Context?, intent: Intent?) {
-        if (intent?.action == ACTION_STOP) {
-            recorder.stop()
+        when (intent?.action) {
+            ACTION_STOP -> recorder.stop()
+            ACTION_MEETING_STOP -> audioSkill.stopMeetingFromUi()
         }
     }
 
     companion object {
         const val ACTION_STOP = "com.pai.android.action.AUDIO_STOP"
+        const val ACTION_MEETING_STOP = "com.pai.android.action.AUDIO_MEETING_STOP"
     }
 }

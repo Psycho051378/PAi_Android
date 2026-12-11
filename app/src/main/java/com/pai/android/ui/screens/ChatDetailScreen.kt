@@ -162,6 +162,7 @@ fun ChatDetailScreen(
 ) {
     val state = viewModel.state.collectAsState().value
     val audioRecording = viewModel.audioRecording.collectAsState().value
+    val audioMeeting = viewModel.audioMeeting.collectAsState().value
     val voiceViewModel = hiltViewModel<VoiceRecognitionViewModel>()
     val cameraViewModel = hiltViewModel<CameraViewModel>()
     val voiceState = voiceViewModel.state.collectAsState().value
@@ -763,8 +764,10 @@ fun ChatDetailScreen(
                     }
                 }
                 
-                // Активная запись: остановить можно прямо здесь, не открывая шторку.
-                AnimatedVisibility(visible = audioRecording != null) {
+                // Активная запись/транскрипция: остановить можно прямо здесь.
+                AnimatedVisibility(
+                    visible = audioRecording != null || audioMeeting != null
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -784,13 +787,32 @@ fun ChatDetailScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.audio_recording_in_progress),
+                            text = if (audioRecording != null) {
+                                stringResource(R.string.audio_recording_in_progress)
+                            } else {
+                                stringResource(R.string.audio_meeting_in_progress) +
+                                    " · ${audioMeeting?.segments ?: 0}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
-                        TextButton(onClick = viewModel::stopAudioRecording) {
+                        TextButton(
+                            onClick = {
+                                if (audioRecording != null) {
+                                    viewModel.stopAudioRecording()
+                                } else {
+                                    viewModel.stopAudioMeeting()
+                                }
+                            }
+                        ) {
                             Text(
-                                text = stringResource(R.string.audio_stop_recording),
+                                text = stringResource(
+                                    if (audioRecording != null) {
+                                        R.string.audio_stop_recording
+                                    } else {
+                                        R.string.audio_stop_meeting
+                                    }
+                                ),
                                 color = MaterialTheme.colorScheme.error
                             )
                         }

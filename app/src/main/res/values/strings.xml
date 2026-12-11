@@ -248,6 +248,8 @@
     <string name="mcp_phone_tools">Инструменты: pai_context, pai_skills, pai_call_skill</string>
     <string name="audio_recording_in_progress">Идёт запись звука</string>
     <string name="audio_stop_recording">Остановить запись</string>
+    <string name="audio_meeting_in_progress">Идёт транскрипция встречи</string>
+    <string name="audio_stop_meeting">Остановить и сохранить</string>
     <string name="mcp_intro">MCP — внешние инструменты по протоколу Model Context Protocol. Поддерживается Streamable HTTP. Токены хранятся зашифрованными; HTTP без TLS используйте только в доверенной локальной сети.</string>
     <string name="mcp_add">Добавить сервер</string>
     <string name="mcp_edit">Изменить</string>

@@ -27,6 +27,7 @@ import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.FileManager
 import com.pai.android.agent.audio.AudioRecorder
+import com.pai.android.agent.audio.AudioSkill
 import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.agent.runtime.AgentRunRequest
 import com.pai.android.agent.runtime.AgentTaskRunner
@@ -123,7 +124,8 @@ class ChatDetailViewModel @Inject constructor(
     private val projectSessionStore: ProjectSessionStore,
     private val fileManager: FileManager,
     private val permissionStore: com.pai.android.agent.permissions.ScopedPermissionStore,
-    private val audioRecorder: AudioRecorder
+    private val audioRecorder: AudioRecorder,
+    private val audioSkill: AudioSkill
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
@@ -131,6 +133,9 @@ class ChatDetailViewModel @Inject constructor(
 
     /** Активная запись звука — кнопка «Стоп» доступна прямо в чате. */
     val audioRecording: StateFlow<AudioRecorder.Recording?> = audioRecorder.recordingState
+
+    /** Активная транскрипция встречи — тоже останавливается из чата. */
+    val audioMeeting: StateFlow<AudioSkill.MeetingUi?> = audioSkill.meetingUi
 
     private val chatId: String = savedStateHandle.get<String>("chatId") ?: ""
     
@@ -443,6 +448,21 @@ class ChatDetailViewModel @Inject constructor(
                     chatId = chatId,
                     content = "⏹ Запись остановлена\n📄 ${file.absolutePath}\n" +
                         "⏱ ${duration / 1000} с · ${size / 1024} КБ"
+                )
+            )
+        }
+    }
+
+    /** Останавливает транскрипцию встречи и сохраняет заметки из чата. */
+    fun stopAudioMeeting() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val finish = audioSkill.stopMeetingFromUi() ?: return@launch
+            chatRepository.addMessage(
+                Message.createAssistantMessage(
+                    chatId = chatId,
+                    content = "📝 Заметки встречи сохранены: ${finish.path}\n" +
+                        "Фрагментов: ${finish.segments} · " +
+                        "${finish.durationMs / 1000} с"
                 )
             )
         }
