@@ -1,0 +1,404 @@
+"""Локальные операции с данными для навыка data.
+
+Вызывается из Kotlin:
+    Python.getInstance().getModule("data_tools").callAttr("run_command", json)
+
+Поддерживает CSV, JSON, SQLite (только чтение), PDF (текст) и XLSX.
+Ничего не отправляет в сеть. Пути уже проверены Kotlin-стороной: модуль
+дополнительно запрещает выход за пределы разрешённого корня.
+"""
+
+import csv
+import json
+import os
+import sqlite3
+
+MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_ROWS = 200
+MAX_TEXT = 20000
+
+
+def _ok(**payload):
+    result = {"status": "ok"}
+    result.update(payload)
+    return json.dumps(result, ensure_ascii=False, default=str)
+
+
+def _error(message):
+    return json.dumps({"status": "error", "error": str(message)}, ensure_ascii=False)
+
+
+def _check_file(path):
+    if not path or not os.path.isfile(path):
+        raise ValueError("Файл не найден: " + str(path))
+    if os.path.getsize(path) > MAX_FILE_BYTES:
+        raise ValueError("Файл больше 25 МБ")
+
+
+def _cell(value):
+    if value is None:
+        return ""
+    if isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def _csv_rows(path, delimiter=","):
+    _check_file(path)
+    with open(path, "r", encoding="utf-8-sig", newline="") as stream:
+        sample = stream.read(4096)
+        stream.seek(0)
+        if delimiter == "," and sample.count(";") > sample.count(","):
+            delimiter = ";"
+        if delimiter not in (",", ";", "\t", "|"):
+            delimiter = ","
+        return list(csv.reader(stream, delimiter=delimiter))
+
+
+def _table_payload(rows, offset=0, limit=MAX_ROWS):
+    if not rows:
+        return {"columns": [], "rows": [], "total_rows": 0, "truncated": False}
+    columns = [str(cell).strip() or ("col" + str(i + 1)) for i, cell in enumerate(rows[0])]
+    data = rows[1:]
+    start = max(0, int(offset or 0))
+    maximum = max(1, min(int(limit or MAX_ROWS), MAX_ROWS))
+    window = data[start:start + maximum]
+    return {
+        "columns": columns,
+        "rows": [[_cell(value) for value in row] for row in window],
+        "total_rows": len(data),
+        "truncated": start + len(window) < len(data),
+    }
+
+
+def csv_info(req):
+    rows = _csv_rows(req.get("path"), req.get("delimiter") or ",")
+    payload = _table_payload(rows, 0, 1)
+    return _ok(
+        columns=payload["columns"],
+        total_rows=payload["total_rows"],
+        column_count=len(payload["columns"]),
+    )
+
+
+def csv_read(req):
+    rows = _csv_rows(req.get("path"), req.get("delimiter") or ",")
+    payload = _table_payload(
+        rows,
+        req.get("offset") or 0,
+        req.get("limit") or MAX_ROWS,
+    )
+    return _ok(**payload)
+
+
+def _quote_identifier(name):
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def csv_query(req):
+    sql = str(req.get("sql") or "").strip()
+    if not sql:
+        raise ValueError("Укажите sql")
+    first = _first_keyword(sql)
+    if first not in ("select", "with", "explain"):
+        raise ValueError("Разрешены только SELECT/WITH/EXPLAIN-запросы")
+    rows = _csv_rows(req.get("path"), req.get("delimiter") or ",")
+    if not rows:
+        raise ValueError("CSV пуст")
+    columns = [str(cell).strip() or ("col" + str(i + 1)) for i, cell in enumerate(rows[0])]
+    connection = sqlite3.connect(":memory:")
+    try:
+        cursor = connection.cursor()
+        definitions = ", ".join(
+            _quote_identifier(column) + " TEXT" for column in columns
+        )
+        cursor.execute("CREATE TABLE data (" + definitions + ")")
+        placeholders = ", ".join("?" for _ in columns)
+        insert_sql = "INSERT INTO data VALUES (" + placeholders + ")"
+        for row in rows[1:]:
+            values = [_cell(value) for value in row][:len(columns)]
+            values += [""] * (len(columns) - len(values))
+            cursor.execute(insert_sql, values)
+        cursor.execute(sql, req.get("params") or [])
+        result_columns = [item[0] for item in (cursor.description or [])]
+        maximum = max(1, min(int(req.get("limit") or MAX_ROWS), MAX_ROWS))
+        fetched = cursor.fetchmany(maximum + 1)
+        truncated = len(fetched) > maximum
+        fetched = fetched[:maximum]
+        return _ok(
+            columns=result_columns,
+            rows=[[_cell(value) for value in row] for row in fetched],
+            total_rows=len(fetched),
+            truncated=truncated,
+        )
+    finally:
+        connection.close()
+
+
+def csv_write(req):
+    path = req.get("path")
+    rows = req.get("rows")
+    if isinstance(rows, str):
+        rows = json.loads(rows)
+    if not path or not rows:
+        raise ValueError("Нужны path и rows")
+    delimiter = req.get("delimiter") or ","
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, delimiter=delimiter)
+        for row in rows:
+            if isinstance(row, dict):
+                writer.writerow([_cell(value) for value in row.values()])
+            elif isinstance(row, (list, tuple)):
+                writer.writerow([_cell(value) for value in row])
+            else:
+                writer.writerow([_cell(row)])
+    return _ok(path=path, size=os.path.getsize(path))
+
+
+def _json_value(req):
+    if "data" in req:
+        value = req.get("data")
+        if isinstance(value, str):
+            try:
+                return json.loads(value)
+            except Exception:
+                return value
+        return value
+    raw = req.get("json")
+    if raw is None:
+        raise ValueError("Нужны data или json")
+    if isinstance(raw, str):
+        return json.loads(raw)
+    return raw
+
+
+def json_read(req):
+    _check_file(req.get("path"))
+    with open(req.get("path"), "r", encoding="utf-8") as stream:
+        value = json.load(stream)
+    key = str(req.get("key") or "").strip()
+    if key:
+        for part in key.split("."):
+            if isinstance(value, list):
+                value = value[int(part)]
+            elif isinstance(value, dict):
+                value = value[part]
+            else:
+                raise ValueError("Ключ не найден: " + key)
+    maximum = max(1000, min(int(req.get("max_chars") or MAX_TEXT), MAX_TEXT))
+    rendered = json.dumps(value, ensure_ascii=False, indent=2, default=str)
+    return _ok(
+        value=rendered[:maximum],
+        truncated=len(rendered) > maximum,
+        type=type(value).__name__,
+    )
+
+
+def json_write(req):
+    path = req.get("path")
+    if not path:
+        raise ValueError("Нужен path")
+    value = _json_value(req)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as stream:
+        json.dump(value, stream, ensure_ascii=False, indent=2, default=str)
+    return _ok(path=path, size=os.path.getsize(path))
+
+
+def _readonly_sqlite(path):
+    _check_file(path)
+    from urllib.parse import quote
+    uri = "file:" + quote(os.path.abspath(path)) + "?mode=ro"
+    return sqlite3.connect(uri, uri=True)
+
+
+def _first_keyword(sql):
+    lines = []
+    for line in sql.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("--"):
+            continue
+        lines.append(stripped)
+    if not lines:
+        return ""
+    return lines[0].split()[0].lower()
+
+
+def sqlite_schema(req):
+    connection = _readonly_sqlite(req.get("path"))
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('table','view') "
+            "AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 50"
+        )
+        tables = []
+        for (name,) in cursor.fetchall():
+            cursor.execute("PRAGMA table_info(" + _quote_identifier(name) + ")")
+            columns = [
+                {"name": row[1], "type": row[2], "notnull": bool(row[3]), "pk": bool(row[5])}
+                for row in cursor.fetchall()
+            ]
+            tables.append({"name": name, "columns": columns[:200]})
+        return _ok(tables=tables, table_count=len(tables))
+    finally:
+        connection.close()
+
+
+def sqlite_query(req):
+    sql = str(req.get("sql") or "").strip()
+    if not sql:
+        raise ValueError("Укажите sql")
+    first = _first_keyword(sql)
+    if first not in ("select", "with", "pragma", "explain"):
+        raise ValueError("Разрешены только SELECT/WITH/PRAGMA/EXPLAIN-запросы")
+    connection = _readonly_sqlite(req.get("path"))
+    try:
+        cursor = connection.cursor()
+        cursor.execute(sql, req.get("params") or [])
+        columns = [item[0] for item in (cursor.description or [])]
+        maximum = max(1, min(int(req.get("limit") or MAX_ROWS), MAX_ROWS))
+        fetched = cursor.fetchmany(maximum + 1)
+        truncated = len(fetched) > maximum
+        fetched = fetched[:maximum]
+        return _ok(
+            columns=columns,
+            rows=[[_cell(value) for value in row] for row in fetched],
+            total_rows=len(fetched),
+            truncated=truncated,
+        )
+    finally:
+        connection.close()
+
+
+def pdf_read(req):
+    _check_file(req.get("path"))
+    try:
+        from PyPDF2 import PdfReader
+    except Exception as exc:
+        raise ValueError("PyPDF2 недоступен: " + str(exc))
+    reader = PdfReader(req.get("path"))
+    if getattr(reader, "is_encrypted", False):
+        try:
+            reader.decrypt("")
+        except Exception:
+            raise ValueError("PDF защищён паролем")
+    selected = _parse_pages(req.get("pages"), len(reader.pages))
+    maximum = max(1000, min(int(req.get("max_chars") or MAX_TEXT), MAX_TEXT))
+    parts = []
+    used = []
+    total = 0
+    truncated = False
+    for index in selected:
+        if total >= maximum:
+            truncated = True
+            break
+        try:
+            text = (reader.pages[index].extract_text() or "").strip()
+        except Exception:
+            text = ""
+        if not text:
+            continue
+        block = "[стр. " + str(index + 1) + "]\n" + text
+        remaining = maximum - total
+        if len(block) > remaining:
+            block = block[:remaining]
+            truncated = True
+        parts.append(block)
+        used.append(index + 1)
+        total += len(block)
+    return _ok(
+        text="\n\n".join(parts),
+        pages=used,
+        page_count=len(reader.pages),
+        truncated=truncated,
+    )
+
+
+def _parse_pages(raw, count):
+    if not raw:
+        return list(range(min(count, 50)))
+    pages = []
+    for part in str(raw).split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if "-" in token:
+            start, end = token.split("-", 1)
+            first = max(1, int(start))
+            last = min(count, int(end))
+            pages.extend(range(first - 1, last))
+        else:
+            number = int(token)
+            if 1 <= number <= count:
+                pages.append(number - 1)
+    unique = []
+    for index in pages:
+        if index not in unique:
+            unique.append(index)
+    return unique[:100]
+
+
+def xlsx_read(req):
+    _check_file(req.get("path"))
+    try:
+        from openpyxl import load_workbook
+    except Exception as exc:
+        raise ValueError("openpyxl недоступен: " + str(exc))
+    workbook = load_workbook(
+        req.get("path"),
+        read_only=True,
+        data_only=True,
+    )
+    try:
+        names = list(workbook.sheetnames)
+        requested = str(req.get("sheet") or "").strip()
+        sheet = workbook[requested] if requested else workbook[workbook.sheetnames[0]]
+        maximum = max(1, min(int(req.get("max_rows") or MAX_ROWS), MAX_ROWS))
+        rows = []
+        for index, row in enumerate(sheet.iter_rows(values_only=True)):
+            if index > maximum:
+                break
+            rows.append([_cell(value) for value in row])
+        truncated = len(rows) > maximum
+        rows = rows[:maximum]
+        if not rows:
+            return _ok(sheet=sheet.title, sheets=names, columns=[], rows=[], truncated=False)
+        columns = [str(value).strip() or ("col" + str(i + 1)) for i, value in enumerate(rows[0])]
+        return _ok(
+            sheet=sheet.title,
+            sheets=names,
+            columns=columns,
+            rows=rows[1:],
+            total_rows=max(0, len(rows) - 1),
+            truncated=truncated,
+        )
+    finally:
+        workbook.close()
+
+
+_COMMANDS = {
+    "csv_info": csv_info,
+    "csv_read": csv_read,
+    "csv_query": csv_query,
+    "csv_write": csv_write,
+    "json_read": json_read,
+    "json_write": json_write,
+    "sqlite_schema": sqlite_schema,
+    "sqlite_query": sqlite_query,
+    "pdf_read": pdf_read,
+    "xlsx_read": xlsx_read,
+}
+
+
+def run_command(raw):
+    try:
+        request = json.loads(raw) if isinstance(raw, str) else dict(raw)
+        command = str(request.get("command") or "").strip()
+        handler = _COMMANDS.get(command)
+        if handler is None:
+            return _error("Неизвестная команда: " + command)
+        return handler(request)
+    except Exception as exc:
+        return _error(type(exc).__name__ + ": " + str(exc))

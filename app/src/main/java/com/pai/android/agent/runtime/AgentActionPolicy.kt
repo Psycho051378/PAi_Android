@@ -100,6 +100,17 @@ class AgentActionPolicy @Inject constructor() {
                 else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "правило автоматизации")
             }
 
+            // Локальные данные: чтение безопасно, запись — только в workspace.
+            "data" -> when (command) {
+                "csv_info", "csv_read", "csv_query", "json_read",
+                "sqlite_schema", "sqlite_query", "pdf_read", "xlsx_read" ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "чтение данных")
+                "csv_write", "json_write" ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "запись данных")
+                else ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "локальные данные")
+            }
+
             // Микрофон — чувствительный доступ; остановка и сохранение заметок локальны.
             "audio" -> when (command) {
                 "status", "list" ->
