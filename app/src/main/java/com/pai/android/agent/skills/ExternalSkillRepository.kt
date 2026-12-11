@@ -205,6 +205,22 @@ class ExternalSkillRepository @Inject constructor(
         skillRegistry?.let { reloadExtSkills(it) }
     }
 
+    /** Сохраняет подпись в тот же локальный манифест, который читает скан. */
+    private suspend fun writeManifestFile(skill: SkillManifest): Boolean =
+        withContext(Dispatchers.IO) {
+            if (skillsDirectory.isBlank()) return@withContext false
+            val candidates = listOf(skill.id, skill.name)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .map { java.io.File(skillsDirectory, "$it.json") }
+            val target = candidates.firstOrNull { it.isFile } ?: return@withContext false
+            runCatching {
+                target.writeText(SkillManifestCodec.toJson(skill), Charsets.UTF_8)
+                true
+            }.getOrDefault(false)
+        }
+
     /** Код локального Python-навыка для экрана проверки. */
     suspend fun readSkillCode(skill: SkillManifest): String? = withContext(Dispatchers.IO) {
         if (skill.type != "python" || skill.mainScript.isBlank() || skillsDirectory.isBlank()) {
@@ -265,8 +281,9 @@ class ExternalSkillRepository @Inject constructor(
             }
         }
         val warnings = mutableListOf<String>()
-        if (skill.signature.isBlank()) {
-            warnings.add("Навык без подписи — включён после явного подтверждения.")
+        val needsSignature = skill.signature.isBlank()
+        if (needsSignature) {
+            warnings.add("Старый навык без подписи: после проверки он будет подписан ключом приложения.")
         }
         if (skill.type == "python" && !PythonSkill.enabled) {
             return@withContext EnableResult(
@@ -312,10 +329,27 @@ class ExternalSkillRepository @Inject constructor(
             warnings.add("У навыка нет проверок; включён после просмотра кода.")
         }
 
+        var reviewed = skill.copy(enabled = true)
+        if (needsSignature) {
+            val signature = runCatching { signer.sign(reviewed) }.getOrElse { error ->
+                return@withContext EnableResult(
+                    false,
+                    "Навык проверен, но подписать его не удалось: " +
+                        (error.message ?: "ошибка Keystore")
+                )
+            }
+            reviewed = reviewed.copy(signature = signature)
+            if (!writeManifestFile(reviewed)) {
+                return@withContext EnableResult(
+                    false,
+                    "Не удалось записать подпись в манифест навыка."
+                )
+            }
+        }
         val updated = getInstalledSkills().toMutableList()
         val index = updated.indexOfFirst { it.id == skill.id }
         if (index < 0) return@withContext EnableResult(false, "Навык исчез из списка")
-        updated[index] = updated[index].copy(enabled = true)
+        updated[index] = reviewed
         saveInstalledList(updated)
         val registry = skillRegistry
         if (registry != null) {
@@ -440,7 +474,10 @@ class ExternalSkillRepository @Inject constructor(
                     // пользователя в «Навыках». Поле enabled в самом файле
                     // недостаточно: иначе правка JSON обходила бы ревью.
                     val savedState = getInstalledSkills().find { it.id == manifest.id }?.enabled
-                    val finalEnabled = savedState == true
+                    // Старые локальные навыки без HMAC-подписи требуют
+                    // повторного ревью: одного прошлого enabled недостаточно,
+                    // иначе манифест можно подменить на диске.
+                    val finalEnabled = SkillTrust.localSkillEnabled(savedState, signatureState)
                     val effectiveManifest = manifest.copy(enabled = finalEnabled)
                     val existing = getInstalledSkills().toMutableList()
                     existing.removeAll { it.id == effectiveManifest.id }

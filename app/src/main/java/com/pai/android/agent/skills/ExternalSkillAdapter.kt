@@ -88,6 +88,10 @@ class ExternalSkillAdapter(
                                 "code" to scriptCode,
                                 "query" to searchQuery,
                                 "params_json" to paramsJson,
+                                "timeout_ms" to (manifest.timeout * 1000L).coerceIn(
+                                    1_000L,
+                                    120_000L
+                                ),
                                 "raw_output" to "true"
                             )
                         )

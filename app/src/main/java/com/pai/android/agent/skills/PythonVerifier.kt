@@ -97,7 +97,8 @@ object PythonVerifier {
     fun runWithOutput(
         code: String,
         input: String = "",
-        paramsJson: String = ""
+        paramsJson: String = "",
+        timeoutSeconds: Int = 20
     ): RunResult {
         if (!ensureStarted()) return RunResult(false, "", "Python runtime недоступен")
         val py = Python.getInstance()
@@ -124,7 +125,12 @@ object PythonVerifier {
                 builtins.callAttr("dict")
             }
             globals.callAttr("__setitem__", "params", pyParams)
-            builtins.callAttr("exec", code, globals)
+            py.getModule("pai_runner").callAttr(
+                "exec_with_deadline",
+                code,
+                globals,
+                timeoutSeconds.coerceIn(1, 120).toDouble()
+            )
             val output = runCatching { buffer.callAttr("getvalue").toString() }.getOrDefault("")
             RunResult(true, output.take(20_000), "")
         } catch (e: Exception) {

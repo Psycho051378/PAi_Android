@@ -17,6 +17,22 @@ class PythonVerifierInstrumentedTest {
     }
 
     @Test
+    fun runawayLoopIsStoppedByDeadlineAndRuntimeRecovers() {
+        val started = System.currentTimeMillis()
+        val runaway = PythonVerifier.runWithOutput(
+            "while True:\n    pass\n",
+            timeoutSeconds = 2
+        )
+        val elapsed = System.currentTimeMillis() - started
+        assertFalse(runaway.ok)
+        assertTrue("timeout took ${elapsed}ms", elapsed < 15_000)
+
+        val next = PythonVerifier.runWithOutput("print('after-timeout')", timeoutSeconds = 5)
+        assertTrue(next.error, next.ok)
+        assertTrue(next.output, next.output.contains("after-timeout"))
+    }
+
+    @Test
     fun syntaxCheckAcceptsValidCodeAndRejectsBrokenCode() {
         assertTrue(PythonVerifier.checkSyntax("print('ok')").ok)
         assertFalse(PythonVerifier.checkSyntax("print(").ok)
