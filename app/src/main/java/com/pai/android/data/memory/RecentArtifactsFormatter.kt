@@ -24,7 +24,7 @@ object RecentArtifactsFormatter {
         "m4a|mp3|wav|ogg|aac|flac|opus|md|txt|pdf|docx|xlsx|pptx|csv|json|html|htm|zip|png|jpe?g|webp"
 
     private val absolutePath = Regex(
-        """(/storage/emulated/\d+/Android/data/[^/\s]+/files/workspace/[^\n`]*?\.(?:$extensions))""",
+        """((?:/storage/emulated/\d+/Android/data/[^/\s]+/files/workspace|/data/(?:user/\d+/|data/)[^/\s]+/files/workspace)/[^\n`]*?\.(?:$extensions))""",
         RegexOption.IGNORE_CASE
     )
 

@@ -14,7 +14,7 @@ private val AGENT_FILE_PATH_REGEX = Regex("`([^`]+)`")
  * «Заметки сохранены: /storage/.../meeting.md». Разрешаем пробелы в имени.
  */
 private val AGENT_PLAIN_PATH_REGEX = Regex(
-    """((?:/storage/emulated/\d+/Android/data/[^/\s]+/files/workspace|/data/data/[^/\s]+/files/workspace|workspace)/[^\n`<>"']*?\.(?:m4a|mp3|wav|ogg|aac|flac|md|txt|pdf|docx|xlsx|pptx|csv|json|html|htm|zip|png|jpe?g|webp))""",
+    """((?:/storage/emulated/\d+/Android/data/[^/\s]+/files/workspace|/data/(?:user/\d+/|data/)[^/\s]+/files/workspace|workspace)/[^\n`<>"']*?\.(?:m4a|mp3|wav|ogg|aac|flac|md|txt|pdf|docx|xlsx|pptx|csv|json|html|htm|zip|png|jpe?g|webp))""",
     RegexOption.IGNORE_CASE
 )
 

@@ -23,7 +23,7 @@ object TranscribeIntent {
     )
 
     private val audioPath = Regex(
-        """(/storage/emulated/\d+/Android/data/[^/\s]+/files/workspace/[^\n`]*?\.(?:m4a|mp3|wav|ogg|aac|flac|opus))""",
+        """((?:/storage/emulated/\d+/Android/data/[^/\s]+/files/workspace|/data/(?:user/\d+/|data/)[^/\s]+/files/workspace)/[^\n`]*?\.(?:m4a|mp3|wav|ogg|aac|flac|opus))""",
         RegexOption.IGNORE_CASE
     )
 
