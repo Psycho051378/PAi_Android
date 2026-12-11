@@ -691,6 +691,13 @@ class AgentTaskRunner @Inject constructor(
             )
             evidence += finalEvidence
 
+            // Даже неуспешное чтение могло вернуть внешний текст в observation.
+            if (TaintPolicy.collectsUntrusted(spec.skill) &&
+                finalExecution.output.isNotBlank()
+            ) {
+                untrustedInput = true
+            }
+
             if (!finalExecution.success || !finalEvidence.verified) {
                 stepEntity = stepEntity.copy(
                     status = AgentStepStatus.FAILED.name,
@@ -773,8 +780,7 @@ class AgentTaskRunner @Inject constructor(
                 )
             }
 
-            if (TaintPolicy.collectsUntrusted(spec.skill)) {
-                untrustedInput = true
+            if (untrustedInput && TaintPolicy.collectsUntrusted(spec.skill)) {
                 println(
                     "[agent:${currentTask.id}] tainted by external input from '${spec.skill}'; " +
                         "mutating steps will require fresh approval"
