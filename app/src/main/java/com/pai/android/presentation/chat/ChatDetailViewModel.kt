@@ -1765,22 +1765,8 @@ class ChatDetailViewModel @Inject constructor(
         return false
     }
 
-private fun resolveWorkspaceFile(relativePath: String): java.io.File? {
-        try {
-            // Try getting workspace root via multiple methods
-            val root = context.getFilesDir()
-            val ws = java.io.File(root, "workspace")
-            val file = java.io.File(ws, relativePath)
-            if (file.isFile()) return file
-            // Try external files dir
-            val ext = context.getExternalFilesDir(null)
-            if (ext != null) {
-                val extFile = java.io.File(java.io.File(ext, "workspace"), relativePath)
-                if (extFile.isFile()) return extFile
-            }
-        } catch (_: Exception) {}
-        return null
-    }
+private fun resolveWorkspaceFile(relativePath: String): java.io.File? =
+        com.pai.android.data.util.LocalFileResolver.resolve(context, relativePath)
 
 
     private fun findFileInWorkspace(wsRoot: java.io.File, fileName: String): java.io.File? {

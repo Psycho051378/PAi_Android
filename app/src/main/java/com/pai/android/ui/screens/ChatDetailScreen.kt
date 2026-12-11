@@ -1249,6 +1249,11 @@ fun MessageItem(
 @Composable
 fun AttachmentRow(attachment: com.pai.android.data.model.Attachment) {
     val context = LocalContext.current
+    val actualSize = if (attachment.fileSize > 0) {
+        attachment.fileSize
+    } else {
+        com.pai.android.data.util.LocalFileResolver.size(context, attachment.localPath)
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1286,7 +1291,7 @@ fun AttachmentRow(attachment: com.pai.android.data.model.Attachment) {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 Text(
-                    text = attachment.formattedSize(),
+                    text = attachment.copy(fileSize = actualSize).formattedSize(),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1360,6 +1365,12 @@ fun AttachmentPreview(
     attachment: com.pai.android.data.model.Attachment,
     onRemove: () -> Unit
 ) {
+    val context = LocalContext.current
+    val actualSize = if (attachment.fileSize > 0) {
+        attachment.fileSize
+    } else {
+        com.pai.android.data.util.LocalFileResolver.size(context, attachment.localPath)
+    }
     Card(
         modifier = Modifier.padding(4.dp),
         colors = CardDefaults.cardColors(
@@ -1393,7 +1404,8 @@ fun AttachmentPreview(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${attachment.type.name.lowercase()} • ${attachment.formattedSize()}",
+                    text = "${attachment.type.name.lowercase()} • " +
+                        attachment.copy(fileSize = actualSize).formattedSize(),
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
