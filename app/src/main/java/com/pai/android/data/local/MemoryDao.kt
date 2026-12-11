@@ -124,6 +124,16 @@ interface MemoryDao {
 
     @Query("""
         SELECT * FROM permanent_memory
+        WHERE category = :category AND key = :key
+        ORDER BY createdAt DESC
+    """)
+    suspend fun getHistoryByCategoryAndKey(
+        category: String,
+        key: String
+    ): List<PermanentMemory>
+
+    @Query("""
+        SELECT * FROM permanent_memory
         WHERE scope = :scope AND category = :category AND key = :key
           AND status IN ('confirmed', 'candidate')
         ORDER BY updatedAt DESC

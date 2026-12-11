@@ -239,7 +239,10 @@ class AgentActionPolicy @Inject constructor() {
                         true,
                         "удаление факта из памяти"
                     )
-                command in setOf("save_fact", "save", "update_fact", "update", "edit", "memory") ||
+                command in setOf(
+                    "save_fact", "save", "update_fact", "update", "edit",
+                    "restore_fact", "restore", "memory"
+                ) ||
                     command.isBlank() ->
                     decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "локальная память")
                 else -> decision(StepEffect.READ, RiskLevel.LOW, false, "поиск в памяти")
