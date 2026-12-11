@@ -892,6 +892,8 @@
     <string name="mcp_phone_stopped_message">MCP server stopped</string>
     <string name="mcp_phone_start_failed">Could not start the MCP server: %1$s</string>
     <string name="mcp_phone_tools">Tools: pai_context, pai_skills, pai_call_skill</string>
+    <string name="audio_recording_in_progress">Audio recording is in progress</string>
+    <string name="audio_stop_recording">Stop recording</string>
     <string name="mcp_intro">MCP adds external tools via the Model Context Protocol. Streamable HTTP is supported. Tokens are stored encrypted; use plain HTTP only on a trusted local network.</string>
     <string name="mcp_add">Add server</string>
     <string name="mcp_edit">Edit</string>

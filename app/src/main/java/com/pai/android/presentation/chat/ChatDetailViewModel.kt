@@ -26,6 +26,7 @@ import com.pai.android.data.memory.RecentDialogueFormatter
 import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.FileManager
+import com.pai.android.agent.audio.AudioRecorder
 import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.agent.runtime.AgentRunRequest
 import com.pai.android.agent.runtime.AgentTaskRunner
@@ -121,11 +122,15 @@ class ChatDetailViewModel @Inject constructor(
     private val factExtractionService: FactExtractionService,
     private val projectSessionStore: ProjectSessionStore,
     private val fileManager: FileManager,
-    private val permissionStore: com.pai.android.agent.permissions.ScopedPermissionStore
+    private val permissionStore: com.pai.android.agent.permissions.ScopedPermissionStore,
+    private val audioRecorder: AudioRecorder
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
     val state: StateFlow<ChatDetailState> = _state.asStateFlow()
+
+    /** Активная запись звука — кнопка «Стоп» доступна прямо в чате. */
+    val audioRecording: StateFlow<AudioRecorder.Recording?> = audioRecorder.recordingState
 
     private val chatId: String = savedStateHandle.get<String>("chatId") ?: ""
     
@@ -426,6 +431,23 @@ class ChatDetailViewModel @Inject constructor(
     /**
      * Отменяет отправку и генерацию ответа.
      */
+    /** Останавливает запись из чата, не дожидаясь команды агенту. */
+    fun stopAudioRecording() {
+        val recording = audioRecorder.stop() ?: return
+        val file = java.io.File(recording.filePath)
+        val duration = System.currentTimeMillis() - recording.startedAt
+        val size = if (file.isFile) file.length() else 0L
+        viewModelScope.launch {
+            chatRepository.addMessage(
+                Message.createAssistantMessage(
+                    chatId = chatId,
+                    content = "⏹ Запись остановлена\n📄 ${file.absolutePath}\n" +
+                        "⏱ ${duration / 1000} с · ${size / 1024} КБ"
+                )
+            )
+        }
+    }
+
     fun cancelSending() {
         // Задача могла быть запущена не из этого ViewModel (голос, планировщик):
         // останавливаем сам рантайм, а не только текущую корутину отправки.

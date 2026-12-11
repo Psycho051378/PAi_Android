@@ -17,6 +17,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Запись звука в workspace/audio и постоянное уведомление с кнопкой «Стоп».
@@ -36,6 +39,9 @@ class AudioRecorder @Inject constructor(
     private val lock = Any()
     private var recorder: MediaRecorder? = null
     private var recording: Recording? = null
+
+    private val _recordingState = MutableStateFlow<Recording?>(null)
+    val recordingState: StateFlow<Recording?> = _recordingState.asStateFlow()
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -82,6 +88,7 @@ class AudioRecorder @Inject constructor(
             recorder = mediaRecorder
             val state = Recording(file.absolutePath, System.currentTimeMillis())
             recording = state
+            _recordingState.value = state
             postNotification(file.name)
             Result.success(state)
         } catch (e: Exception) {
@@ -96,6 +103,7 @@ class AudioRecorder @Inject constructor(
         val mediaRecorder = recorder
         recorder = null
         recording = null
+        _recordingState.value = null
         runCatching { mediaRecorder?.stop() }
         runCatching { mediaRecorder?.release() }
         cancelNotification()
@@ -107,6 +115,7 @@ class AudioRecorder @Inject constructor(
         val mediaRecorder = recorder
         recorder = null
         recording = null
+        _recordingState.value = null
         runCatching { mediaRecorder?.stop() }
         runCatching { mediaRecorder?.release() }
         runCatching { File(current.filePath).delete() }

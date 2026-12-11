@@ -161,6 +161,7 @@ fun ChatDetailScreen(
     viewModel: ChatDetailViewModel = hiltViewModel()
 ) {
     val state = viewModel.state.collectAsState().value
+    val audioRecording = viewModel.audioRecording.collectAsState().value
     val voiceViewModel = hiltViewModel<VoiceRecognitionViewModel>()
     val cameraViewModel = hiltViewModel<CameraViewModel>()
     val voiceState = voiceViewModel.state.collectAsState().value
@@ -762,6 +763,40 @@ fun ChatDetailScreen(
                     }
                 }
                 
+                // Активная запись: остановить можно прямо здесь, не открывая шторку.
+                AnimatedVisibility(visible = audioRecording != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(start = 12.dp, end = 4.dp),
+                        verticalAlignment = UiAlignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.audio_recording_in_progress),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = viewModel::stopAudioRecording) {
+                            Text(
+                                text = stringResource(R.string.audio_stop_recording),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+
                 // Строка с полем ввода
                 // Work indicator
                 AnimatedVisibility(
