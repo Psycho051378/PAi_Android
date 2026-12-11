@@ -48,10 +48,107 @@ object BrowserSessionController {
         val text: String
     )
 
+    data class TabSummary(
+        val index: Int,
+        val title: String,
+        val url: String,
+        val active: Boolean
+    )
+
     fun attach(activity: BrowserSessionActivity, webView: WebView) {
         activityRef = WeakReference(activity)
         webViewRef = WeakReference(webView)
         pageReady = false
+    }
+
+    internal fun attachActivity(activity: BrowserSessionActivity) {
+        activityRef = WeakReference(activity)
+    }
+
+    internal fun attachWebView(webView: WebView) {
+        webViewRef = WeakReference(webView)
+    }
+
+    internal fun setActivePage(url: String, title: String, ready: Boolean) {
+        lastUrl = url
+        lastTitle = title
+        pageReady = ready
+    }
+
+    suspend fun tabs(): DomResult = withContext(Dispatchers.Main) {
+        val activity = activityRef?.get()
+            ?: return@withContext DomResult(false, "Браузер-сеанс не открыт")
+        val summaries = activity.tabSummaries()
+        if (summaries.isEmpty()) {
+            return@withContext DomResult(false, "В браузере нет вкладок")
+        }
+        val message = buildString {
+            appendLine("Вкладки (${summaries.size}):")
+            summaries.forEach { tab ->
+                appendLine(
+                    "${if (tab.active) "▶" else " "} ${tab.index + 1}. " +
+                        "${tab.title.ifBlank { "(без названия)" }} — ${tab.url}"
+                )
+            }
+        }.trim()
+        DomResult(
+            ok = true,
+            message = message,
+            data = mapOf(
+                "count" to summaries.size,
+                "tabs" to summaries.joinToString("\n") {
+                    "${it.index}\t${it.title}\t${it.url}\t${it.active}"
+                }
+            )
+        )
+    }
+
+    suspend fun newTab(url: String?): DomResult {
+        val normalized = url?.trim()?.takeIf { it.isNotBlank() }
+        if (normalized != null && !normalized.startsWith("http://") &&
+            !normalized.startsWith("https://")
+        ) {
+            return DomResult(false, "Поддерживаются только http(s) URL: $url")
+        }
+        val index = withContext(Dispatchers.Main) {
+            activityRef?.get()?.addTab(normalized, activate = true)
+        } ?: return DomResult(false, "Браузер-сеанс не открыт")
+        if (normalized != null && !awaitReady(15_000)) {
+            return DomResult(false, "Вкладка создана, но страница не загрузилась: $normalized")
+        }
+        return DomResult(
+            ok = true,
+            message = "Открыта вкладка ${index + 1}" +
+                if (normalized != null) ": $normalized" else "",
+            data = mapOf("index" to index, "url" to (normalized ?: ""))
+        )
+    }
+
+    suspend fun switchTab(index: Int): DomResult = withContext(Dispatchers.Main) {
+        val activity = activityRef?.get()
+            ?: return@withContext DomResult(false, "Браузер-сеанс не открыт")
+        val summary = activity.switchTab(index)
+            ?: return@withContext DomResult(false, "Вкладка ${index + 1} не найдена")
+        DomResult(
+            ok = true,
+            message = "Вкладка ${summary.index + 1}: ${summary.title} — ${summary.url}",
+            data = mapOf(
+                "index" to summary.index,
+                "url" to summary.url,
+                "title" to summary.title
+            )
+        )
+    }
+
+    suspend fun closeTab(index: Int): DomResult = withContext(Dispatchers.Main) {
+        val activity = activityRef?.get()
+            ?: return@withContext DomResult(false, "Браузер-сеанс не открыт")
+        val closed = activity.closeTab(index)
+        if (!closed) {
+            DomResult(false, "Вкладка ${index + 1} не найдена")
+        } else {
+            DomResult(true, "Вкладка ${index + 1} закрыта")
+        }
     }
 
     fun detach(activity: BrowserSessionActivity) {

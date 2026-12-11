@@ -9,6 +9,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,6 +65,36 @@ class BrowserSessionInstrumentedTest {
             val blocked = BrowserSessionController.type(password!!.optString("id"), "secret", false)
             assertFalse(blocked.ok)
             assertTrue(blocked.message.contains("парол", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun tabsCanBeCreatedSwitchedAndClosed() = runBlocking {
+        val html = "<html><body><h1>Tab one</h1></body></html>"
+        val url = "data:text/html;charset=utf-8," + Uri.encode(html)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val intent = Intent(context, BrowserSessionActivity::class.java)
+            .putExtra(BrowserSessionActivity.EXTRA_URL, url)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        ActivityScenario.launch<BrowserSessionActivity>(intent).use { scenario ->
+            assertTrue(BrowserSessionController.awaitReady(10_000))
+            scenario.onActivity { activity -> activity.addTab(null, activate = true) }
+
+            val tabs = BrowserSessionController.tabs()
+            assertTrue(tabs.message, tabs.ok)
+            assertTrue(tabs.message, tabs.message.contains("Tab one"))
+            assertEquals(2, tabs.data["count"])
+
+            val switched = BrowserSessionController.switchTab(0)
+            assertTrue(switched.message, switched.ok)
+            val read = BrowserSessionController.read()
+            assertTrue(read.message, read.ok)
+            assertTrue(read.message.contains("Tab one"))
+
+            val closed = BrowserSessionController.closeTab(1)
+            assertTrue(closed.message, closed.ok)
+            assertEquals(1, BrowserSessionController.tabs().data["count"])
         }
     }
 

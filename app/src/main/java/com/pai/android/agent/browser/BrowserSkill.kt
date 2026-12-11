@@ -16,6 +16,9 @@ import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.device.DeviceUiController
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.delay
@@ -37,9 +40,10 @@ class BrowserSkill @Inject constructor(
     override val description: String =
         "Interactive web browsing. Two modes: 'open/read/click/type' drives the installed browser " +
             "through Accessibility; 'dom_open/dom_snapshot/dom_click/dom_type/dom_read/dom_extract' " +
-            "uses a visible embedded WebView with DOM-level precision. Use DOM mode for forms, " +
-            "selectors and complex pages; use web_search/web_fetch for static reading. The user " +
-            "performs logins and passwords; ask before submitting orders, payments or other irreversible forms."
+            "uses a visible embedded WebView with DOM-level precision, tabs, local history, " +
+            "bookmarks and downloads. Use DOM mode for forms, selectors and complex pages; use " +
+            "web_search/web_fetch for static reading. The user performs logins and passwords; " +
+            "ask before submitting orders, payments or other irreversible forms."
 
     override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
         val command = (params["command"] ?: params["action"])?.toString()?.lowercase()
@@ -51,19 +55,21 @@ class BrowserSkill @Inject constructor(
           "type": "object",
           "properties": {
             "command": {
-              "enum": ["status", "open", "read", "snapshot", "click", "type", "scroll", "back", "wait", "screenshot", "dom_open", "dom_snapshot", "dom_read", "dom_click", "dom_type", "dom_extract", "dom_back", "dom_forward", "dom_reload", "dom_wait", "dom_close"],
-              "description": "Accessibility mode: open/read/snapshot/click/type/scroll/back/wait/screenshot. DOM mode: dom_open(url), dom_snapshot, dom_read, dom_click(element_id), dom_type(element_id,value), dom_extract(selector), dom_back/forward/reload/wait/close."
+              "enum": ["status", "open", "read", "snapshot", "click", "type", "scroll", "back", "wait", "screenshot", "dom_open", "dom_snapshot", "dom_read", "dom_click", "dom_type", "dom_extract", "dom_back", "dom_forward", "dom_reload", "dom_wait", "dom_close", "dom_tabs", "dom_tab_new", "dom_tab_switch", "dom_tab_close", "history", "bookmarks", "bookmark_add", "bookmark_remove", "bookmark_open", "downloads", "download"],
+              "description": "Accessibility mode: open/read/snapshot/click/type/scroll/back/wait/screenshot. DOM mode: dom_open(url), dom_snapshot, dom_read, dom_click(element_id), dom_type(element_id,value), dom_extract(selector), dom_back/forward/reload/wait/close. Tabs: dom_tabs, dom_tab_new(url), dom_tab_switch(index), dom_tab_close(index). Local data: history, bookmarks, bookmark_add(url,title), bookmark_remove(target), bookmark_open(target), downloads, download(url)."
             },
-            "url": {"type": "string", "description": "http(s) URL for command=open or dom_open."},
-            "target": {"type": "string", "description": "Visible text, description or id to find/click/wait for (Accessibility mode)."},
-            "index": {"type": "integer", "description": "Node index from the latest snapshot (Accessibility mode)."},
+            "url": {"type": "string", "description": "http(s) URL for open/dom_open/dom_tab_new/download/bookmark_add."},
+            "target": {"type": "string", "description": "Visible text or id to find/click/wait for; for bookmark_remove/bookmark_open it is a bookmark id or URL."},
+            "title": {"type": "string", "description": "Bookmark title; defaults to the current page title."},
+            "index": {"type": "integer", "description": "Node index from a snapshot, or zero-based tab index."},
             "element_id": {"type": "string", "description": "DOM element id from dom_snapshot, e.g. pai-3."},
             "selector": {"type": "string", "description": "CSS selector for dom_extract."},
             "value": {"type": "string", "description": "Text to type for type/dom_type."},
             "submit": {"type": "boolean", "description": "Submit the form/IME action after typing."},
             "direction": {"enum": ["down", "up", "left", "right"], "description": "Scroll direction."},
             "timeout_ms": {"type": "integer", "description": "Wait timeout, default 8000 ms."},
-            "max_elements": {"type": "integer", "description": "DOM snapshot element limit, default 120."}
+            "max_elements": {"type": "integer", "description": "DOM snapshot element limit, default 120."},
+            "limit": {"type": "integer", "description": "Maximum history/bookmark/download entries, default 20."}
           },
           "required": ["command"]
         }
@@ -81,6 +87,7 @@ class BrowserSkill @Inject constructor(
         if (command == "status") return status()
         if (command == "open") return open(params)
         if (command in DOM_COMMANDS) return executeDom(command, params)
+        if (command in STORE_COMMANDS) return executeStore(command, params)
         if (!DeviceUiController.isConnected()) {
             return SkillResult.Error(
                 "Для интерактивного браузера включите «Управление экраном» в Специальных возможностях.",
@@ -102,6 +109,11 @@ class BrowserSkill @Inject constructor(
 
     private suspend fun executeDom(command: String, params: Map<String, Any>): SkillResult {
         if (command == "dom_open") return openDom(params)
+        if (command == "dom_tab_new" && !BrowserSessionController.isActive()) {
+            val raw = stringParam(params, "url") ?: stringParam(params, "target")
+                ?: return SkillResult.Error("Укажите url для новой вкладки")
+            return openDom(mapOf("url" to raw))
+        }
         if (!BrowserSessionController.isActive()) {
             return SkillResult.Error(
                 "DOM-сеанс не открыт. Сначала выполните browser command=dom_open с url."
@@ -168,8 +180,208 @@ class BrowserSkill @Inject constructor(
                 BrowserSessionController.close()
                 SkillResult.Success("DOM-сеанс закрыт", responseType = ResponseType.TEXT)
             }
+            "dom_tabs" -> BrowserSessionController.tabs().toSkillResult()
+            "dom_tab_new" -> {
+                val rawUrl = stringParam(params, "url") ?: stringParam(params, "target")
+                val url = rawUrl?.let { normalizeUrl(it) }
+                if (rawUrl != null && url == null) {
+                    return SkillResult.Error("Поддерживаются только http(s) URL: $rawUrl")
+                }
+                BrowserSessionController.newTab(url).toSkillResult()
+            }
+            "dom_tab_switch" -> {
+                val index = intParam(params, "index")
+                    ?: return SkillResult.Error("Укажите index вкладки (с нуля)")
+                BrowserSessionController.switchTab(index).toSkillResult()
+            }
+            "dom_tab_close" -> {
+                val index = intParam(params, "index")
+                    ?: return SkillResult.Error("Укажите index вкладки (с нуля)")
+                BrowserSessionController.closeTab(index).toSkillResult()
+            }
             else -> SkillResult.Error("Неизвестная DOM-команда: $command")
         }
+    }
+
+    private suspend fun executeStore(
+        command: String,
+        params: Map<String, Any>
+    ): SkillResult {
+        val store = BrowserStore.get(context)
+        val limit = (intParam(params, "limit") ?: 20).coerceIn(1, 100)
+        return when (command) {
+            "history" -> {
+                val entries = store.history(limit)
+                if (entries.isEmpty()) {
+                    return SkillResult.Success(
+                        "🕘 История браузера пуста",
+                        data = mapOf("count" to 0),
+                        responseType = ResponseType.TEXT
+                    )
+                }
+                val message = buildString {
+                    appendLine("🕘 История браузера (${entries.size}):")
+                    entries.forEach { entry ->
+                        appendLine(
+                            "• ${formatTime(entry.visitedAt)} — " +
+                                "${entry.title.take(80)} — ${entry.url}"
+                        )
+                    }
+                }.trim()
+                SkillResult.Success(
+                    message,
+                    mapOf(
+                        "count" to entries.size,
+                        "entries" to entries.joinToString("\n") {
+                            "${it.visitedAt}\t${it.title}\t${it.url}"
+                        }
+                    ),
+                    ResponseType.TEXT
+                )
+            }
+            "bookmarks" -> {
+                val bookmarks = store.bookmarks().take(limit)
+                if (bookmarks.isEmpty()) {
+                    return SkillResult.Success(
+                        "⭐ Закладок пока нет",
+                        data = mapOf("count" to 0),
+                        responseType = ResponseType.TEXT
+                    )
+                }
+                val message = buildString {
+                    appendLine("⭐ Закладки (${bookmarks.size}):")
+                    bookmarks.forEach { bookmark ->
+                        appendLine(
+                            "• [${bookmark.id}] ${bookmark.title.take(80)} — ${bookmark.url}"
+                        )
+                    }
+                }.trim()
+                SkillResult.Success(
+                    message,
+                    mapOf(
+                        "count" to bookmarks.size,
+                        "bookmarks" to bookmarks.joinToString("\n") {
+                            "${it.id}\t${it.title}\t${it.url}"
+                        }
+                    ),
+                    ResponseType.TEXT
+                )
+            }
+            "bookmark_add" -> {
+                val raw = stringParam(params, "url")
+                    ?: stringParam(params, "target")
+                    ?: BrowserSessionController.currentUrl().takeIf { it.startsWith("http") }
+                val url = raw?.let { normalizeUrl(it) }
+                    ?: return SkillResult.Error("Укажите http(s) URL для закладки")
+                val title = stringParam(params, "title")
+                    ?: BrowserSessionController.currentTitle().ifBlank { url }
+                val bookmark = store.addBookmark(title, url)
+                    ?: return SkillResult.Error("Не удалось сохранить закладку")
+                SkillResult.Success(
+                    "⭐ Закладка добавлена: ${bookmark.title} — ${bookmark.url}\n" +
+                        "id=${bookmark.id}",
+                    mapOf(
+                        "id" to bookmark.id,
+                        "title" to bookmark.title,
+                        "url" to bookmark.url
+                    ),
+                    ResponseType.TEXT
+                )
+            }
+            "bookmark_remove" -> {
+                val target = stringParam(params, "target")
+                    ?: stringParam(params, "bookmark")
+                    ?: stringParam(params, "url")
+                    ?: return SkillResult.Error("Укажите id или URL закладки")
+                if (store.removeBookmark(target)) {
+                    SkillResult.Success("Закладка удалена: $target", responseType = ResponseType.TEXT)
+                } else {
+                    SkillResult.Error("Закладка не найдена: $target")
+                }
+            }
+            "bookmark_open" -> {
+                val target = stringParam(params, "target")
+                    ?: stringParam(params, "bookmark")
+                    ?: stringParam(params, "url")
+                    ?: return SkillResult.Error("Укажите id или URL закладки")
+                val bookmark = store.findBookmark(target)
+                    ?: return SkillResult.Error("Закладка не найдена: $target")
+                if (!BrowserSessionController.isActive()) {
+                    return openDom(mapOf("url" to bookmark.url))
+                }
+                val loaded = BrowserSessionController.loadUrl(bookmark.url) &&
+                    BrowserSessionController.awaitReady(15_000)
+                if (loaded) {
+                    SkillResult.Success(
+                        "Открыта закладка: ${bookmark.title} — ${bookmark.url}",
+                        mapOf("url" to bookmark.url, "title" to bookmark.title),
+                        ResponseType.TEXT
+                    )
+                } else {
+                    SkillResult.Error("Не удалось открыть закладку: ${bookmark.url}")
+                }
+            }
+            "downloads" -> {
+                val entries = BrowserDownloads.refresh(context, store.downloads(limit))
+                if (entries.isEmpty()) {
+                    return SkillResult.Success(
+                        "⬇️ Загрузок пока нет",
+                        data = mapOf("count" to 0),
+                        responseType = ResponseType.TEXT
+                    )
+                }
+                val message = buildString {
+                    appendLine("⬇️ Загрузки (${entries.size}):")
+                    entries.forEach { download ->
+                        appendLine(
+                            "• ${downloadEmoji(download.status)} ${download.fileName} · " +
+                                "${download.status} — ${download.url}"
+                        )
+                        if (download.path.isNotBlank()) {
+                            appendLine("  ${download.path}")
+                        }
+                    }
+                }.trim()
+                SkillResult.Success(
+                    message,
+                    mapOf(
+                        "count" to entries.size,
+                        "downloads" to entries.joinToString("\n") {
+                            "${it.id}\t${it.fileName}\t${it.status}\t${it.path}"
+                        }
+                    ),
+                    ResponseType.TEXT
+                )
+            }
+            "download" -> {
+                val raw = stringParam(params, "url")
+                    ?: stringParam(params, "target")
+                    ?: return SkillResult.Error("Укажите http(s) URL для загрузки")
+                val url = normalizeUrl(raw)
+                    ?: return SkillResult.Error("Поддерживаются только http(s) URL: $raw")
+                val download = BrowserDownloads.enqueue(context, url)
+                    ?: return SkillResult.Error("Не удалось начать загрузку: $url")
+                SkillResult.Success(
+                    "⬇️ Загрузка началась: ${download.fileName}\n${download.path}",
+                    mapOf(
+                        "id" to download.id,
+                        "file_name" to download.fileName,
+                        "path" to download.path
+                    ),
+                    ResponseType.TEXT
+                )
+            }
+            else -> SkillResult.Error("Неизвестная команда браузера: $command")
+        }
+    }
+
+    private fun formatTime(timestamp: Long): String =
+        SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+    private fun downloadEmoji(status: String): String = when {
+        status.contains("готов", ignoreCase = true) -> "✅"
+        status.contains("ошиб", ignoreCase = true) -> "❌"
+        else -> "⏳"
     }
 
     private suspend fun openDom(params: Map<String, Any>): SkillResult {
@@ -506,12 +718,18 @@ class BrowserSkill @Inject constructor(
 
         private val DOM_COMMANDS = setOf(
             "dom_open", "dom_snapshot", "dom_read", "dom_click", "dom_type",
-            "dom_extract", "dom_back", "dom_forward", "dom_reload", "dom_wait", "dom_close"
+            "dom_extract", "dom_back", "dom_forward", "dom_reload", "dom_wait",
+            "dom_close", "dom_tabs", "dom_tab_new", "dom_tab_switch", "dom_tab_close"
+        )
+
+        private val STORE_COMMANDS = setOf(
+            "history", "bookmarks", "bookmark_add", "bookmark_remove",
+            "bookmark_open", "downloads", "download"
         )
 
         private val COMMANDS = setOf(
             "status", "open", "read", "snapshot", "click", "type",
             "scroll", "back", "wait", "screenshot"
-        ) + DOM_COMMANDS
+        ) + DOM_COMMANDS + STORE_COMMANDS
     }
 }

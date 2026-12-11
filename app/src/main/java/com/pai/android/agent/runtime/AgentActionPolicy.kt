@@ -122,8 +122,14 @@ class AgentActionPolicy @Inject constructor() {
             "browser" -> when (command) {
                 "status", "read", "snapshot", "wait", "screenshot", "scroll", "back", "open",
                 "dom_open", "dom_snapshot", "dom_read", "dom_extract", "dom_back",
-                "dom_forward", "dom_reload", "dom_wait", "dom_close" ->
+                "dom_forward", "dom_reload", "dom_wait", "dom_close",
+                "dom_tabs", "dom_tab_new", "dom_tab_switch", "dom_tab_close",
+                "history", "bookmarks", "bookmark_open", "downloads" ->
                     decision(StepEffect.READ, RiskLevel.MEDIUM, false, "чтение страницы")
+                "bookmark_add", "bookmark_remove" ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "закладка браузера")
+                "download" ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "загрузка файла")
                 "click", "type", "dom_click", "dom_type" ->
                     decision(
                         StepEffect.EXTERNAL,
