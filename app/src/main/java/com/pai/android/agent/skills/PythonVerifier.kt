@@ -94,7 +94,11 @@ object PythonVerifier {
      * Выполняет код с подставленным query и захватом stdout. Вызывать только
      * после явного согласия пользователя: код уже не проверяется, а исполняется.
      */
-    fun runWithOutput(code: String, input: String = ""): RunResult {
+    fun runWithOutput(
+        code: String,
+        input: String = "",
+        paramsJson: String = ""
+    ): RunResult {
         if (!ensureStarted()) return RunResult(false, "", "Python runtime недоступен")
         val py = Python.getInstance()
         val sys = py.getModule("sys")
@@ -114,6 +118,12 @@ object PythonVerifier {
             // if __name__ == "__main__": main() не выполнял свою логику.
             globals.callAttr("__setitem__", "__name__", "__main__")
             globals.callAttr("__setitem__", "query", input)
+            val pyParams = if (paramsJson.isNotBlank()) {
+                py.getModule("json").callAttr("loads", paramsJson)
+            } else {
+                builtins.callAttr("dict")
+            }
+            globals.callAttr("__setitem__", "params", pyParams)
             builtins.callAttr("exec", code, globals)
             val output = runCatching { buffer.callAttr("getvalue").toString() }.getOrDefault("")
             RunResult(true, output.take(20_000), "")

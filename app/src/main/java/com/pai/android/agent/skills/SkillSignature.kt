@@ -17,33 +17,47 @@ object SkillSignature {
 
     private const val MAC_ALGORITHM = "HmacSHA256"
 
-    fun payload(manifest: SkillManifest): ByteArray = buildString {
-        appendLine("pai-skill-v1")
-        appendLine(manifest.id)
-        appendLine(manifest.name)
-        appendLine(manifest.description)
-        appendLine(manifest.version)
-        appendLine(manifest.author)
-        appendLine(manifest.instructions)
-        appendLine(manifest.endpoint)
-        appendLine(manifest.type)
-        appendLine(manifest.mainScript)
-        appendLine(manifest.timeout)
-        appendLine(manifest.triggers.joinToString("\u0000"))
-        appendLine(manifest.skip_words.joinToString("\u0000"))
-        appendLine(
-            manifest.params.entries
-                .sortedBy { it.key }
-                .joinToString("\u0000") { "${it.key}=${it.value}" }
-        )
-        appendLine(
-            manifest.tests.joinToString("\u0000") {
-                it.input + "\u0001" + it.expectedContains
-            }
-        )
-        appendLine(manifest.capabilities.joinToString("\u0000"))
-        append(manifest.sha256)
-    }.toByteArray(Charsets.UTF_8)
+    /**
+     * v1 — манифесты без типизированных параметров: старые подписи должны
+     * продолжать проверяться, поэтому payload для них не меняется.
+     * v2 — манифесты с parametersSchema или типизированными тестами.
+     */
+    fun payload(manifest: SkillManifest): ByteArray {
+        val typed = manifest.parametersSchema.isNotBlank() ||
+            manifest.tests.any { it.paramsJson.isNotBlank() }
+        return buildString {
+            appendLine(if (typed) "pai-skill-v2" else "pai-skill-v1")
+            appendLine(manifest.id)
+            appendLine(manifest.name)
+            appendLine(manifest.description)
+            appendLine(manifest.version)
+            appendLine(manifest.author)
+            appendLine(manifest.instructions)
+            appendLine(manifest.endpoint)
+            appendLine(manifest.type)
+            appendLine(manifest.mainScript)
+            appendLine(manifest.timeout)
+            appendLine(manifest.triggers.joinToString("\u0000"))
+            appendLine(manifest.skip_words.joinToString("\u0000"))
+            appendLine(
+                manifest.params.entries
+                    .sortedBy { it.key }
+                    .joinToString("\u0000") { "${it.key}=${it.value}" }
+            )
+            if (typed) appendLine(manifest.parametersSchema)
+            appendLine(
+                manifest.tests.joinToString("\u0000") {
+                    if (typed) {
+                        it.input + "\u0001" + it.expectedContains + "\u0001" + it.paramsJson
+                    } else {
+                        it.input + "\u0001" + it.expectedContains
+                    }
+                }
+            )
+            appendLine(manifest.capabilities.joinToString("\u0000"))
+            append(manifest.sha256)
+        }.toByteArray(Charsets.UTF_8)
+    }
 
     fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256")

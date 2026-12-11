@@ -27,7 +27,8 @@ class ExternalSkillAdapterInstrumentedTest {
         override suspend fun execute(params: Map<String, Any>): SkillResult {
             val code = params["code"]?.toString().orEmpty()
             val query = params["query"]?.toString().orEmpty()
-            val run = PythonVerifier.runWithOutput(code, query)
+            val paramsJson = params["params_json"]?.toString().orEmpty()
+            val run = PythonVerifier.runWithOutput(code, query, paramsJson)
             return if (run.ok) {
                 SkillResult.Success(run.output)
             } else {
@@ -85,6 +86,80 @@ class ExternalSkillAdapterInstrumentedTest {
         val message = (result as SkillResult.Success).message
         assertTrue(message, message.contains("215"))
         assertFalse(message, message.contains("10 miles"))
+    }
+
+    @Test
+    fun typedParametersReachThePythonParamsDict() = runBlocking {
+        File(dir, "typed.py").writeText(
+            """
+            value = float(params["value"])
+            source = params["from_unit"]
+            target = params["to_unit"]
+            factor = 1.609344 if source == "miles" and target == "kilometers" else 0.621371192
+            print(f"{value} {source} = {value * factor:.6f} {target}")
+            """.trimIndent()
+        )
+        val typed = ExternalSkillAdapter(
+            manifest = SkillManifest(
+                id = "typed",
+                name = "Typed Converter",
+                version = "1.0",
+                description = "typed converter",
+                instructions = "convert",
+                type = "python",
+                mainScript = "typed.py",
+                triggers = listOf("typed converter"),
+                parametersSchema = """
+                    {"type":"object","properties":{
+                      "value":{"type":"number"},
+                      "from_unit":{"enum":["miles","kilometers"]},
+                      "to_unit":{"enum":["miles","kilometers"]}
+                    },"required":["value","from_unit","to_unit"]}
+                """.trimIndent(),
+                enabled = true
+            ),
+            pythonSkill = python,
+            skillsDir = dir.absolutePath
+        )
+        val result = typed.execute(
+            mapOf(
+                "value" to 215,
+                "from_unit" to "miles",
+                "to_unit" to "kilometers",
+                "query" to "сколько км в 215 милях"
+            )
+        )
+        assertTrue(result is SkillResult.Success)
+        val message = (result as SkillResult.Success).message
+        assertTrue(message, message.contains("215"))
+        assertTrue(message, message.contains("346"))
+    }
+
+    @Test
+    fun typedSkillRejectsMissingRequiredParams() = runBlocking {
+        val typed = ExternalSkillAdapter(
+            manifest = SkillManifest(
+                id = "typed",
+                name = "Typed Converter",
+                version = "1.0",
+                description = "typed converter",
+                instructions = "convert",
+                type = "python",
+                mainScript = "miles.py",
+                parametersSchema = """
+                    {"type":"object","properties":{
+                      "value":{"type":"number"},
+                      "from_unit":{"type":"string"}
+                    },"required":["value","from_unit"]}
+                """.trimIndent(),
+                enabled = true
+            ),
+            pythonSkill = python,
+            skillsDir = dir.absolutePath
+        )
+        val result = typed.execute(mapOf("value" to 215))
+        assertTrue(result is SkillResult.Error)
+        assertTrue((result as SkillResult.Error).message.contains("неполные"))
     }
 
     @Test

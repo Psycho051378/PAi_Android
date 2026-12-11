@@ -5,7 +5,9 @@ package com.pai.android.agent.skills
  */
 data class SkillTestCase(
     val input: String,
-    val expectedContains: String
+    val expectedContains: String,
+    /** JSON-объект с типизированными params для этого теста. */
+    val paramsJson: String = ""
 )
 
 data class SkillManifest(
@@ -24,6 +26,7 @@ data class SkillManifest(
     val params: Map<String, String> = emptyMap(),  // paramName -> type
     val enabled: Boolean = true,
     val sha256: String = "",  // SHA-256 скрипта
+    val parametersSchema: String = "",  // JSON Schema входных params
     val tests: List<SkillTestCase> = emptyList(),  // проверки ввода/ожидаемого вывода
     val capabilities: List<String> = emptyList(),  // network, files
     val signature: String = ""  // HMAC-SHA256 манифеста ключом приложения

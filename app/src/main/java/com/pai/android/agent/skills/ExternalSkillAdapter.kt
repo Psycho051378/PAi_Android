@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills
 
+import com.google.gson.Gson
 import com.pai.android.agent.Intent
 import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
@@ -27,9 +28,30 @@ class ExternalSkillAdapter(
         return SkillTriggerMatcher.matchesAny(query, manifest.triggers)
     }
 
+    override fun getToolSchema(): String? =
+        manifest.parametersSchema.takeIf { it.isNotBlank() }
+
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
         if (!manifest.enabled) {
             return@withContext SkillResult.Error("Навык «${manifest.name}» выключен в разделе «Навыки».")
+        }
+        val structuredParams = params.filterKeys { it !in INTERNAL_PARAMS }
+        if (manifest.parametersSchema.isNotBlank()) {
+            val validation = SkillParameterValidator.validate(
+                manifest.parametersSchema,
+                structuredParams
+            )
+            if (!validation.ok) {
+                return@withContext SkillResult.Error(
+                    "Параметры навыка «${manifest.name}» неполные: ${validation.message()}",
+                    details = "Передайте поля по схеме манифеста: ${manifest.parametersSchema}"
+                )
+            }
+        }
+        val paramsJson = if (manifest.parametersSchema.isNotBlank()) {
+            Gson().toJson(structuredParams)
+        } else {
+            ""
         }
         try {
             val rawQuery = params["query"] as? String ?: params["q"] as? String ?: ""
@@ -65,6 +87,7 @@ class ExternalSkillAdapter(
                             mapOf(
                                 "code" to scriptCode,
                                 "query" to searchQuery,
+                                "params_json" to paramsJson,
                                 "raw_output" to "true"
                             )
                         )
@@ -136,5 +159,12 @@ class ExternalSkillAdapter(
                 details = e.message ?: "Unknown error"
             )
         }
+    }
+
+    companion object {
+        private val INTERNAL_PARAMS = setOf(
+            "_original_query", "command", "action", "operation",
+            "code", "script", "raw_output"
+        )
     }
 }

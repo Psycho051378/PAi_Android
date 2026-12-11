@@ -63,6 +63,7 @@ class PythonScratchSkill @Inject constructor(
             "goal": {"type": "string", "description": "What the promoted skill should do"},
             "name": {"type": "string", "description": "Human name for the promoted skill"},
             "description": {"type": "string", "description": "Description for the promoted skill"},
+            "parameters_json": {"type": "string", "description": "Promote: JSON Schema object for the skill params"},
             "test_input": {"type": "string", "description": "Promote: test input"},
             "expected_contains": {"type": "string", "description": "Promote: expected output fragment"},
             "tests_json": {"type": "string", "description": "Promote: JSON array of {input, expected_contains}"}
@@ -268,7 +269,8 @@ class PythonScratchSkill @Inject constructor(
             code = code,
             nameHint = name,
             tests = tests,
-            capabilities = capabilities
+            capabilities = capabilities,
+            parametersSchema = params["parameters_json"]?.toString().orEmpty()
         )
         return if (outcome.success) {
             SkillResult.Success(
@@ -291,7 +293,16 @@ class PythonScratchSkill @Inject constructor(
                     val expected = obj.string("expected_contains")
                         .ifBlank { obj.string("expectedContains") }
                         .trim()
-                    if (input.isBlank() || expected.isBlank()) null else SkillTestCase(input, expected)
+                    val paramsJson = obj.get("params")
+                        ?.takeIf { it.isJsonObject }
+                        ?.asJsonObject
+                        ?.toString()
+                        .orEmpty()
+                    if (input.isBlank() || expected.isBlank()) {
+                        null
+                    } else {
+                        SkillTestCase(input, expected, paramsJson)
+                    }
                 }.take(5)
             }.getOrDefault(emptyList())
         }

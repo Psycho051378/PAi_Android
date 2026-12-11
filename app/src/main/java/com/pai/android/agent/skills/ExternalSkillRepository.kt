@@ -233,7 +233,11 @@ class ExternalSkillRepository @Inject constructor(
                     )
                 )
             skill.tests.map { test ->
-                val run = PythonVerifier.runWithOutput(code, test.input)
+                val run = PythonVerifier.runWithOutput(
+                    code = code,
+                    input = test.input,
+                    paramsJson = test.paramsJson
+                )
                 SkillTestEvaluator.evaluate(test, run.ok, run.output, run.error)
             }
         }

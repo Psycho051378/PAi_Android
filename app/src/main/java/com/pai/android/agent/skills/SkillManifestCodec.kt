@@ -35,11 +35,21 @@ object SkillManifestCodec {
         addProperty("timeout", manifest.timeout)
         addProperty("enabled", manifest.enabled)
         addProperty("sha256", manifest.sha256)
+        if (manifest.parametersSchema.isNotBlank()) {
+            runCatching {
+                JsonParser.parseString(manifest.parametersSchema).asJsonObject
+            }.getOrNull()?.let { add("parameters", it) }
+        }
         add("tests", JsonArray().apply {
             manifest.tests.forEach { test ->
                 add(JsonObject().apply {
                     addProperty("input", test.input)
                     addProperty("expected_contains", test.expectedContains)
+                    if (test.paramsJson.isNotBlank()) {
+                        runCatching {
+                            JsonParser.parseString(test.paramsJson).asJsonObject
+                        }.getOrNull()?.let { add("params", it) }
+                    }
                 })
             }
         })
@@ -64,7 +74,16 @@ object SkillManifestCodec {
                 val expected = test.string("expected_contains")
                     .ifBlank { test.string("expectedContains") }
                     .trim()
-                if (input.isBlank() || expected.isBlank()) null else SkillTestCase(input, expected)
+                val params = test.get("params")
+                    ?.takeIf { it.isJsonObject }
+                    ?.asJsonObject
+                    ?.toString()
+                    .orEmpty()
+                if (input.isBlank() || expected.isBlank()) {
+                    null
+                } else {
+                    SkillTestCase(input, expected, params)
+                }
             }
             ?: emptyList()
         return SkillManifest(
@@ -83,6 +102,11 @@ object SkillManifestCodec {
             params = obj.stringMap("params"),
             enabled = obj.bool("enabled", true),
             sha256 = obj.string("sha256"),
+            parametersSchema = obj.get("parameters")
+                ?.takeIf { it.isJsonObject }
+                ?.asJsonObject
+                ?.toString()
+                .orEmpty(),
             tests = tests,
             capabilities = obj.stringList("capabilities"),
             signature = obj.string("signature")

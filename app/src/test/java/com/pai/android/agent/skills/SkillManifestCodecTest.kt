@@ -23,7 +23,14 @@ class SkillManifestCodecTest {
         params = mapOf("city" to "string"),
         enabled = false,
         sha256 = "abc",
-        tests = listOf(SkillTestCase("Moscow", "temperature")),
+        parametersSchema = """{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}""",
+        tests = listOf(
+            SkillTestCase(
+                "Moscow",
+                "temperature",
+                """{"city":"Moscow"}"""
+            )
+        ),
         capabilities = listOf("network"),
         signature = "sig"
     )

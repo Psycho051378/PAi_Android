@@ -109,6 +109,58 @@ class ForgePlannerTest {
     }
 
     @Test
+    fun `parses typed parameters and typed tests`() {
+        val json = """
+            {
+              "id": "miles_converter",
+              "name": "Miles Converter",
+              "description": "converts miles",
+              "triggers": ["мили"],
+              "capabilities": [],
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "value": {"type": "number"},
+                  "from_unit": {"enum": ["miles", "kilometers"]}
+                },
+                "required": ["value", "from_unit"]
+              },
+              "code": "print(params['value'])",
+              "tests": [
+                {
+                  "input": "215 miles",
+                  "params": {"value": 215, "from_unit": "miles"},
+                  "expected_contains": "215"
+                }
+              ]
+            }
+        """.trimIndent()
+        val draft = ForgePlanner.parseDraft("переведи мили", null, json).draft
+        assertNotNull(draft)
+        assertTrue(draft!!.parametersSchema.contains("\"value\""))
+        assertEquals(1, draft.tests.size)
+        assertTrue(draft.tests[0].paramsJson.contains("215"))
+    }
+
+    @Test
+    fun `rejects an invalid parameters schema`() {
+        val json = """
+            {
+              "id": "bad",
+              "name": "Bad",
+              "description": "bad",
+              "triggers": ["bad"],
+              "parameters": [],
+              "code": "print(1)",
+              "tests": [{"input": "x", "expected_contains": "1"}]
+            }
+        """.trimIndent()
+        val outcome = ForgePlanner.parseDraft("bad", null, json)
+        assertNull(outcome.draft)
+        assertTrue(outcome.error!!.contains("parameters", ignoreCase = true))
+    }
+
+    @Test
     fun `rejects unknown capabilities`() {
         val outcome = ForgePlanner.parseDraft(
             "погода",

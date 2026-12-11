@@ -59,7 +59,8 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
                     params["query"] as? String ?: params["q"] as? String ?: ""
                 else -> ""
             }
-            val raw = runPython(code, query)
+            val paramsJson = params["params_json"]?.toString().orEmpty()
+            val raw = runPython(code, query, paramsJson)
             val formatted = formatResult(raw, code)
 
             // For raw output mode (external skills), extract only stdout without LLM interpretation
@@ -145,7 +146,7 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
     
     
     
-        private fun runPython(code: String, query: String): String {
+        private fun runPython(code: String, query: String, paramsJson: String): String {
         val resultFile = java.io.File(context.cacheDir, "_pai_result.txt")
         val py = com.chaquo.python.Python.getInstance()
         val builtins = py.getModule("builtins")
@@ -159,6 +160,12 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
             // Значение пользователя попадает в globals как объект Python,
             // без склейки со строкой исходника.
             mainDict.callAttr("__setitem__", "query", query)
+            val pyParams = if (paramsJson.isNotBlank()) {
+                py.getModule("json").callAttr("loads", paramsJson)
+            } else {
+                builtins.callAttr("dict")
+            }
+            mainDict.callAttr("__setitem__", "params", pyParams)
             // Неинтерактивный запуск: ошибочный input() получит query,
             // а не EOFError.
             sys.callAttr("__setattr__", "stdin", io.callAttr("StringIO", query + "\n"))

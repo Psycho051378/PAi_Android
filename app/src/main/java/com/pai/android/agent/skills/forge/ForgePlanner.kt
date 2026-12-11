@@ -2,6 +2,7 @@ package com.pai.android.agent.skills.forge
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.pai.android.agent.skills.SkillParameterValidator
 import com.pai.android.agent.skills.SkillTestCase
 import com.pai.android.agent.skills.SkillTriggerValidator
 
@@ -20,6 +21,7 @@ object ForgePlanner {
         val tests: List<SkillTestCase>,
         val triggers: List<String>,
         val capabilities: List<String>,
+        val parametersSchema: String = "",
         val warnings: List<String> = emptyList()
     )
 
@@ -72,10 +74,16 @@ object ForgePlanner {
         appendLine("fails clearly when they are missing. Do not claim that a different source")
         appendLine("is the requested one.")
         appendLine()
+        appendLine("Declare the skill's inputs in `parameters` (JSON Schema object).")
+        appendLine("The script receives a `params` dict with exactly these fields.")
+        appendLine("If a field is required, list it in `required`. Do not parse free-form")
+        appendLine("query for values that have a typed field. If the skill has no inputs,")
+        appendLine("use {\"type\":\"object\",\"properties\":{},\"required\":[]}.")
+        appendLine()
         appendLine("Provide 1-5 realistic tests. `expected_contains` must be a short literal")
         appendLine("that actually appears in the output. Never assert a volatile live value;")
         appendLine("assert the schema, source name, units or an explicit missing-credentials")
-        appendLine("message.")
+        appendLine("message. Each test may include a `params` object with typed values.")
         appendLine()
         if (!feedback.isNullOrBlank()) {
             appendLine("Previous attempt was rejected. Fix exactly these issues:")
@@ -105,8 +113,13 @@ object ForgePlanner {
               "description": "what it does; no examples or test values",
               "triggers": ["specific keyword or short phrase"],
               "capabilities": [],
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+              },
               "tests": [
-                {"input": "sample query", "expected_contains": "literal result fragment"}
+                {"input": "sample query", "params": {}, "expected_contains": "literal result fragment"}
               ],
               "smoke_input": "one sample query"
             }
@@ -129,6 +142,10 @@ object ForgePlanner {
         appendLine("Описание: ${draft.description}")
         appendLine("Триггеры: ${draft.triggers.joinToString(", ")}")
         appendLine("Capabilities: ${draft.capabilities.ifEmpty { listOf("none") }.joinToString(", ")}")
+        appendLine(
+            "Parameters schema: " +
+                draft.parametersSchema.ifBlank { "(untyped/query-only)" }
+        )
         appendLine("Research evidence:")
         appendLine(research?.take(3_000)?.ifBlank { "(no research available)" } ?: "(no research available)")
         appendLine("Тесты:")
@@ -147,6 +164,9 @@ object ForgePlanner {
         appendLine("an honest configuration requirement matches the goal better than fake data.")
         appendLine("Reject substituted sources/providers, proxies, wrong units, static fallback")
         appendLine("values and claims that a different source is the requested one.")
+        appendLine("If a Parameters schema is declared, the code must read the declared")
+        appendLine("fields from `params`; reject code that re-parses required values from")
+        appendLine("free-form query instead of using the typed fields.")
         appendLine("Return ONLY JSON: {\"matches_goal\": true|false, \"reason\": \"...\"}")
     }
 
@@ -177,6 +197,19 @@ object ForgePlanner {
         val capabilities = parseCapabilities(obj)
             ?: return DraftOutcome(error = "Неизвестная capability; разрешены только network и files")
 
+        val parametersElement = obj.get("parameters")
+        val parametersSchema = when {
+            parametersElement == null || parametersElement.isJsonNull -> ""
+            !parametersElement.isJsonObject ->
+                return DraftOutcome(error = "parameters должен быть JSON-объектом")
+            else -> parametersElement.asJsonObject.toString()
+        }
+        if (parametersSchema.isNotBlank()) {
+            SkillParameterValidator.validateSchema(parametersSchema)?.let { schemaError ->
+                return DraftOutcome(error = "Схема parameters: $schemaError")
+            }
+        }
+
         val rawTriggers = obj.stringList("triggers")
         val triggerResult = SkillTriggerValidator.validate(rawTriggers, goal)
         if (triggerResult.error != null) {
@@ -202,6 +235,7 @@ object ForgePlanner {
                 tests = tests,
                 triggers = triggerResult.triggers,
                 capabilities = capabilities,
+                parametersSchema = parametersSchema,
                 warnings = warnings
             )
         )
@@ -242,10 +276,15 @@ object ForgePlanner {
             val expected = test.string("expected_contains")
                 .ifBlank { test.string("expectedContains") }
                 .trim()
+            val paramsJson = test.get("params")
+                ?.takeIf { it.isJsonObject }
+                ?.asJsonObject
+                ?.toString()
+                .orEmpty()
             if (input.isBlank() || expected.isBlank()) continue
             if (input.length > MAX_TEST_INPUT || expected.length > MAX_EXPECTED) continue
-            if (result.none { it.input == input }) {
-                result.add(SkillTestCase(input, expected))
+            if (result.none { it.input == input && it.paramsJson == paramsJson }) {
+                result.add(SkillTestCase(input, expected, paramsJson))
             }
             if (result.size >= MAX_TESTS) break
         }

@@ -51,6 +51,43 @@ class SkillSignatureTest {
     }
 
     @Test
+    fun `verifies a signature created before typed parameters existed`() {
+        // HMAC посчитан независимо от Kotlin по прежнему v1-payload:
+        // старые подписи обязаны пережить обновление приложения.
+        assertEquals(
+            "ee235159b2c4e60507f7b94b62eebdd317d25b0f906f944884500b854c6e0666",
+            SkillSignature.hmacHex(secret, SkillSignature.payload(manifest()))
+        )
+        assertTrue(
+            SkillSignature.verify(
+                secret,
+                manifest(),
+                "ee235159b2c4e60507f7b94b62eebdd317d25b0f906f944884500b854c6e0666"
+            )
+        )
+    }
+
+    @Test
+    fun `typed fields are covered by the signature`() {
+        val typed = manifest().copy(
+            parametersSchema = """{"type":"object","properties":{"value":{"type":"number"}}}""",
+            tests = listOf(SkillTestCase("test", "ok", """{"value":1}"""))
+        )
+        val signature = SkillSignature.hmacHex(secret, SkillSignature.payload(typed))
+        assertTrue(SkillSignature.verify(secret, typed, signature))
+        assertFalse(
+            SkillSignature.verify(secret, typed.copy(parametersSchema = ""), signature)
+        )
+        assertFalse(
+            SkillSignature.verify(
+                secret,
+                typed.copy(tests = listOf(SkillTestCase("test", "ok"))),
+                signature
+            )
+        )
+    }
+
+    @Test
     fun `rejects blank and wrong signatures`() {
         val original = manifest()
         assertFalse(SkillSignature.verify(secret, original, ""))

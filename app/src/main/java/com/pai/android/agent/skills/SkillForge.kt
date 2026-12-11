@@ -207,7 +207,8 @@ class SkillForge @Inject constructor(
         code: String,
         nameHint: String? = null,
         tests: List<SkillTestCase> = emptyList(),
-        capabilities: List<String> = emptyList()
+        capabilities: List<String> = emptyList(),
+        parametersSchema: String = ""
     ): ForgeOutcome = withContext(Dispatchers.IO) {
         val effectiveGoal = goal.ifBlank { nameHint.orEmpty() }
         if (effectiveGoal.isBlank()) {
@@ -222,6 +223,9 @@ class SkillForge @Inject constructor(
             .map { it.trim().lowercase() }
             .filter { it in setOf("network", "files") }
             .distinct()
+        SkillParameterValidator.validateSchema(parametersSchema)?.let { schemaError ->
+            return@withContext ForgeOutcome(false, "Схема parameters: $schemaError")
+        }
         val policyResult = policy.check(code, allowedCaps.toSet())
         if (!policyResult.ok) {
             return@withContext ForgeOutcome(
@@ -242,6 +246,7 @@ class SkillForge @Inject constructor(
             tests = tests.take(5),
             triggers = triggerResult.triggers,
             capabilities = allowedCaps,
+            parametersSchema = parametersSchema,
             warnings = if (tests.isEmpty()) listOf("У навыка нет проверок") else emptyList()
         )
         val reviewText = model.complete(
@@ -301,6 +306,7 @@ class SkillForge @Inject constructor(
             timeout = 30,
             enabled = false,
             sha256 = sha,
+            parametersSchema = draft.parametersSchema,
             tests = draft.tests,
             capabilities = draft.capabilities
         )

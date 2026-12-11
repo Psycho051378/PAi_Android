@@ -65,6 +65,24 @@ class PythonSkillInstrumentedTest {
     }
 
     @Test
+    fun typedParamsAreAvailableAsPythonDict() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val py = EntryPointAccessors.fromApplication(
+            context,
+            SkillStoreEntryPoint::class.java
+        ).pythonSkill
+        val result = py.execute(
+            mapOf(
+                "code" to "print(params['value'] + 1)",
+                "params_json" to """{"value":41}""",
+                "raw_output" to "true"
+            )
+        )
+        assertTrue("result=$result", result is SkillResult.Success)
+        assertTrue((result as SkillResult.Success).message.contains("42"))
+    }
+
+    @Test
     fun inputReadsQueryInsteadOfEof() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val py = EntryPointAccessors.fromApplication(
