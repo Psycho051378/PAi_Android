@@ -91,7 +91,8 @@ class AgentActionPolicy @Inject constructor() {
 
             // Событийные правила: правка локальна, запуск может дёрнуть агента.
             "automation" -> when (command) {
-                "list", "status" -> decision(StepEffect.READ, RiskLevel.LOW, false, "список автоматизаций")
+                "list", "status", "check_geofence", "geofence" ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "список автоматизаций")
                 "add", "remove", "delete", "enable", "disable" ->
                     decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "правило автоматизации")
                 "run", "test" ->

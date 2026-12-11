@@ -5,8 +5,8 @@ import java.util.UUID
 /**
  * Правило событийной автоматизации.
  *
- * trigger: notification | sms | battery | wifi | app
- * filter:  пакет, отправитель SMS, SSID или имя пакета — зависит от триггера
+ * trigger: notification | sms | battery | wifi | app | geofence
+ * filter:  пакет, отправитель SMS, SSID, имя пакета или метка гео-зоны
  * contains: необязательная подстрока в тексте события
  * prompt:  что выполнить агенту
  * notificationText: текст уведомления, если действие не требует агента
@@ -30,13 +30,15 @@ data class AutomationRule(
         const val TRIGGER_BATTERY = "battery"
         const val TRIGGER_WIFI = "wifi"
         const val TRIGGER_APP = "app"
+        const val TRIGGER_GEOFENCE = "geofence"
 
         val TRIGGERS = setOf(
             TRIGGER_NOTIFICATION,
             TRIGGER_SMS,
             TRIGGER_BATTERY,
             TRIGGER_WIFI,
-            TRIGGER_APP
+            TRIGGER_APP,
+            TRIGGER_GEOFENCE
         )
     }
 }
@@ -52,7 +54,7 @@ object AutomationMatcher {
                         .map { it.trim() }
                         .filter { it.isNotBlank() }
                         .any { it.equals(source, ignoreCase = true) }
-                AutomationRule.TRIGGER_WIFI ->
+                AutomationRule.TRIGGER_WIFI, AutomationRule.TRIGGER_GEOFENCE ->
                     source.contains(filter, ignoreCase = true) ||
                         text.contains(filter, ignoreCase = true)
                 else -> source.contains(filter, ignoreCase = true)

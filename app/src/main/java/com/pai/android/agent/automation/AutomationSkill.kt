@@ -21,14 +21,16 @@ import javax.inject.Singleton
 class AutomationSkill @Inject constructor(
     private val store: AutomationStore,
     private val engine: AutomationEngine,
-    private val wifiTriggerMonitor: WifiTriggerMonitor
+    private val wifiTriggerMonitor: WifiTriggerMonitor,
+    private val geofenceMonitor: GeofenceMonitor
 ) : Skill {
 
     override val name: String = "automation"
     override val description: String =
-        "Event-driven automations: when a notification/SMS/battery/Wi-Fi/app event matches, " +
-            "run an agent prompt and/or show a notification. Time-based schedules stay in " +
-            "task_scheduler. Commands: list, add, remove, enable, disable, run, status."
+        "Event-driven automations: when a notification/SMS/battery/Wi-Fi/app/geofence event " +
+            "matches, run an agent prompt and/or show a notification. Geofence rules match active " +
+            "geo tasks by label/address and fire on enter/exit. Time-based schedules stay in " +
+            "task_scheduler. Commands: list, add, remove, enable, disable, run, status, check_geofence."
 
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         val command = (params["command"] ?: params["action"])?.toString()?.lowercase()
@@ -39,11 +41,11 @@ class AutomationSkill @Inject constructor(
         {
           "type": "object",
           "properties": {
-            "command": {"enum": ["list", "add", "remove", "enable", "disable", "run", "status"]},
+            "command": {"enum": ["list", "add", "remove", "enable", "disable", "run", "status", "check_geofence"]},
             "rule_id": {"type": "string", "description": "Rule id for remove/enable/disable/run."},
             "name": {"type": "string", "description": "Human-readable rule name."},
-            "trigger": {"enum": ["notification", "sms", "battery", "wifi", "app"]},
-            "filter": {"type": "string", "description": "Package name, SMS sender, SSID or battery state (charging|discharging|low|okay). Empty = any."},
+            "trigger": {"enum": ["notification", "sms", "battery", "wifi", "app", "geofence"]},
+            "filter": {"type": "string", "description": "Package name, SMS sender, SSID, battery state (charging|discharging|low|okay), or geo task label/address substring. Empty = any."},
             "contains": {"type": "string", "description": "Optional substring in the event text."},
             "prompt": {"type": "string", "description": "Agent prompt to run when the event matches."},
             "notification_text": {"type": "string", "description": "Notification body; supports {source} and {text}."},
@@ -64,6 +66,7 @@ class AutomationSkill @Inject constructor(
             "disable" -> setEnabled(params, false)
             "run", "test" -> run(params)
             "status" -> status()
+            "check_geofence", "geofence" -> checkGeofence()
             else -> SkillResult.Error("Неизвестное действие automation: $command")
         }
     }
@@ -72,7 +75,7 @@ class AutomationSkill @Inject constructor(
         val rules = store.rules()
         if (rules.isEmpty()) {
             return SkillResult.Success(
-                "Автоматизаций пока нет. Добавьте правило: trigger=notification|sms|battery|wifi|app, filter, prompt или notification_text.",
+                "Автоматизаций пока нет. Добавьте правило: trigger=notification|sms|battery|wifi|app|geofence, filter, prompt или notification_text.",
                 mapOf("count" to 0),
                 ResponseType.TEXT
             )
@@ -108,7 +111,9 @@ class AutomationSkill @Inject constructor(
 
     private fun add(params: Map<String, Any>): SkillResult {
         val trigger = params["trigger"]?.toString()?.trim()?.lowercase()
-            ?: return SkillResult.Error("Укажите trigger: notification, sms, battery, wifi или app")
+            ?: return SkillResult.Error(
+                "Укажите trigger: notification, sms, battery, wifi, app или geofence"
+            )
         if (trigger !in AutomationRule.TRIGGERS) {
             return SkillResult.Error("Неизвестный trigger: $trigger")
         }
@@ -176,6 +181,29 @@ class AutomationSkill @Inject constructor(
         )
     }
 
+    private suspend fun checkGeofence(): SkillResult {
+        val result = geofenceMonitor.checkOnce()
+        return when {
+            !result.available -> SkillResult.Error(
+                "Нет свежей геолокации. Включите GPS и повторите.",
+                details = "Геозона проверяется только при доступной локации."
+            )
+            result.error != null -> SkillResult.Error(
+                "Ошибка проверки геозон: ${result.error}"
+            )
+            else -> SkillResult.Success(
+                "📍 Геозоны проверены: ${result.evaluated}, " +
+                    "входов: ${result.entered}, выходов: ${result.exited}",
+                mapOf(
+                    "evaluated" to result.evaluated,
+                    "entered" to result.entered,
+                    "exited" to result.exited
+                ),
+                ResponseType.TEXT
+            )
+        }
+    }
+
     private fun status(): SkillResult {
         val rules = store.rules()
         val enabled = rules.count { it.enabled }
@@ -221,7 +249,8 @@ class AutomationSkill @Inject constructor(
 
     companion object {
         private val COMMANDS = setOf(
-            "list", "add", "remove", "delete", "enable", "disable", "run", "test", "status"
+            "list", "add", "remove", "delete", "enable", "disable", "run", "test",
+            "status", "check_geofence", "geofence"
         )
     }
 }
