@@ -100,6 +100,31 @@ class AgentActionPolicy @Inject constructor() {
                 else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "правило автоматизации")
             }
 
+            // MCP-узел: loopback безопасен, LAN открывает доступ к телефону.
+            "mcp_server" -> when (command) {
+                "status", "tools", "token" ->
+                    decision(StepEffect.READ, RiskLevel.MEDIUM, false, "MCP-сервер")
+                "start" -> {
+                    val lan = when (val value = params["bind_lan"]) {
+                        is Boolean -> value
+                        is Number -> value.toInt() != 0
+                        else -> value?.toString()?.trim()?.lowercase() in
+                            setOf("true", "1", "yes", "on", "lan")
+                    }
+                    if (lan) {
+                        decision(
+                            StepEffect.EXTERNAL,
+                            RiskLevel.HIGH,
+                            true,
+                            "MCP-сервер в локальной сети"
+                        )
+                    } else {
+                        decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "MCP-сервер")
+                    }
+                }
+                else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "MCP-сервер")
+            }
+
             // Локальные данные: чтение безопасно, запись — только в workspace.
             "data" -> when (command) {
                 "csv_info", "csv_read", "csv_query", "json_read",

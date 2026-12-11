@@ -17,6 +17,43 @@ class AgentActionPolicyTest {
     }
 
     @Test
+    fun `mcp server on loopback is local but lan needs approval`() {
+        val local = policy.classify("mcp_server", mapOf("command" to "start"))
+        assertEquals(StepEffect.LOCAL_WRITE, local.effect)
+        assertFalse(local.requiresApproval)
+
+        val lan = policy.classify(
+            "mcp_server",
+            mapOf("command" to "start", "bind_lan" to true)
+        )
+        assertEquals(StepEffect.EXTERNAL, lan.effect)
+        assertTrue(lan.requiresApproval)
+
+        val token = policy.classify("mcp_server", mapOf("command" to "token"))
+        assertEquals(StepEffect.READ, token.effect)
+    }
+
+    @Test
+    fun `data reads are local and writes stay local`() {
+        val read = policy.classify("data", mapOf("command" to "csv_query"))
+        assertEquals(StepEffect.READ, read.effect)
+        assertFalse(read.requiresApproval)
+
+        val write = policy.classify("data", mapOf("command" to "csv_write"))
+        assertEquals(StepEffect.LOCAL_WRITE, write.effect)
+    }
+
+    @Test
+    fun `microphone access requires approval but stopping does not`() {
+        val start = policy.classify("audio", mapOf("command" to "record_start"))
+        assertEquals(StepEffect.EXTERNAL, start.effect)
+        assertTrue(start.requiresApproval)
+
+        val stop = policy.classify("audio", mapOf("command" to "record_stop"))
+        assertFalse(stop.requiresApproval)
+    }
+
+    @Test
     fun `reading a file needs no approval`() {
         val decision = policy.classify("file_system", mapOf("command" to "read_file", "path" to "a.txt"))
         assertEquals(StepEffect.READ, decision.effect)

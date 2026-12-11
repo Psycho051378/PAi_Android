@@ -791,4 +791,5 @@ interface SkillStoreEntryPoint {
     val externalSkillRepository: ExternalSkillRepository
     val pythonScratchSkill: com.pai.android.agent.skills.PythonScratchSkill
     val pythonSkill: com.pai.android.agent.skills.PythonSkill
+    val mcpServerController: com.pai.android.agent.mcp.McpServerController
 }

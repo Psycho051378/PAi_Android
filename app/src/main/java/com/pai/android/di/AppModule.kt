@@ -1307,6 +1307,7 @@ object AppModule {
         agentPlanner: AgentPlanner,
         reactAgent: ReActAgent,
         mcpClientManager: com.pai.android.agent.mcp.McpClientManager,
+        mcpServerSkill: com.pai.android.agent.mcp.McpServerSkill,
         pythonSkill: PythonSkill,
         skillForgeSkill: com.pai.android.agent.skills.SkillForgeSkill,
         pythonScratchSkill: com.pai.android.agent.skills.PythonScratchSkill,
@@ -1394,6 +1395,7 @@ object AppModule {
         skillRegistry.register(delegateSkill)
         skillRegistry.register(audioSkill)
         skillRegistry.register(dataSkill)
+        skillRegistry.register(mcpServerSkill)
         skillRegistry.register(visionSkill)
         skillRegistry.register(ragSkill)
         skillRegistry.register(com.pai.android.agent.skills.GeoSkill(context, geoTaskRepository, locationService))
