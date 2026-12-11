@@ -100,6 +100,20 @@ class AgentActionPolicy @Inject constructor() {
                 else -> decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "правило автоматизации")
             }
 
+            // Микрофон — чувствительный доступ; остановка и сохранение заметок локальны.
+            "audio" -> when (command) {
+                "status", "list" ->
+                    decision(StepEffect.READ, RiskLevel.LOW, false, "состояние аудио")
+                "record_stop" ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "остановка записи")
+                "record_cancel", "meeting_stop" ->
+                    decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "аудиофайл")
+                "record_start", "transcribe", "meeting_start" ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "доступ к микрофону")
+                else ->
+                    decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "аудио")
+            }
+
             // Управление экраном: чтение безопасно, действия могут менять внешний мир.
             "device_ui" -> when (command) {
                 "status", "snapshot", "wait", "screenshot", "open_settings", "scroll" ->

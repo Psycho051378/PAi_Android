@@ -115,6 +115,10 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <receiver
+            android:name=".agent.audio.AudioStopReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".agent.mcp.McpOAuthCallbackActivity"
             android:exported="true"
