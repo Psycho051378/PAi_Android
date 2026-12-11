@@ -104,31 +104,6 @@ class AgentPlanFactory @Inject constructor(
     )
 
     /**
-     * Follow-up «транскрибируй эту запись»: берём точный путь из контекста
-     * и не даём модели заменить обработку файла новым включением микрофона.
-     */
-    fun transcribeFile(goal: String, path: String): TaskPlan = TaskPlan(
-        goal = goal,
-        steps = listOf(
-            TaskStepSpec(
-                index = 0,
-                title = "Транскрибировать запись",
-                skill = "audio",
-                params = mapOf("command" to "transcribe_file", "path" to path),
-                effect = StepEffect.EXTERNAL,
-                risk = RiskLevel.HIGH,
-                verification = VerificationSpec.nonEmpty(),
-                expectation = "Текст транскрипции и путь к сохранённой заметке",
-                timeoutMs = 600_000L,
-                maxAttempts = 1,
-                idempotent = false,
-                expectedOutput = OutputKind.TEXT
-            )
-        ),
-        reasoning = "Сохранённый аудиофайл из контекста: детерминированный transcribe_file"
-    )
-
-    /**
      * Тривиальный чат: не тратим отдельный вызов LLM на планирование.
      */
     fun chatOnly(goal: String, query: String): TaskPlan = TaskPlan(

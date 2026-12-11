@@ -105,6 +105,31 @@ class AgentPlanFactoryTest {
     }
 
     @Test
+    fun `audio transcribe file gets a long timeout and text verification`() {
+        val plan = factory.fromPlanner(
+            goal = "сделай транскрипцию этой записи",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "audio",
+                        params = mapOf(
+                            "command" to "transcribe_file",
+                            "path" to "/storage/emulated/0/Android/data/com.pai.android/files/workspace/audio/a.m4a"
+                        )
+                    )
+                )
+            )
+        )
+        val step = plan.steps.single()
+        assertEquals("transcribe_file", step.params["command"])
+        assertEquals(StepEffect.EXTERNAL, step.effect)
+        assertEquals(RiskLevel.HIGH, step.risk)
+        assertEquals(600_000L, step.timeoutMs)
+        assertEquals(VerificationSpec.TYPE_NON_EMPTY, step.verification.type)
+    }
+
+    @Test
     fun `deep research start verifies a report file`() {
         val plan = factory.fromPlanner(
             goal = "исследуй рынок",
