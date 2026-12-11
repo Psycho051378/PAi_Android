@@ -711,6 +711,64 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "agent_files",
+            category = HelpCategory.SYSTEM,
+            route = "files",
+            keywords = listOf(
+                "файлы", "файлы агента", "workspace", "рабочая папка", "file manager",
+                "agent files", "папка", "folder", "аудио", "audio", "заметки встречи",
+                "meeting notes", "транскрипт", "transcript"
+            ),
+            titleRu = "Файлы агента",
+            titleEn = "Agent files",
+            summaryRu = "Просмотр рабочей папки, аудио, заметок и отчётов.",
+            summaryEn = "Browse the workspace, audio, notes and reports.",
+            bodyRu = """
+                Настройки → Файлы агента открывают рабочую папку workspace.
+                В ней лежат всё, что создал агент:
+                • documents/ — документы;
+                • reports/ — отчёты;
+                • audio/ — записи .m4a;
+                • audio/meetings/ — заметки встреч .md;
+                • audio/transcripts/ — транскрипты сохранённых записей;
+                • projects/ — проекты;
+                • incoming/ — файлы, приложенные к сообщениям.
+
+                Как пользоваться:
+                • нажмите на папку, чтобы войти; «Наверх» возвращает к родителю;
+                • текст, Markdown, JSON и CSV открываются во встроенном просмотре;
+                • аудио, PDF и документы открываются во внешнем приложении;
+                • размер и дата файла видны в списке.
+
+                Агент использует тот же workspace через file_system:
+                «покажи структуру папок» → tree, «найди файл …» → list_files.
+                Удаление и перезапись идут через корзину .pai_trash и обратимы,
+                пока вы не очистите её.
+            """.trimIndent(),
+            bodyEn = """
+                Settings → Agent files opens the workspace folder.
+                It contains everything the agent creates:
+                • documents/ — documents;
+                • reports/ — reports;
+                • audio/ — .m4a recordings;
+                • audio/meetings/ — meeting notes (.md);
+                • audio/transcripts/ — transcripts of saved recordings;
+                • projects/ — projects;
+                • incoming/ — files attached to messages.
+
+                How to use:
+                • tap a folder to enter; "Up" returns to the parent;
+                • text, Markdown, JSON and CSV open in the built-in preview;
+                • audio, PDF and documents open in another app;
+                • size and modification date are shown in the list.
+
+                The agent uses the same workspace through file_system:
+                "show the folder tree" → tree, "find the file …" → list_files.
+                Deletes and overwrites go through .pai_trash and remain reversible
+                until you empty it.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "research",
             category = HelpCategory.AI,
             route = "research",

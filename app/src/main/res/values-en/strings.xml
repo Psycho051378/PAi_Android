@@ -810,6 +810,15 @@
     <string name="settings_audit_log_desc">Which actions the agent ran automatically or with your approval</string>
     <string name="settings_events">Activity</string>
     <string name="settings_events_desc">Tasks, projects, logs and action history</string>
+    <string name="settings_files">Agent files</string>
+    <string name="settings_files_desc">Workspace: documents, audio, notes and reports</string>
+    <string name="files_title">Agent files</string>
+    <string name="files_empty">This folder is empty</string>
+    <string name="files_parent">Up</string>
+    <string name="files_close">Close</string>
+    <string name="files_open_external">Open in another app</string>
+    <string name="files_preview_unavailable">Preview is unavailable. Open the file in another app.</string>
+    <string name="files_root">workspace</string>
     <string name="settings_rag">Documents &amp; notes</string>
     <string name="settings_rag_desc">Local search over files and memory (RAG)</string>
     <string name="settings_mcp">MCP servers</string>

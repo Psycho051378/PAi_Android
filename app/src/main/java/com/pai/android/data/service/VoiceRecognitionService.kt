@@ -2,13 +2,16 @@ package com.pai.android.data.service
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import java.io.File
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,42 +26,82 @@ class VoiceRecognitionService @Inject constructor(
     private var speechRecognizer: SpeechRecognizer? = null
     
     /**
-     * Запускает распознавание речи и возвращает Flow с результатами.
+     * Запускает распознавание речи с микрофона и возвращает Flow с результатами.
      * @param language Язык распознавания (по умолчанию русский)
      * @return Flow с результатами распознавания или ошибками
      */
-    fun startListening(language: String = "ru-RU"): Flow<RecognitionResult> = callbackFlow {
+    fun startListening(language: String = "ru-RU"): Flow<RecognitionResult> =
+        recognize(language, audioFile = null)
+
+    /**
+     * Распознаёт уже записанный PCM-файл (16 кГц, моно, 16 бит) через
+     * RecognizerIntent.EXTRA_AUDIO_SOURCE. Это API 33+; на более старых
+     * версиях системный распознаватель файловый источник не принимает.
+     */
+    fun startListeningFromFile(file: File, language: String = "ru-RU"): Flow<RecognitionResult> =
+        recognize(language, audioFile = file)
+
+    private fun recognize(
+        language: String,
+        audioFile: File?
+    ): Flow<RecognitionResult> = callbackFlow {
+        if (audioFile != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            trySend(
+                RecognitionResult.Error(
+                    "Распознавание записанного файла требует Android 13 или новее"
+                )
+            )
+            close()
+            return@callbackFlow
+        }
+
+        var audioSource: ParcelFileDescriptor? = null
+        if (audioFile != null) {
+            audioSource = runCatching {
+                ParcelFileDescriptor.open(audioFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }.getOrNull()
+            if (audioSource == null) {
+                trySend(RecognitionResult.Error("Не удалось открыть аудиофайл для распознавания"))
+                close()
+                return@callbackFlow
+            }
+        }
+
         // Проверяем доступность SpeechRecognizer
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            runCatching { audioSource?.close() }
             trySend(RecognitionResult.Error("Распознавание речи недоступно на этом устройстве"))
             close()
             return@callbackFlow
         }
-        
-        // Создаём SpeechRecognizer
+
+        // Создаём SpeechRecognizer. Держим собственную ссылку: awaitClose
+        // старого потока не должен уничтожить распознаватель следующего
+        // фрагмента длинной записи.
         speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
-            setRecognitionListener(object : RecognitionListener {
+        val createdRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        speechRecognizer = createdRecognizer
+        createdRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: android.os.Bundle?) {
                     trySend(RecognitionResult.Ready)
                 }
-                
+
                 override fun onBeginningOfSpeech() {
                     trySend(RecognitionResult.SpeechStarted)
                 }
-                
+
                 override fun onRmsChanged(rmsdB: Float) {
                     trySend(RecognitionResult.RmsChanged(rmsdB))
                 }
-                
+
                 override fun onBufferReceived(buffer: ByteArray?) {
                     // Не используется
                 }
-                
+
                 override fun onEndOfSpeech() {
                     trySend(RecognitionResult.SpeechEnded)
                 }
-                
+
                 override fun onError(error: Int) {
                     val errorMessage = when (error) {
                         SpeechRecognizer.ERROR_AUDIO -> "Ошибка аудио"
@@ -75,7 +118,7 @@ class VoiceRecognitionService @Inject constructor(
                     trySend(RecognitionResult.Error(errorMessage))
                     close()
                 }
-                
+
                 override fun onResults(results: android.os.Bundle?) {
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val bestMatch = matches?.firstOrNull()
@@ -86,7 +129,7 @@ class VoiceRecognitionService @Inject constructor(
                     }
                     close()
                 }
-                
+
                 override fun onPartialResults(partialResults: android.os.Bundle?) {
                     val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val partialMatch = matches?.firstOrNull()
@@ -94,13 +137,12 @@ class VoiceRecognitionService @Inject constructor(
                         trySend(RecognitionResult.PartialResult(partialMatch))
                     }
                 }
-                
+
                 override fun onEvent(eventType: Int, params: android.os.Bundle?) {
                     // Не используется
                 }
             })
-        }
-        
+
         // Настраиваем Intent для распознавания
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -108,21 +150,30 @@ class VoiceRecognitionService @Inject constructor(
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите...")
+            audioSource?.let { source ->
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, source)
+                putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                putExtra(
+                    RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE,
+                    com.pai.android.agent.audio.AudioPcmDecoder.TARGET_SAMPLE_RATE
+                )
+            }
         }
-        
+
         // Запускаем распознавание
-        val recognizer = speechRecognizer
-        if (recognizer == null) {
-            trySend(RecognitionResult.Error("Распознаватель речи не создан"))
-            close()
-            return@callbackFlow
-        }
-        recognizer.startListening(intent)
-        
+        createdRecognizer.startListening(intent)
+
         // Очистка при завершении Flow
         awaitClose {
-            speechRecognizer?.destroy()
-            speechRecognizer = null
+            createdRecognizer.destroy()
+            if (speechRecognizer === createdRecognizer) {
+                speechRecognizer = null
+            }
+            runCatching { audioSource?.close() }
         }
     }
     

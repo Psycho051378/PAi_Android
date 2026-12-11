@@ -125,7 +125,12 @@ class AgentTaskRunner @Inject constructor(
                 "(создай|сделай|напиши|create|make).{0,30}(навык|skill)",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(request.query)
-            val directUrl = if (forgeIntent) null else {
+            val transcribePath = if (forgeIntent) {
+                null
+            } else {
+                TranscribeIntent.audioPath(request.query, request.context)
+            }
+            val directUrl = if (forgeIntent || transcribePath != null) null else {
                 ActionIntent.simpleOpenUrl(request.query)
             }
             val trivial = !request.scheduledTask &&
@@ -136,8 +141,8 @@ class AgentTaskRunner @Inject constructor(
                         RegexOption.IGNORE_CASE
                     ).containsMatchIn(request.query.trim())
                 )
-            val hybridPlan = if (directUrl == null && !forgeIntent && !trivial &&
-                hybridPlanFactory.shouldUseHybrid(request)
+            val hybridPlan = if (directUrl == null && transcribePath == null &&
+                !forgeIntent && !trivial && hybridPlanFactory.shouldUseHybrid(request)
             ) {
                 hybridPlanFactory.createPlan(request).also { plan ->
                     if (plan == null) {
@@ -151,6 +156,7 @@ class AgentTaskRunner @Inject constructor(
             }
             var plan = hybridPlan ?: when {
                 forgeIntent -> planFactory.forge(request.query)
+                transcribePath != null -> planFactory.transcribeFile(request.query, transcribePath)
                 directUrl != null -> planFactory.openUrl(request.query, directUrl)
                 trivial -> planFactory.chatOnly(request.query, request.query)
                 else -> planFactory.fromPlanner(
@@ -158,7 +164,7 @@ class AgentTaskRunner @Inject constructor(
                     planner.plan(request.query, request.context, request.scheduledTask)
                 )
             }
-            val qualityIssue = if (forgeIntent) {
+            val qualityIssue = if (forgeIntent || transcribePath != null) {
                 null
             } else {
                 AgentPlanQuality.issue(request.query, plan.asAgentPlan())

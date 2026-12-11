@@ -9,24 +9,44 @@ import java.io.File
 /** Находит пути/имена файлов, упомянутые в ответе агента (в бэктиках, с расширением). */
 private val AGENT_FILE_PATH_REGEX = Regex("`([^`]+)`")
 
-internal fun extractAgentFilePaths(text: String): List<String> =
-    AGENT_FILE_PATH_REGEX.findAll(text)
-        .map { it.groupValues[1].trim() }
+/**
+ * Пути, которые агент печатает без бэктиков: «📄 /storage/.../audio/x.m4a»,
+ * «Заметки сохранены: /storage/.../meeting.md». Разрешаем пробелы в имени.
+ */
+private val AGENT_PLAIN_PATH_REGEX = Regex(
+    """((?:/storage/emulated/\d+/Android/data/[^/\s]+/files/workspace|/data/data/[^/\s]+/files/workspace|workspace)/[^\n`<>"']*?\.(?:m4a|mp3|wav|ogg|aac|flac|md|txt|pdf|docx|xlsx|pptx|csv|json|html|htm|zip|png|jpe?g|webp))""",
+    RegexOption.IGNORE_CASE
+)
+
+internal fun extractAgentFilePaths(text: String): List<String> {
+    val candidates = mutableListOf<String>()
+    AGENT_FILE_PATH_REGEX.findAll(text).forEach {
+        candidates += it.groupValues[1].trim()
+    }
+    AGENT_PLAIN_PATH_REGEX.findAll(text).forEach {
+        candidates += it.groupValues[1].trim().trimEnd('.', ',', ';', ')')
+    }
+    return candidates
         .filter { cand ->
             !cand.contains("://") &&
                 !cand.startsWith("http") &&
-                cand.none { it == ' ' || it == '\n' || it == '\t' } &&
                 !cand.contains('{') && !cand.contains('(') &&
                 cand.substringAfterLast('.', "").length in 1..6
         }
         .distinct()
         .toList()
+}
 
-private fun workspaceRoot(context: Context): File =
-    File(context.getExternalFilesDir(null), "workspace")
+private fun workspaceRoot(context: Context): File {
+    val external = context.getExternalFilesDir(null)
+    return if (external != null) File(external, "workspace") else File(context.filesDir, "workspace")
+}
 
-/** Находит файл в workspace: сначала точный путь, затем поиск по имени (рекурсивно). */
+/** Находит файл в workspace: абсолютный путь, относительный путь или поиск по имени. */
 internal fun resolveAgentFile(context: Context, relativePath: String): File? {
+    com.pai.android.data.util.LocalFileResolver.resolve(context, relativePath)
+        ?.takeIf { it.isFile }
+        ?.let { return it }
     val root = workspaceRoot(context)
     val direct = File(root, relativePath)
     if (direct.exists() && direct.isFile) return direct
@@ -63,11 +83,20 @@ internal fun openAgentWorkspaceFile(context: Context, relativePath: String) {
 private fun mimeForName(name: String): String =
     when (name.substringAfterLast('.', "").lowercase()) {
         "html", "htm" -> "text/html"
-        "txt", "md", "json", "xml", "csv", "log", "py", "kt", "js", "css" -> "text/plain"
+        "md" -> "text/markdown"
+        "txt", "json", "xml", "csv", "log", "py", "kt", "js", "css" -> "text/plain"
         "png" -> "image/png"
         "jpg", "jpeg" -> "image/jpeg"
         "gif" -> "image/gif"
         "pdf" -> "application/pdf"
+        "m4a" -> "audio/mp4"
+        "mp3" -> "audio/mpeg"
+        "wav" -> "audio/wav"
+        "ogg", "opus" -> "audio/ogg"
+        "aac" -> "audio/aac"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         "zip" -> "application/zip"
         else -> "*/*"
     }

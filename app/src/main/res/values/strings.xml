@@ -164,6 +164,15 @@
     <string name="settings_audit_log_desc">Какие действия агент выполнил автоматически или с подтверждением</string>
     <string name="settings_events">События</string>
     <string name="settings_events_desc">Задачи, проекты, журналы и технические логи</string>
+    <string name="settings_files">Файлы агента</string>
+    <string name="settings_files_desc">Рабочая папка: документы, аудио, заметки и отчёты</string>
+    <string name="files_title">Файлы агента</string>
+    <string name="files_empty">Папка пуста</string>
+    <string name="files_parent">Наверх</string>
+    <string name="files_close">Закрыть</string>
+    <string name="files_open_external">Открыть в другом приложении</string>
+    <string name="files_preview_unavailable">Предпросмотр недоступен. Откройте файл во внешнем приложении.</string>
+    <string name="files_root">workspace</string>
     <string name="settings_rag">Документы и заметки</string>
     <string name="settings_rag_desc">Локальный поиск по файлам и памяти (RAG)</string>
     <string name="settings_mcp">MCP-серверы</string>

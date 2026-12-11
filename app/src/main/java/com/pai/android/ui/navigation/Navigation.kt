@@ -18,6 +18,7 @@ import com.pai.android.ui.screens.AgentPermissionsScreen
 import com.pai.android.ui.screens.AgentEvalScreen
 import com.pai.android.ui.screens.RightsSettingsScreen
 import com.pai.android.ui.screens.EventsScreen
+import com.pai.android.ui.screens.FileBrowserScreen
 import com.pai.android.ui.screens.CameraScreen
 import com.pai.android.ui.screens.ChatDetailScreen
 import com.pai.android.ui.screens.ChatListScreen
@@ -122,6 +123,7 @@ sealed class Screen(val route: String) {
     object McpServers : Screen("mcp_servers")
     object MqttSettings : Screen("mqtt_settings")
     object Research : Screen("research")
+    object Files : Screen("files")
 
 }
 
@@ -452,6 +454,16 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             ManufacturerSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.Files.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            FileBrowserScreen(navController = navController)
         }
 
         composable(

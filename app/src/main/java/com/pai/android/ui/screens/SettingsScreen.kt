@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Mic
@@ -150,6 +151,14 @@ fun SettingsScreen(
             icon = Icons.Default.History,
             route = Screen.Events.route,
             color = Color(0xFF7C8CFF)
+        ),
+        SettingsItem(
+            id = "files",
+            title = stringResource(R.string.settings_files),
+            description = stringResource(R.string.settings_files_desc),
+            icon = Icons.Default.Folder,
+            route = Screen.Files.route,
+            color = Color(0xFFFFC107)
         ),
         SettingsItem(
             id = "rag_documents",
@@ -339,6 +348,7 @@ fun SettingsScreen(
                                 Screen.AgentPermissions.route,
                                 Screen.AgentEval.route,
                                 Screen.Events.route,
+                                Screen.Files.route,
                                 Screen.RagDocuments.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,

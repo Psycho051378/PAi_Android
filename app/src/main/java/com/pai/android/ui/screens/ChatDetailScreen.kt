@@ -1129,12 +1129,17 @@ fun MessageItemWithActions(
 
                 // Кнопки «Открыть» для файлов, созданных агентом в workspace
                 if (!isUser) {
+                    val attachmentNames = attachments.map { it.fileName }.toSet()
                     val filePaths = extractAgentFilePaths(message.content)
-                        .filter { resolveAgentFile(context1, it) != null }
+                        .filter { path ->
+                            java.io.File(path).name !in attachmentNames &&
+                                resolveAgentFile(context1, path) != null
+                        }
                     if (filePaths.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(text = "📄 Файлы:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         filePaths.forEach { p ->
+                            val file = resolveAgentFile(context1, p)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1151,7 +1156,21 @@ fun MessageItemWithActions(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(text = p, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                Column {
+                                    Text(
+                                        text = file?.name ?: p,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = p,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

@@ -40,6 +40,7 @@ class FileSystemSkill(
 
             when (command) {
                 "list_files", "list", "ls", "find", "search" -> executeListFiles(params)
+                "tree", "browse" -> executeListFiles(params + ("tree" to true))
                 "read_file", "read", "open", "cat" -> executeReadFile(params)
                 "write_file", "write", "save" -> executeWriteFile(params)
                 "append_file", "append" -> executeAppendFile(params)

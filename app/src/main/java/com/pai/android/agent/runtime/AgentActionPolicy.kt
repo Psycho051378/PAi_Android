@@ -146,6 +146,13 @@ class AgentActionPolicy @Inject constructor() {
                     decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "аудиофайл")
                 "record_start", "transcribe", "meeting_start" ->
                     decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "доступ к микрофону")
+                "transcribe_file" ->
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.HIGH,
+                        true,
+                        "отправка сохранённого аудио в распознавание речи"
+                    )
                 else ->
                     decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "аудио")
             }

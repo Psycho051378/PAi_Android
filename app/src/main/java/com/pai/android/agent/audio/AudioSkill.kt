@@ -15,6 +15,7 @@ import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
 import com.pai.android.data.service.RecognitionResult
 import com.pai.android.data.service.VoiceRecognitionService
+import com.pai.android.data.util.LocalFileResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -60,10 +61,13 @@ class AudioSkill @Inject constructor(
     override val description: String =
         "Record audio, dictate, or transcribe a meeting live. record_start saves an M4A file " +
             "in workspace/audio; record_stop returns its path; record_cancel deletes it. " +
+            "transcribe_file(path) transcribes an EXISTING audio file (Android 13+) and saves a " +
+            "Markdown transcript; without path it uses the latest recording. transcribe listens " +
+            "to the microphone for one utterance and cannot process a saved recording. " +
             "meeting_start/meeting_stop write a timestamped Markdown transcript but do NOT save " +
-            "raw audio. Both modes show an in-chat banner and an ongoing notification with a Stop " +
-            "button. transcribe listens to one utterance. Recording and meeting transcription " +
-            "cannot run at the same time (one microphone). Microphone permission is required."
+            "raw audio. Both record and meeting modes show an in-chat banner and an ongoing " +
+            "notification with a Stop button. Recording and meeting transcription cannot run " +
+            "at the same time (one microphone). Microphone permission is required."
 
     private data class Meeting(
         val startedAt: Long,
@@ -105,9 +109,10 @@ class AudioSkill @Inject constructor(
           "type": "object",
           "properties": {
             "command": {
-              "enum": ["record_start", "record_stop", "record_cancel", "status", "transcribe", "meeting_start", "meeting_stop", "meeting_status", "list"],
-              "description": "record_* works with a saved M4A file; transcribe is one utterance; meeting_* is live transcription saved as Markdown."
+              "enum": ["record_start", "record_stop", "record_cancel", "status", "transcribe", "transcribe_file", "meeting_start", "meeting_stop", "meeting_status", "list"],
+              "description": "record_* works with a saved M4A file; transcribe listens to the microphone; transcribe_file processes an existing audio file; meeting_* is live transcription saved as Markdown."
             },
+            "path": {"type": "string", "description": "Existing audio file for transcribe_file. If omitted, the latest recording in workspace/audio is used."},
             "name": {"type": "string", "description": "Recording name or meeting note title."},
             "language": {"type": "string", "description": "Recognition language, default ru-RU."},
             "timeout_ms": {"type": "integer", "description": "One-shot transcription timeout, default 45000 ms."}
@@ -120,7 +125,7 @@ class AudioSkill @Inject constructor(
         val command = (params["command"] ?: params["action"])
             ?.toString()?.trim()?.lowercase()
             ?: return SkillResult.Error(
-                "Укажите команду audio: record_start, record_stop, transcribe, meeting_start, meeting_stop."
+                "Укажите команду audio: record_start, record_stop, transcribe, transcribe_file, meeting_start, meeting_stop."
             )
         return when (command) {
             "record_start", "start_recording" -> startRecording(params)
@@ -128,6 +133,7 @@ class AudioSkill @Inject constructor(
             "record_cancel", "cancel_recording" -> cancelRecording()
             "status" -> status()
             "transcribe", "transcribe_now" -> transcribe(params)
+            "transcribe_file", "file_transcribe", "transcribe_recording" -> transcribeFile(params)
             "meeting_start", "meeting" -> startMeeting(params)
             "meeting_stop" -> stopMeeting(params)
             "meeting_status" -> meetingStatus()
@@ -148,11 +154,14 @@ class AudioSkill @Inject constructor(
         val result = recorder.start(params["name"]?.toString())
         return result.fold(
             onSuccess = { recording ->
+                // Путь намеренно не отдаём как data["path"]: файл только что
+                // создан и ещё пуст. Иначе чат показывал вложение «0 Б» со
+                // ссылкой, которая никуда не ведёт, пока запись идёт.
                 SkillResult.Success(
-                    "🎙 Запись началась\n📄 ${recording.filePath}\n" +
+                    "🎙 Запись началась. Файл будет сохранён в workspace/audio.\n" +
                         "Остановить: audio record_stop (или кнопка «Стоп» в уведомлении)",
                     mapOf(
-                        "path" to recording.filePath,
+                        "recording_path" to recording.filePath,
                         "started_at" to recording.startedAt,
                         "recording" to true
                     ),
@@ -229,6 +238,230 @@ class AudioSkill @Inject constructor(
             )
             else -> SkillResult.Error("Речь не распознана за ${timeout / 1000} с")
         }
+    }
+
+    /**
+     * Транскрипция уже сохранённого файла. В отличие от [transcribe] не
+     * слушает микрофон: файл декодируется в PCM 16 кГц и передаётся
+     * системному распознавателю через EXTRA_AUDIO_SOURCE (Android 13+).
+     */
+    private suspend fun transcribeFile(params: Map<String, Any>): SkillResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return SkillResult.Error(
+                "Транскрипция сохранённого файла требует Android 13 или новее.",
+                details = "На этой версии системный распознаватель умеет слушать только микрофон. " +
+                    "Используйте живую транскрипцию встречи (meeting_start) или обновите Android."
+            )
+        }
+        if (recorder.status() != null) {
+            return SkillResult.Error(
+                "Идёт запись звука. Сначала остановите её: audio record_stop."
+            )
+        }
+        if (meetingRef.get() != null) {
+            return SkillResult.Error(
+                "Идёт транскрипция встречи. Сначала остановите её: audio meeting_stop."
+            )
+        }
+        val source = resolveAudioSource(params) ?: return SkillResult.Error(
+            "Аудиофайл не найден.",
+            details = "Укажите path к файлу в workspace/audio или сначала создайте запись. " +
+                "Список файлов: audio command=list."
+        )
+        val language = params["language"]?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() } ?: "ru-RU"
+        val cacheDir = File(context.cacheDir, "audio_transcribe").apply { mkdirs() }
+        cleanupTranscribeCache(cacheDir)
+        val pcm = File(cacheDir, "source-${System.currentTimeMillis()}.pcm")
+        val decoded = withContext(Dispatchers.IO) {
+            AudioPcmDecoder.decodeTo16kMono(source, pcm)
+        }
+        if (decoded == null) {
+            pcm.delete()
+            return SkillResult.Error(
+                "Не удалось декодировать аудиофайл.",
+                details = "Файл: ${source.absolutePath} · ${formatSize(source.length())}. " +
+                    "Поддерживаются M4A/AAC/MP3/OGG с аудиодорожкой."
+            )
+        }
+        if (decoded.durationMs > MAX_TRANSCRIBE_DURATION_MS) {
+            pcm.delete()
+            return SkillResult.Error(
+                "Файл слишком длинный для одной транскрипции: " +
+                    AudioNotes.duration(decoded.durationMs) + "."
+            )
+        }
+
+        val chunks = withContext(Dispatchers.IO) { AudioPcmDecoder.splitPcm(pcm) }
+        if (chunks.isEmpty()) {
+            pcm.delete()
+            return SkillResult.Error("В аудиофайле нет данных для распознавания.")
+        }
+
+        val segments = mutableListOf<Pair<Long, String>>()
+        val errors = mutableListOf<String>()
+        try {
+            chunks.forEachIndexed { index, chunk ->
+                val offsetMs = index.toLong() * CHUNK_SECONDS * 1000L
+                val result = withTimeoutOrNull(CHUNK_TIMEOUT_MS) {
+                    listenFileOnce(chunk, language)
+                }
+                when (result) {
+                    is RecognitionResult.Success -> {
+                        val text = result.text.trim()
+                        if (text.isNotBlank()) {
+                            segments += offsetMs to text
+                        } else {
+                            errors += "фрагмент ${index + 1}: пустой результат"
+                        }
+                    }
+                    is RecognitionResult.Error -> {
+                        errors += "фрагмент ${index + 1}: ${result.message}"
+                    }
+                    null -> errors += "фрагмент ${index + 1}: таймаут"
+                    else -> Unit
+                }
+            }
+        } finally {
+            withContext(Dispatchers.IO) {
+                AudioPcmDecoder.deleteChunks(chunks)
+                pcm.delete()
+            }
+        }
+
+        if (segments.isEmpty()) {
+            val reason = errors.distinct().take(3).joinToString("; ")
+            return SkillResult.Error(
+                "Речь в файле не распознана.",
+                details = buildString {
+                    appendLine(
+                        "Файл: ${source.absolutePath} · ${formatSize(source.length())} · " +
+                            AudioNotes.duration(decoded.durationMs)
+                    )
+                    if (reason.isNotBlank()) appendLine("Ответ распознавателя: $reason")
+                    append(
+                        "Системный распознаватель не принял файл. Это бывает, если сервис " +
+                            "распознавания на устройстве не поддерживает файловый источник " +
+                            "(EXTRA_AUDIO_SOURCE). Живая транскрипция встречи (meeting_start) " +
+                            "работает через микрофон и остаётся запасным вариантом."
+                    )
+                }
+            )
+        }
+
+        val transcript = segments.joinToString("\n\n") { (offset, text) ->
+            "[${AudioNotes.timestamp(offset)}] $text"
+        }
+        val saved = saveTranscript(source, segments, decoded.durationMs, language)
+        val message = buildString {
+            if (saved != null) {
+                appendLine("📝 Транскрипция готова: ${saved.absolutePath}")
+            } else {
+                appendLine("📝 Транскрипция готова, но файл заметки сохранить не удалось.")
+            }
+            appendLine(
+                "Источник: ${source.name} · ${AudioNotes.duration(decoded.durationMs)} · " +
+                    "фрагментов: ${segments.size}" +
+                    if (errors.isNotEmpty()) " · ошибок: ${errors.size}" else ""
+            )
+            appendLine()
+            append(transcript.take(6_000))
+        }.trim()
+        return SkillResult.Success(
+            message,
+            buildMap {
+                saved?.let { put("path", it.absolutePath) }
+                put("source", source.absolutePath)
+                put("text", transcript)
+                put("segments", segments.size)
+                put("errors", errors.size)
+                put("duration_ms", decoded.durationMs)
+                put("language", language)
+            },
+            ResponseType.TEXT
+        )
+    }
+
+    private suspend fun listenFileOnce(file: File, language: String): RecognitionResult =
+        withContext(Dispatchers.Main) {
+            voiceRecognition.startListeningFromFile(file, language).first {
+                it is RecognitionResult.Success || it is RecognitionResult.Error
+            }
+        }
+
+    private fun resolveAudioSource(params: Map<String, Any>): File? {
+        val raw = sequenceOf("path", "file", "file_path", "source")
+            .mapNotNull { params[it]?.toString()?.trim() }
+            .firstOrNull { it.isNotBlank() }
+        val candidates = mutableListOf<File>()
+        if (raw != null) {
+            LocalFileResolver.resolve(context, raw)?.let { candidates += it }
+            val name = raw.substringAfterLast('/').substringAfterLast('\\')
+            if (name.isNotBlank()) {
+                recorder.audioDir().walkTopDown()
+                    .firstOrNull { it.isFile && it.name.equals(name, ignoreCase = true) }
+                    ?.let { candidates += it }
+            }
+        } else {
+            recorder.audioDir().walkTopDown()
+                .filter { it.isFile && it.extension.lowercase() in AUDIO_EXTENSIONS }
+                .maxByOrNull { it.lastModified() }
+                ?.let { candidates += it }
+        }
+        return candidates.firstOrNull {
+            it.isFile && it.length() > 0 && isInsideAppStorage(it)
+        }
+    }
+
+    private fun isInsideAppStorage(file: File): Boolean = runCatching {
+        val path = file.canonicalPath
+        val roots = listOfNotNull(
+            context.filesDir,
+            context.cacheDir,
+            context.getExternalFilesDir(null)
+        )
+        roots.any { root ->
+            val rootPath = root.canonicalPath
+            path == rootPath || path.startsWith(rootPath + File.separator)
+        }
+    }.getOrDefault(false)
+
+    private fun cleanupTranscribeCache(dir: File) {
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        dir.listFiles()?.forEach { file ->
+            if (file.lastModified() < cutoff) {
+                runCatching { file.deleteRecursively() }
+            }
+        }
+    }
+
+    private fun saveTranscript(
+        source: File,
+        segments: List<Pair<Long, String>>,
+        durationMs: Long,
+        language: String
+    ): File? {
+        val dir = File(recorder.audioDir(), "transcripts").apply { mkdirs() }
+        val base = source.nameWithoutExtension.take(80).ifBlank { "audio" }
+        val file = File(
+            dir,
+            "transcript-$base-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT)
+                .format(Date()) + ".md"
+        )
+        val markdown = buildString {
+            appendLine("# Транскрипция: $base")
+            appendLine()
+            appendLine("- Исходный файл: `${source.absolutePath}`")
+            appendLine("- Длительность: ${AudioNotes.duration(durationMs)}")
+            appendLine("- Язык: $language")
+            appendLine("- Фрагментов: ${segments.size}")
+            appendLine()
+            segments.forEach { (offset, text) ->
+                appendLine("**[${AudioNotes.timestamp(offset)}]** $text")
+                appendLine()
+            }
+        }
+        return runCatching { file.writeText(markdown, Charsets.UTF_8); file }.getOrNull()
     }
 
     private fun startMeeting(params: Map<String, Any>): SkillResult {
@@ -553,10 +786,18 @@ class AudioSkill @Inject constructor(
     companion object {
         private const val MEETING_CHANNEL_ID = "audio_meeting_v1"
         private const val MEETING_NOTIFICATION_ID = 7202
+        private const val CHUNK_SECONDS = 45
+        private const val CHUNK_TIMEOUT_MS = 75_000L
+        private const val MAX_TRANSCRIBE_DURATION_MS = 10L * 60 * 1000
+
+        private val AUDIO_EXTENSIONS = setOf(
+            "m4a", "mp3", "wav", "aac", "ogg", "3gp", "flac", "opus"
+        )
 
         private val COMMANDS = setOf(
             "record_start", "start_recording", "record_stop", "stop_recording",
             "record_cancel", "cancel_recording", "status", "transcribe", "transcribe_now",
+            "transcribe_file", "file_transcribe", "transcribe_recording",
             "meeting_start", "meeting", "meeting_stop", "meeting_status", "list"
         )
     }

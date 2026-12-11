@@ -30,6 +30,8 @@ class AgentPlanFactory @Inject constructor(
                 verification = verificationFor(step, decision),
                 expectation = defaultExpectation(step, decision),
                 timeoutMs = when {
+                    step.skillName == "audio" &&
+                        step.params["command"]?.toString() == "transcribe_file" -> 600_000L
                     step.skillName == "deep_research" -> 2_400_000L
                     step.skillName in setOf("project_build", "project_fix", "project_test") ->
                         600_000L
@@ -99,6 +101,31 @@ class AgentPlanFactory @Inject constructor(
             )
         ),
         reasoning = "URL + команда открытия: детерминированный шаг browser dom_open"
+    )
+
+    /**
+     * Follow-up «транскрибируй эту запись»: берём точный путь из контекста
+     * и не даём модели заменить обработку файла новым включением микрофона.
+     */
+    fun transcribeFile(goal: String, path: String): TaskPlan = TaskPlan(
+        goal = goal,
+        steps = listOf(
+            TaskStepSpec(
+                index = 0,
+                title = "Транскрибировать запись",
+                skill = "audio",
+                params = mapOf("command" to "transcribe_file", "path" to path),
+                effect = StepEffect.EXTERNAL,
+                risk = RiskLevel.HIGH,
+                verification = VerificationSpec.nonEmpty(),
+                expectation = "Текст транскрипции и путь к сохранённой заметке",
+                timeoutMs = 600_000L,
+                maxAttempts = 1,
+                idempotent = false,
+                expectedOutput = OutputKind.TEXT
+            )
+        ),
+        reasoning = "Сохранённый аудиофайл из контекста: детерминированный transcribe_file"
     )
 
     /**
@@ -306,6 +333,10 @@ class AgentPlanFactory @Inject constructor(
 
             skill == "deep_research" && command in setOf("start", "research", "run", "export", "", "deep_research") ->
                 VerificationSpec.document()
+
+            // path здесь — исходная запись, а не результат: проверяем текст,
+            // который вернул transcribe_file.
+            skill == "audio" && command == "transcribe_file" -> VerificationSpec.nonEmpty()
 
             decision.effect == StepEffect.READ -> VerificationSpec.nonEmpty()
             decision.effect == StepEffect.EXTERNAL || decision.effect == StepEffect.IRREVERSIBLE ->
