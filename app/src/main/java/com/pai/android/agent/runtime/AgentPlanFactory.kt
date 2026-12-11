@@ -77,6 +77,31 @@ class AgentPlanFactory @Inject constructor(
     )
 
     /**
+     * Явная команда «открой <url>» не должна зависеть от настроения модели:
+     * открываем встроенный браузер одним детерминированным шагом.
+     */
+    fun openUrl(goal: String, url: String): TaskPlan = TaskPlan(
+        goal = goal,
+        steps = listOf(
+            TaskStepSpec(
+                index = 0,
+                title = "Открыть сайт",
+                skill = "browser",
+                params = mapOf("command" to "dom_open", "url" to url),
+                effect = StepEffect.READ,
+                risk = RiskLevel.MEDIUM,
+                verification = VerificationSpec.nonEmpty(),
+                expectation = "Страница открыта в видимом браузере",
+                timeoutMs = 45_000L,
+                maxAttempts = 2,
+                idempotent = true,
+                expectedOutput = OutputKind.TEXT
+            )
+        ),
+        reasoning = "URL + команда открытия: детерминированный шаг browser dom_open"
+    )
+
+    /**
      * Тривиальный чат: не тратим отдельный вызов LLM на планирование.
      */
     fun chatOnly(goal: String, query: String): TaskPlan = TaskPlan(

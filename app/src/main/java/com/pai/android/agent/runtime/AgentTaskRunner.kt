@@ -125,14 +125,18 @@ class AgentTaskRunner @Inject constructor(
                 "(создай|сделай|напиши|create|make).{0,30}(навык|skill)",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(request.query)
-            val trivial = !request.scheduledTask && (
+            val directUrl = if (forgeIntent) null else {
+                ActionIntent.simpleOpenUrl(request.query)
+            }
+            val trivial = !request.scheduledTask &&
+                !ActionIntent.isActionable(request.query) && (
                 request.query.length < 15 ||
                     Regex(
                         "^(привет|здравствуй|пока|ок|ok|да|нет|hi|hello|bye|thanks|спасиб)",
                         RegexOption.IGNORE_CASE
                     ).containsMatchIn(request.query.trim())
                 )
-            val hybridPlan = if (!forgeIntent && !trivial &&
+            val hybridPlan = if (directUrl == null && !forgeIntent && !trivial &&
                 hybridPlanFactory.shouldUseHybrid(request)
             ) {
                 hybridPlanFactory.createPlan(request).also { plan ->
@@ -147,6 +151,7 @@ class AgentTaskRunner @Inject constructor(
             }
             var plan = hybridPlan ?: when {
                 forgeIntent -> planFactory.forge(request.query)
+                directUrl != null -> planFactory.openUrl(request.query, directUrl)
                 trivial -> planFactory.chatOnly(request.query, request.query)
                 else -> planFactory.fromPlanner(
                     request.query,
