@@ -871,7 +871,7 @@
     <string name="rag_nothing_indexed">No files to index</string>
     <string name="mcp_title">MCP servers</string>
     <string name="mcp_phone_title">This phone as an MCP server</string>
-    <string name="mcp_phone_hint">An external MCP client can connect to PAI and call read-only tools only: context, skill list and allowlisted read skills. By default the server listens on 127.0.0.1 only.</string>
+    <string name="mcp_phone_hint">An external MCP client can connect to PAI and call read-only tools only: context, skill list and allowlisted read skills. From a PC, loopback is reachable via adb forward tcp:8765 tcp:8765. For other devices enable LAN and use the shown phone IP.</string>
     <string name="mcp_phone_running">Running</string>
     <string name="mcp_phone_stopped">Stopped</string>
     <string name="mcp_phone_endpoint">Endpoint</string>

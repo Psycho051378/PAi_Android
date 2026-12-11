@@ -402,12 +402,19 @@ private fun PhoneMcpServerCard(
             if (server.running) {
                 Text(
                     text = stringResource(R.string.mcp_phone_endpoint) + ": " +
-                        "http://" +
-                        (if (server.bindLan) "0.0.0.0" else "127.0.0.1") +
-                        ":${server.port}/mcp",
+                        (server.endpoints.firstOrNull()
+                            ?: "IP не определён · порт ${server.port}"),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace
                 )
+                if (server.bindLan && server.endpoints.size > 1) {
+                    Text(
+                        text = server.endpoints.drop(1).joinToString("\n"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
                     text = stringResource(R.string.mcp_phone_token) + ": " +
                         if (tokenVisible) {

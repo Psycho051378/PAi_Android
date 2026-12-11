@@ -55,7 +55,8 @@ class McpServerController @Inject constructor(
         val startedAt: Long,
         val requests: Long,
         val lastRequestAt: Long,
-        val tokenMasked: String
+        val tokenMasked: String,
+        val endpoints: List<String> = emptyList()
     )
 
     @Volatile
@@ -133,16 +134,45 @@ class McpServerController @Inject constructor(
 
     fun status(): Status {
         val socket = serverSocket
+        val running = socket != null && !socket.isClosed
+        val port = socket?.localPort ?: 0
+        val hosts = when {
+            !running -> emptyList()
+            bindLan -> lanAddresses().ifEmpty { listOf("0.0.0.0") }
+            else -> listOf("127.0.0.1")
+        }
         return Status(
-            running = socket != null && !socket.isClosed,
-            port = socket?.localPort ?: 0,
+            running = running,
+            port = port,
             bindLan = bindLan,
             startedAt = startedAt,
             requests = requests.get(),
             lastRequestAt = lastRequestAt,
-            tokenMasked = token.take(4) + "…" + token.takeLast(4)
+            tokenMasked = token.take(4) + "…" + token.takeLast(4),
+            endpoints = hosts.map { "http://$it:$port/mcp" }
         )
     }
+
+    /** IPv4-адреса телефона в локальной сети (без loopback). */
+    private fun lanAddresses(): List<String> = runCatching {
+        val interfaces = java.net.NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+        val result = mutableListOf<String>()
+        while (interfaces.hasMoreElements()) {
+            val network = interfaces.nextElement()
+            if (!network.isUp || network.isLoopback) continue
+            val addresses = network.inetAddresses
+            while (addresses.hasMoreElements()) {
+                val address = addresses.nextElement()
+                if (address is java.net.Inet4Address &&
+                    address.isSiteLocalAddress &&
+                    !address.isLoopbackAddress
+                ) {
+                    address.hostAddress?.let { if (it !in result) result.add(it) }
+                }
+            }
+        }
+        result
+    }.getOrDefault(emptyList())
 
     /** Полный токен нужен пользователю для настройки MCP-клиента. */
     fun currentToken(): String = token
@@ -533,7 +563,12 @@ class McpServerController @Inject constructor(
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val endpoint = "http://${if (bindLan) "0.0.0.0" else "127.0.0.1"}:$port/mcp"
+        val host = if (bindLan) {
+            lanAddresses().firstOrNull() ?: "0.0.0.0"
+        } else {
+            "127.0.0.1"
+        }
+        val endpoint = "http://$host:$port/mcp"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle("PAI MCP-сервер работает")

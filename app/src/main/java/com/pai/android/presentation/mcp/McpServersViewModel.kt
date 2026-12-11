@@ -33,7 +33,8 @@ data class PhoneMcpServerUi(
     val bindLan: Boolean = false,
     val requests: Long = 0,
     val tokenMasked: String = "",
-    val startedAt: Long = 0
+    val startedAt: Long = 0,
+    val endpoints: List<String> = emptyList()
 )
 
 data class McpServersUiState(
@@ -204,7 +205,8 @@ class McpServersViewModel @Inject constructor(
             bindLan = status.bindLan,
             requests = status.requests,
             tokenMasked = status.tokenMasked,
-            startedAt = status.startedAt
+            startedAt = status.startedAt,
+            endpoints = status.endpoints
         )
     }
 

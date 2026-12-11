@@ -225,7 +225,7 @@
     <string name="rag_nothing_indexed">Нет файлов для индексации</string>
     <string name="mcp_title">MCP-серверы</string>
     <string name="mcp_phone_title">Этот телефон как MCP-сервер</string>
-    <string name="mcp_phone_hint">Внешний MCP-клиент может подключиться к PAI и вызывать только read-only инструменты: контекст, список навыков и разрешённые навыки чтения. По умолчанию сервер доступен только на 127.0.0.1.</string>
+    <string name="mcp_phone_hint">Внешний MCP-клиент может подключиться к PAI и вызывать только read-only инструменты: контекст, список навыков и разрешённые навыки чтения. Loopback с ПК доступен через adb forward tcp:8765 tcp:8765. Для других устройств включите LAN и используйте показанный IP телефона.</string>
     <string name="mcp_phone_running">Запущен</string>
     <string name="mcp_phone_stopped">Остановлен</string>
     <string name="mcp_phone_endpoint">Endpoint</string>

@@ -70,7 +70,8 @@ class McpServerSkill @Inject constructor(
         }
         return controller.start(port, bindLan).fold(
             onSuccess = { state ->
-                val endpoint = "http://${if (state.bindLan) "<LAN-IP>" else "127.0.0.1"}:${state.port}/mcp"
+                val endpoint = state.endpoints.firstOrNull()
+                    ?: "http://${if (state.bindLan) "<LAN-IP>" else "127.0.0.1"}:${state.port}/mcp"
                 SkillResult.Success(
                     "🔌 MCP-сервер запущен\n" +
                         "Endpoint: $endpoint\n" +
