@@ -1013,6 +1013,12 @@ object AppModule {
     fun provideSkillRegistry(): SkillRegistry {
         return SkillRegistry()
     }
+
+    @Provides
+    @Singleton
+    fun provideMeetingProtocolProcessor(
+        impl: com.pai.android.agent.audio.DefaultMeetingProtocolProcessor
+    ): com.pai.android.agent.audio.MeetingProtocolProcessor = impl
     
     @Provides
     @Singleton

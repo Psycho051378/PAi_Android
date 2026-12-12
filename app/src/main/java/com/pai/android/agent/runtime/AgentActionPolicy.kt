@@ -142,8 +142,29 @@ class AgentActionPolicy @Inject constructor() {
                     decision(StepEffect.READ, RiskLevel.LOW, false, "состояние аудио")
                 "record_stop" ->
                     decision(StepEffect.EXTERNAL, RiskLevel.MEDIUM, false, "остановка записи")
-                "record_cancel", "meeting_stop" ->
+                "record_cancel" ->
                     decision(StepEffect.LOCAL_WRITE, RiskLevel.MEDIUM, false, "аудиофайл")
+                "meeting_stop" ->
+                    decision(
+                        StepEffect.EXTERNAL,
+                        RiskLevel.MEDIUM,
+                        false,
+                        "протокол встречи отправляется AI-провайдеру"
+                    )
+                "meeting_process" -> {
+                    val creates = boolParam(params["apply"]) ||
+                        boolParam(params["create_calendar"])
+                    decision(
+                        StepEffect.EXTERNAL,
+                        if (creates) RiskLevel.HIGH else RiskLevel.MEDIUM,
+                        creates,
+                        if (creates) {
+                            "создание задач/событий из протокола встречи"
+                        } else {
+                            "протокол встречи"
+                        }
+                    )
+                }
                 "record_start", "transcribe", "meeting_start" ->
                     decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "доступ к микрофону")
                 "transcribe_file" ->
@@ -433,5 +454,11 @@ class AgentActionPolicy @Inject constructor() {
 
             else -> decision(StepEffect.EXTERNAL, RiskLevel.HIGH, true, "неизвестный навык — подтверждение")
         }
+    }
+
+    private fun boolParam(raw: Any?): Boolean = when (raw) {
+        is Boolean -> raw
+        is Number -> raw.toInt() != 0
+        else -> raw?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes", "on")
     }
 }

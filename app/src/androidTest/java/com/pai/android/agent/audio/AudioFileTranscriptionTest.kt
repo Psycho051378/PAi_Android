@@ -78,7 +78,33 @@ class AudioFileTranscriptionTest {
             context,
             AudioRecorder(context),
             VoiceRecognitionService(context),
-            VoskTranscriber(VoskModelStore(context))
+            VoskTranscriber(VoskModelStore(context)),
+            object : MeetingProtocolProcessor {
+                override suspend fun extract(
+                    markdown: String,
+                    language: String
+                ): MeetingProtocolProcessor.Protocol? = null
+
+                override fun appendToMarkdown(
+                    markdown: String,
+                    protocol: MeetingProtocolProcessor.Protocol,
+                    language: String
+                ): String = markdown
+
+                override suspend fun enrichFile(path: String, language: String): String? = null
+
+                override suspend fun apply(
+                    protocol: MeetingProtocolProcessor.Protocol,
+                    notePath: String,
+                    createCalendar: Boolean,
+                    language: String
+                ): MeetingProtocolProcessor.Applied = MeetingProtocolProcessor.Applied()
+
+                override fun formatApplied(
+                    applied: MeetingProtocolProcessor.Applied,
+                    language: String
+                ): String = ""
+            }
         )
         val result = skill.execute(
             mapOf(

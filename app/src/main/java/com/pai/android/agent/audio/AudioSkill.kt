@@ -51,7 +51,8 @@ class AudioSkill @Inject constructor(
     @ApplicationContext private val context: Context,
     private val recorder: AudioRecorder,
     private val voiceRecognition: VoiceRecognitionService,
-    private val voskTranscriber: VoskTranscriber
+    private val voskTranscriber: VoskTranscriber,
+    private val meetingProcessor: MeetingProtocolProcessor
 ) : Skill {
 
     override val name: String = "audio"
@@ -84,7 +85,8 @@ class AudioSkill @Inject constructor(
         val path: String,
         val durationMs: Long,
         val segments: Int,
-        val markdown: String
+        val markdown: String,
+        val language: String = "ru-RU"
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -106,11 +108,13 @@ class AudioSkill @Inject constructor(
           "type": "object",
           "properties": {
             "command": {
-              "enum": ["record_start", "record_stop", "record_cancel", "status", "transcribe", "transcribe_file", "meeting_start", "meeting_stop", "meeting_status", "list"],
-              "description": "record_* works with a saved M4A file; transcribe listens to the microphone; transcribe_file processes an existing audio file; meeting_* is live transcription saved as Markdown."
+              "enum": ["record_start", "record_stop", "record_cancel", "status", "transcribe", "transcribe_file", "meeting_start", "meeting_stop", "meeting_status", "meeting_process", "list"],
+              "description": "record_* works with a saved M4A file; transcribe listens to the microphone; transcribe_file processes an existing audio file; meeting_* is live transcription saved as Markdown; meeting_process builds a protocol with decisions/action items."
             },
-            "path": {"type": "string", "description": "Existing audio file for transcribe_file. If omitted, the latest recording in workspace/audio is used."},
+            "path": {"type": "string", "description": "Existing audio file for transcribe_file, or a meeting note for meeting_process. If omitted, the latest file is used."},
             "name": {"type": "string", "description": "Recording name or meeting note title."},
+            "apply": {"type": "boolean", "description": "meeting_process only: create one-time tasks for action items that have a due date."},
+            "create_calendar": {"type": "boolean", "description": "meeting_process only: also create calendar events for action items with a due date. Requires calendar permission."},
             "language": {"type": "string", "description": "Recognition language, default ru-RU."},
             "timeout_ms": {"type": "integer", "description": "One-shot transcription timeout, default 45000 ms."}
           },
@@ -134,6 +138,7 @@ class AudioSkill @Inject constructor(
             "meeting_start", "meeting" -> startMeeting(params)
             "meeting_stop" -> stopMeeting(params)
             "meeting_status" -> meetingStatus()
+            "meeting_process" -> processMeeting(params)
             "list" -> listAudio()
             else -> SkillResult.Error("Неизвестная аудио-команда: $command")
         }
@@ -569,18 +574,22 @@ class AudioSkill @Inject constructor(
         )
     }
 
-    private fun stopMeeting(params: Map<String, Any>): SkillResult {
+    private suspend fun stopMeeting(params: Map<String, Any>): SkillResult {
         val title = params["name"]?.toString()?.trim()?.takeIf { it.isNotBlank() }
         val finish = finishMeeting(title)
             ?: return SkillResult.Error("Транскрипция встречи не идёт")
+        val enriched = meetingProcessor.enrichFile(finish.path, finish.language)
+        val markdown = enriched ?: finish.markdown
         return SkillResult.Success(
             "📝 Заметки встречи сохранены: ${finish.path}\n" +
-                "Фрагментов: ${finish.segments} · ${AudioNotes.duration(finish.durationMs)}\n\n" +
-                finish.markdown.take(6_000),
+                "Фрагментов: ${finish.segments} · ${AudioNotes.duration(finish.durationMs)}\n" +
+                (if (enriched != null) "Протокол добавлен в заметку.\n\n" else "\n") +
+                markdown.take(6_000),
             mapOf(
                 "path" to finish.path,
                 "segments" to finish.segments,
-                "duration_ms" to finish.durationMs
+                "duration_ms" to finish.durationMs,
+                "protocol" to (enriched != null)
             ),
             ResponseType.TEXT
         )
@@ -588,6 +597,102 @@ class AudioSkill @Inject constructor(
 
     /** Остановка из кнопки в чате или из уведомления. */
     fun stopMeetingFromUi(): MeetingFinish? = finishMeeting(null)
+
+    /** Обогащает сохранённую заметку протоколом; используется UI-кнопкой. */
+    suspend fun enrichMeetingNote(path: String, language: String = "ru-RU"): String? =
+        meetingProcessor.enrichFile(path, language)
+
+    private suspend fun processMeeting(params: Map<String, Any>): SkillResult {
+        val note = resolveMeetingNote(params) ?: return SkillResult.Error(
+            "Заметка встречи не найдена.",
+            details = "Укажите path к .md в workspace/audio/meetings или сначала завершите встречу."
+        )
+        val language = params["language"]?.toString()?.trim()
+            ?.takeIf { it.isNotBlank() } ?: "ru-RU"
+        val raw = runCatching { note.readText(Charsets.UTF_8) }.getOrNull()
+            ?: return SkillResult.Error("Не удалось прочитать заметку: ${note.absolutePath}")
+        val protocol = meetingProcessor.extract(raw, language) ?: return SkillResult.Error(
+            "Не удалось построить протокол: AI недоступен или ответ не разобран.",
+            details = "Заметка сохранена без изменений: ${note.absolutePath}"
+        )
+        var markdown = meetingProcessor.appendToMarkdown(raw, protocol, language)
+        val alreadyApplied = raw.contains("pai-meeting-applied")
+        val applied = if (parseBoolean(params["apply"]) && !alreadyApplied) {
+            meetingProcessor.apply(
+                protocol = protocol,
+                notePath = note.absolutePath,
+                createCalendar = parseBoolean(params["create_calendar"]),
+                language = language
+            )
+        } else {
+            null
+        }
+        if (applied != null) {
+            markdown = markdown.trimEnd() + "\n\n" +
+                "<!-- pai-meeting-applied -->\n"
+        }
+        runCatching { note.writeText(markdown, Charsets.UTF_8) }
+        val message = buildString {
+            appendLine("📝 Протокол встречи: ${note.absolutePath}")
+            if (protocol.summary.isNotBlank()) appendLine("Итог: ${protocol.summary}")
+            if (protocol.decisions.isNotEmpty()) {
+                appendLine("Решения: ${protocol.decisions.size}")
+                protocol.decisions.take(8).forEach { appendLine("• $it") }
+            }
+            if (protocol.actions.isNotEmpty()) {
+                appendLine("Задачи: ${protocol.actions.size}")
+                protocol.actions.take(10).forEach { item ->
+                    appendLine(
+                        "• ${item.task}" +
+                            item.owner.takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty() +
+                            item.due.takeIf { it.isNotBlank() }?.let { " — до $it" }.orEmpty()
+                    )
+                }
+            }
+            applied?.let {
+                appendLine()
+                appendLine(meetingProcessor.formatApplied(it, language))
+            }
+        }.trim()
+        return SkillResult.Success(
+            message,
+            buildMap {
+                put("path", note.absolutePath)
+                put("summary", protocol.summary)
+                put("decisions", protocol.decisions)
+                put("actions", protocol.actions.map { it.task })
+                put("applied", applied != null)
+                applied?.let {
+                    put("created_tasks", it.createdTasks)
+                    put("created_events", it.createdEvents)
+                    put("skipped", it.skipped)
+                }
+            },
+            ResponseType.TEXT
+        )
+    }
+
+    private fun resolveMeetingNote(params: Map<String, Any>): File? {
+        val raw = sequenceOf("path", "file", "file_path")
+            .mapNotNull { params[it]?.toString()?.trim() }
+            .firstOrNull { it.isNotBlank() }
+        if (raw != null) {
+            val resolved = LocalFileResolver.resolve(context, raw)
+            if (resolved != null && resolved.isFile && isInsideAppStorage(resolved)) {
+                return resolved
+            }
+        }
+        val dir = File(recorder.audioDir(), "meetings")
+        return dir.listFiles()
+            ?.filter { it.isFile && it.extension.equals("md", ignoreCase = true) }
+            ?.maxByOrNull { it.lastModified() }
+    }
+
+    private fun parseBoolean(raw: Any?): Boolean = when (raw) {
+        is Boolean -> raw
+        is Number -> raw.toInt() != 0
+        else -> raw?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes", "on")
+    }
 
     private fun finishMeeting(title: String?): MeetingFinish? {
         val meeting = meetingRef.getAndSet(null) ?: return null
@@ -621,7 +726,8 @@ class AudioSkill @Inject constructor(
             path = file.absolutePath,
             durationMs = duration,
             segments = meeting.segments.size,
-            markdown = markdown
+            markdown = markdown,
+            language = meeting.language
         )
     }
 
@@ -763,7 +869,8 @@ class AudioSkill @Inject constructor(
             "record_start", "start_recording", "record_stop", "stop_recording",
             "record_cancel", "cancel_recording", "status", "transcribe", "transcribe_now",
             "transcribe_file", "file_transcribe", "transcribe_recording",
-            "meeting_start", "meeting", "meeting_stop", "meeting_status", "list"
+            "meeting_start", "meeting", "meeting_stop", "meeting_status",
+            "meeting_process", "list"
         )
     }
 }

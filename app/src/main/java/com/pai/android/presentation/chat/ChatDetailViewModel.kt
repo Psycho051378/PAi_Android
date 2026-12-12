@@ -458,14 +458,17 @@ class ChatDetailViewModel @Inject constructor(
     fun stopAudioMeeting() {
         viewModelScope.launch(Dispatchers.IO) {
             val finish = audioSkill.stopMeetingFromUi() ?: return@launch
+            val enriched = runCatching {
+                audioSkill.enrichMeetingNote(finish.path, finish.language)
+            }.getOrNull()
+            val markdown = enriched ?: finish.markdown
             val message = Message.createAssistantMessage(
                 chatId = chatId,
                 content = "📝 Заметки встречи сохранены: ${finish.path}\n" +
                     "Фрагментов: ${finish.segments} · " +
                     "${finish.durationMs / 1000} с" +
-                    if (finish.markdown.isNotBlank()) {
-                        "\n\n" + finish.markdown.take(1_500)
-                    } else ""
+                    (if (enriched != null) "\nПротокол добавлен в заметку." else "") +
+                    (if (markdown.isNotBlank()) "\n\n" + markdown.take(1_500) else "")
             )
             chatRepository.addMessage(message)
             attachFileToMessage(message, java.io.File(finish.path))
