@@ -23,6 +23,8 @@ data class VoiceSettings(
     val enabled: Boolean = false,
     val wakeWord: String = "компьютер",
     val ttsEnabled: Boolean = true,
+    /** Пусто = голос синтезатора по умолчанию. */
+    val ttsVoice: String = "",
     /** Пусто = язык приложения/системы. Иначе BCP-47, например ru-RU. */
     val language: String = "",
     val followUpEnabled: Boolean = true
@@ -39,6 +41,7 @@ class VoiceSettingsRepository @Inject constructor(
         private val ENABLED_KEY = booleanPreferencesKey("voice_enabled")
         private val WAKE_WORD_KEY = stringPreferencesKey("wake_word")
         private val TTS_ENABLED_KEY = booleanPreferencesKey("tts_enabled")
+        private val TTS_VOICE_KEY = stringPreferencesKey("tts_voice")
         private val LANGUAGE_KEY = stringPreferencesKey("voice_language")
         private val FOLLOW_UP_KEY = booleanPreferencesKey("voice_follow_up")
     }
@@ -49,6 +52,7 @@ class VoiceSettingsRepository @Inject constructor(
             enabled = prefs[ENABLED_KEY] ?: false,
             wakeWord = prefs[WAKE_WORD_KEY] ?: "компьютер",
             ttsEnabled = prefs[TTS_ENABLED_KEY] ?: true,
+            ttsVoice = prefs[TTS_VOICE_KEY] ?: "",
             language = prefs[LANGUAGE_KEY] ?: "",
             followUpEnabled = prefs[FOLLOW_UP_KEY] ?: true
         )
@@ -84,6 +88,12 @@ class VoiceSettingsRepository @Inject constructor(
         }
     }
 
+    suspend fun setTtsVoice(voice: String) {
+        context.voiceDataStore.edit { prefs ->
+            prefs[TTS_VOICE_KEY] = voice.trim()
+        }
+    }
+
     suspend fun setLanguage(language: String) {
         context.voiceDataStore.edit { prefs ->
             prefs[LANGUAGE_KEY] = language.trim()
@@ -96,6 +106,7 @@ class VoiceSettingsRepository @Inject constructor(
             prefs[ENABLED_KEY] = settings.enabled
             prefs[WAKE_WORD_KEY] = settings.wakeWord
             prefs[TTS_ENABLED_KEY] = settings.ttsEnabled
+            prefs[TTS_VOICE_KEY] = settings.ttsVoice
             prefs[LANGUAGE_KEY] = settings.language
             prefs[FOLLOW_UP_KEY] = settings.followUpEnabled
         }

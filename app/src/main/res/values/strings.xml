@@ -487,6 +487,12 @@
     <string name="voice_follow_up_section">Продолжать диалог</string>
     <string name="voice_follow_up_hint">После ответа несколько секунд слушать продолжение без повторного ключевого слова.</string>
     <string name="voice_tts_section">Озвучивание ответов (TTS)</string>
+    <string name="voice_tts_voice_section">Голос озвучки</string>
+    <string name="voice_tts_voice_hint">Голос системного синтезатора речи для выбранного языка.</string>
+    <string name="voice_tts_voice_label">Голос</string>
+    <string name="voice_tts_voice_default">Системный голос</string>
+    <string name="voice_tts_voice_preview">Прослушать</string>
+    <string name="voice_preview_sample">Так будет звучать мой голос.</string>
     <string name="voice_tts_enabled">Ответы будут озвучиваться голосом</string>
     <string name="voice_tts_disabled">Только текст в чат, без озвучки</string>
     <string name="voice_info_text">При включении сервис постоянно слушает микрофон в фоне. При обнаружении ключевого слова запускается распознавание речи, результат отправляется агенту, ответ озвучивается.\n\nМодель Vosk (~42 МБ) скачивается один раз при первом запуске.</string>

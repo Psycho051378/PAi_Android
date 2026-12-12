@@ -272,6 +272,12 @@
     <string name="voice_follow_up_section">Continue the conversation</string>
     <string name="voice_follow_up_hint">After an answer, listen for a follow-up for a few seconds without repeating the wake word.</string>
     <string name="voice_tts_section">Text-to-Speech (TTS)</string>
+    <string name="voice_tts_voice_section">Speech voice</string>
+    <string name="voice_tts_voice_hint">A voice from the system text-to-speech engine for the selected language.</string>
+    <string name="voice_tts_voice_label">Voice</string>
+    <string name="voice_tts_voice_default">System voice</string>
+    <string name="voice_tts_voice_preview">Preview</string>
+    <string name="voice_preview_sample">This is how I will sound.</string>
     <string name="voice_tts_enabled">Responses will be read aloud</string>
     <string name="voice_tts_disabled">Text only in chat, no voice</string>
     <string name="voice_info_text">When enabled, the service constantly listens to the microphone in the background. When the wake word is detected, speech recognition starts, the result is sent to the agent, and the response is spoken aloud.\n\nThe Vosk model (~42 MB) is downloaded once on first launch.</string>

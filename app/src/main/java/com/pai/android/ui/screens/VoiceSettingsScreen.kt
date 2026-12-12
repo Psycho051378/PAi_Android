@@ -43,6 +43,7 @@ fun VoiceSettingsScreen(
     viewModel: VoiceSettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val previewSample = stringResource(R.string.voice_preview_sample)
     var wakeWordInput by remember { mutableStateOf(state.wakeWord) }
     LaunchedEffect(state.wakeWord) { wakeWordInput = state.wakeWord }
 
@@ -244,6 +245,84 @@ fun VoiceSettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            // Голос озвучки
+            if (state.ttsEnabled) {
+                PaiCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            stringResource(R.string.voice_tts_voice_section),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            stringResource(R.string.voice_tts_voice_hint),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                        )
+                        var voiceMenuExpanded by remember { mutableStateOf(false) }
+                        val selectedVoiceLabel = state.ttsVoices
+                            .firstOrNull { it.name == state.ttsVoice }
+                            ?.label
+                            ?: if (state.ttsVoice.isBlank()) {
+                                stringResource(R.string.voice_tts_voice_default)
+                            } else {
+                                state.ttsVoice
+                            }
+                        ExposedDropdownMenuBox(
+                            expanded = voiceMenuExpanded,
+                            onExpandedChange = { voiceMenuExpanded = !voiceMenuExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = selectedVoiceLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                singleLine = true,
+                                label = { Text(stringResource(R.string.voice_tts_voice_label)) },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(
+                                        expanded = voiceMenuExpanded
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = voiceMenuExpanded,
+                                onDismissRequest = { voiceMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(stringResource(R.string.voice_tts_voice_default))
+                                    },
+                                    onClick = {
+                                        viewModel.setTtsVoice("")
+                                        voiceMenuExpanded = false
+                                    }
+                                )
+                                state.ttsVoices.forEach { voice ->
+                                    DropdownMenuItem(
+                                        text = { Text(voice.label) },
+                                        onClick = {
+                                            viewModel.setTtsVoice(voice.name)
+                                            voiceMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        TextButton(
+                            onClick = { viewModel.previewVoice(state.ttsVoice, previewSample) }
+                        ) {
+                            Text(stringResource(R.string.voice_tts_voice_preview))
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             PaiCard(modifier = Modifier.fillMaxWidth()) {
                 Row(

@@ -100,6 +100,8 @@ class WakeWordService : Service() {
     // SpeechRecognizer создаётся с Service Context (не ApplicationContext!)
     private var speechRecognizer: SpeechRecognizer? = null
     @Volatile private var currentLanguage: String = Locale.getDefault().toLanguageTag()
+    /** Имя голоса системного TTS; пусто — голос по умолчанию. */
+    @Volatile private var currentTtsVoice: String = ""
 
     // ======================= Lifecycle =======================
 
@@ -227,6 +229,7 @@ class WakeWordService : Service() {
             savedSettings?.let {
                 wakeWordDetector.wakeWord = it.wakeWord
                 currentLanguage = it.effectiveLanguage()
+                currentTtsVoice = it.ttsVoice
                 followUpEnabled = it.followUpEnabled
                 Log.i(
                     TAG,
@@ -507,6 +510,7 @@ class WakeWordService : Service() {
                 // Проверяем настройку TTS
                 val currentSettings = voiceSettingsRepository.settings.first()
                 currentLanguage = currentSettings.effectiveLanguage()
+                currentTtsVoice = currentSettings.ttsVoice
                 followUpEnabled = currentSettings.followUpEnabled
                 if (currentSettings.ttsEnabled) {
                     val cleanAnswer = cleanForTts(rawAnswer)
@@ -627,6 +631,7 @@ $rawText""".trimIndent())),
         val tts = textToSpeech ?: return
         val requested = Locale.forLanguageTag(currentLanguage)
         val result = tts.setLanguage(requested)
+        val effective: Locale
         if (result == TextToSpeech.LANG_MISSING_DATA ||
             result == TextToSpeech.LANG_NOT_SUPPORTED
         ) {
@@ -636,12 +641,34 @@ $rawText""".trimIndent())),
                 Locale.US
             }
             val fallbackResult = tts.setLanguage(fallback)
+            effective = fallback
             isTtsReady = fallbackResult == TextToSpeech.LANG_COUNTRY_AVAILABLE ||
                 fallbackResult == TextToSpeech.LANG_AVAILABLE
             Log.w(TAG, "TTS language $currentLanguage unavailable, fallback=$fallback")
         } else {
+            effective = requested
             isTtsReady = true
         }
+        applyTtsVoice(tts, effective)
+    }
+
+    /** Применяет выбранный в настройках голос, если он есть и подходит по языку. */
+    private fun applyTtsVoice(tts: TextToSpeech, locale: Locale) {
+        val name = currentTtsVoice
+        if (name.isBlank()) return
+        val voice = runCatching {
+            tts.voices?.firstOrNull { it.name == name }
+        }.getOrNull()
+        if (voice == null) {
+            Log.w(TAG, "TTS voice '$name' not found in engine, using default")
+            return
+        }
+        if (!voice.locale.language.equals(locale.language, ignoreCase = true)) {
+            Log.w(TAG, "TTS voice '$name' locale ${voice.locale} does not match $locale")
+            return
+        }
+        val result = runCatching { tts.setVoice(voice) }.getOrDefault(TextToSpeech.ERROR)
+        Log.i(TAG, "TTS voice applied: $name (result=$result)")
     }
 
     /**
