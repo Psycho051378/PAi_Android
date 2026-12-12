@@ -14,8 +14,58 @@ data class NotificationEvent(
     val timestamp: Long = System.currentTimeMillis(),
     val isGroup: Boolean = false,
     val groupKey: String? = null,
-    val priority: Int = 0
+    val priority: Int = 0,
+    /** Направление звонка, если уведомление размечено системой/диалером. */
+    val callKind: CallKind? = null
 ) {
+    /**
+     * Направление звонка.
+     *
+     * [ONGOING] означает «звонок идёт», а не «исходящий»: Android CallStyle
+     * не различает исходящий и уже принятый входящий. Поэтому направление
+     * для такого уведомления неизвестно и его нельзя додумывать.
+     */
+    enum class CallKind {
+        INCOMING,
+        ONGOING,
+        SCREENING,
+        MISSED,
+        UNKNOWN
+    }
+
+    companion object {
+        /** Notification.EXTRA_CALL_TYPE из Notification.CallStyle (API 31). */
+        const val EXTRA_CALL_TYPE = "android.callType"
+
+        // Значения Notification.CallStyle.CALL_TYPE_* (API 31).
+        const val CALL_TYPE_INCOMING = 1
+        const val CALL_TYPE_ONGOING = 2
+        const val CALL_TYPE_SCREENING = 3
+
+        /**
+         * Определяет тип звонка по категории и extras уведомления.
+         * null — уведомление не про звонок.
+         */
+        fun detectCallKind(
+            category: String?,
+            callType: Int?,
+            hasFullScreenIntent: Boolean
+        ): CallKind? {
+            val normalized = category?.lowercase()
+            if (normalized == "missed_call") return CallKind.MISSED
+            // CallStyle может прийти и без CATEGORY_CALL — доверяем типу звонка.
+            if (normalized != "call" && callType == null) return null
+            return when (callType) {
+                CALL_TYPE_INCOMING -> CallKind.INCOMING
+                CALL_TYPE_ONGOING -> CallKind.ONGOING
+                CALL_TYPE_SCREENING -> CallKind.SCREENING
+                // До Android 12 CallStyle ещё не было. Full-screen intent
+                // у звонящего уведомления — единственный надёжный признак.
+                else -> if (hasFullScreenIntent) CallKind.INCOMING else CallKind.UNKNOWN
+            }
+        }
+    }
+
     /**
      * Важность уведомления для принятия решения — показывать агенту или нет.
      */
@@ -56,6 +106,7 @@ data class NotificationEvent(
             lowerPkg.contains("vtb") || lowerPkg.contains("raiffeisen") ||
             lowerPkg.contains("pay") || lowerPkg.contains("wallet") ||
             category == "call" ||
+            category == "missed_call" ||
             lowerText.contains("код") || lowerText.contains("code") ||
             lowerText.contains("подтверждение") || lowerText.contains("otp") ||
             category == "alarm" || hasFinanceWord -> Importance.CRITICAL
@@ -94,7 +145,15 @@ data class NotificationEvent(
      */
     fun toContextString(): String {
         val importance = guessImportance()
-        return "[$importance] $appName: ${title ?: ""} — ${text ?: ""}"
+        val callSuffix = when (callKind) {
+            CallKind.INCOMING -> " [call: incoming]"
+            CallKind.ONGOING -> " [call: ongoing, direction unknown]"
+            CallKind.SCREENING -> " [call: screening]"
+            CallKind.MISSED -> " [call: missed]"
+            CallKind.UNKNOWN -> " [call: direction unknown]"
+            null -> ""
+        }
+        return "[$importance] $appName: ${title ?: ""} — ${text ?: ""}$callSuffix"
     }
 }
 
