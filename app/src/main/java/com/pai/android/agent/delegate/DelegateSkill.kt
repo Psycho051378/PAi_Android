@@ -1,5 +1,6 @@
 package com.pai.android.agent.delegate
 
+import android.content.Context
 import com.pai.android.agent.AgentResponse
 import com.pai.android.agent.Intent
 import com.pai.android.agent.ReActAgent
@@ -13,14 +14,13 @@ import com.pai.android.agent.capability.Capability
 import com.pai.android.agent.capability.SkillCapability
 import com.pai.android.agent.capability.ToolCapability
 import com.pai.android.agent.runtime.AgentActionPolicy
+import com.pai.android.worker.DelegateJobWorker
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -38,6 +38,7 @@ import kotlinx.coroutines.withTimeout
  */
 @Singleton
 class DelegateSkill @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val reactAgent: ReActAgent,
     private val toolRegistry: ToolRegistry,
     private val skillRegistry: SkillRegistry,
@@ -54,14 +55,21 @@ class DelegateSkill @Inject constructor(
             "delegate_status/delegate_result/delegate_cancel. Sub-agents report created files " +
             "as ARTIFACT: <path>; those paths are collected and returned."
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, DelegateJobSnapshot>()
-    private val running = ConcurrentHashMap<String, Job>()
 
     init {
         runCatching { jobStore.load() }
             .getOrDefault(emptyList())
             .forEach { jobs[it.id] = it }
+        // После смерти процесса WorkManager поднимет незавершённые job.
+        resumePendingJobs()
+    }
+
+    /** Повторно ставит в очередь задания, пережившие перезапуск процесса. */
+    fun resumePendingJobs() {
+        jobs.values.filter { it.status == DelegateJobStatus.RUNNING }.forEach { job ->
+            runCatching { DelegateJobWorker.enqueue(context, job.id) }
+        }
     }
 
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
@@ -139,13 +147,19 @@ class DelegateSkill @Inject constructor(
             updatedAt = now,
             tasks = prepared.tasks.mapIndexed { index, task ->
                 DelegateTaskState(index = index, task = task)
-            }
+            },
+            sharedContext = prepared.sharedContext,
+            allowedTools = prepared.allowedTools,
+            allowedSkills = prepared.allowedSkills,
+            maxSteps = prepared.maxSteps,
+            timeoutMinutes = prepared.timeoutMinutes,
+            parallel = prepared.parallel
         )
         jobs[id] = job
         persist()
-        val handle = scope.launch { runJob(id, prepared) }
-        running[id] = handle
-        handle.invokeOnCompletion { running.remove(id) }
+        // WorkManager, а не корутина процесса: job переживёт kill и продолжит
+        // с невыполненных задач.
+        DelegateJobWorker.enqueue(context, id)
         return SkillResult.Success(
             "🚀 Фоновое делегирование запущено: ${prepared.tasks.size} суб-агент(ов)\n" +
                 "ID: $id\n" +
@@ -161,17 +175,89 @@ class DelegateSkill @Inject constructor(
         )
     }
 
+    /**
+     * Точка входа WorkManager. Возвращает true, когда job терминален;
+     * false — WorkManager должен повторить попытку (лимит времени/процесс).
+     */
+    suspend fun executeBackgroundJob(id: String): Boolean {
+        val snapshot = jobs[id] ?: runCatching {
+            jobStore.load().firstOrNull { it.id == id }
+        }.getOrNull()?.also { jobs[id] = it } ?: return true
+        if (snapshot.isTerminal || snapshot.status == DelegateJobStatus.INTERRUPTED) {
+            return true
+        }
+        val prepared = runCatching { preparedFromSnapshot(snapshot) }.getOrNull()
+        if (prepared == null) {
+            updateJob(id) {
+                it.copy(
+                    status = DelegateJobStatus.FAILED,
+                    error = "Не удалось восстановить параметры фонового задания"
+                )
+            }
+            notifyJob(id)
+            return true
+        }
+        updateJob(id) {
+            if (it.isTerminal) it else it.copy(
+                status = DelegateJobStatus.RUNNING,
+                error = ""
+            )
+        }
+        runJob(id, prepared)
+        return jobs[id]?.isTerminal == true
+    }
+
+    fun failBackgroundJob(id: String, reason: String) {
+        updateJob(id) {
+            if (it.isTerminal) it else it.copy(
+                status = DelegateJobStatus.FAILED,
+                error = reason
+            )
+        }
+        notifyJob(id)
+    }
+
+    private fun preparedFromSnapshot(job: DelegateJobSnapshot): Prepared {
+        val result = prepare(
+            mapOf(
+                "tasks" to job.tasks.sortedBy { it.index }.map { it.task },
+                "name" to job.name,
+                "goal" to job.goal,
+                "context" to job.sharedContext,
+                "allowed_tools" to job.allowedTools,
+                "allowed_skills" to job.allowedSkills,
+                "max_steps" to job.maxSteps,
+                "timeout_minutes" to job.timeoutMinutes,
+                "parallel" to job.parallel
+            )
+        )
+        return result.prepared
+            ?: throw IllegalStateException(
+                (result.error as? SkillResult.Error)?.message
+                    ?: "Нет sub-agent конфигурации"
+            )
+    }
+
     private suspend fun runJob(id: String, prepared: Prepared) {
         try {
+            val pendingIndexes = jobs[id]?.tasks
+                ?.filter {
+                    it.status == DelegateTaskStatus.PENDING ||
+                        it.status == DelegateTaskStatus.RUNNING
+                }
+                ?.map { it.index }
+                ?: prepared.tasks.indices.toList()
             if (prepared.parallel) {
                 supervisorScope {
-                    prepared.tasks.mapIndexed { index, task ->
-                        async(Dispatchers.IO) { runTrackedTask(id, index, task, prepared) }
+                    pendingIndexes.map { index ->
+                        async(Dispatchers.IO) {
+                            runTrackedTask(id, index, prepared.tasks[index], prepared)
+                        }
                     }.awaitAll()
                 }
             } else {
-                prepared.tasks.forEachIndexed { index, task ->
-                    runTrackedTask(id, index, task, prepared)
+                pendingIndexes.forEach { index ->
+                    runTrackedTask(id, index, prepared.tasks[index], prepared)
                 }
             }
             val snapshot = jobs[id] ?: return
@@ -200,7 +286,12 @@ class DelegateSkill @Inject constructor(
             }
             notifyJob(id)
         } catch (e: CancellationException) {
-            markJobCancelled(id)
+            // Пользовательская отмена уже помечена. Остановка WorkManager
+            // системой не должна превращать job в CANCELLED — её надо
+            // продолжить при следующем запуске.
+            if (jobs[id]?.status == DelegateJobStatus.CANCELLED) {
+                markJobCancelled(id)
+            }
             throw e
         } catch (e: Exception) {
             updateJob(id) {
@@ -210,8 +301,6 @@ class DelegateSkill @Inject constructor(
                 )
             }
             notifyJob(id)
-        } finally {
-            running.remove(id)
         }
     }
 
@@ -316,8 +405,8 @@ class DelegateSkill @Inject constructor(
                 "Задание $id уже завершено: ${statusLabel(job.status)}"
             )
         }
-        running.remove(id)?.cancel(CancellationException("Отменено пользователем"))
         markJobCancelled(id)
+        DelegateJobWorker.cancel(context, id)
         return SkillResult.Success(
             "⏹ Задание $id остановлено",
             mapOf("job_id" to id, "status" to DelegateJobStatus.CANCELLED.name),
@@ -551,7 +640,11 @@ class DelegateSkill @Inject constructor(
         val allowedNames: Set<String>,
         val maxSteps: Int,
         val timeoutMs: Long,
-        val parallel: Boolean
+        val timeoutMinutes: Int,
+        val parallel: Boolean,
+        val sharedContext: String,
+        val allowedTools: List<String>,
+        val allowedSkills: List<String>
     )
 
     private data class PrepareResult(
@@ -606,7 +699,8 @@ class DelegateSkill @Inject constructor(
         val goal = params["goal"]?.toString()?.trim().orEmpty()
         val sharedContext = params["context"]?.toString()?.trim().orEmpty().take(4_000)
         val maxSteps = intParam(params, "max_steps")?.coerceIn(5, 30) ?: 12
-        val timeoutMs = (intParam(params, "timeout_minutes")?.coerceIn(1, 15) ?: 5) * 60_000L
+        val timeoutMinutes = intParam(params, "timeout_minutes")?.coerceIn(1, 15) ?: 5
+        val timeoutMs = timeoutMinutes * 60_000L
         val parallel = boolParam(params["parallel"], default = true)
         val context = buildString {
             if (goal.isNotBlank()) appendLine("Overall goal: $goal")
@@ -635,7 +729,11 @@ class DelegateSkill @Inject constructor(
                 allowedNames = allowedNames,
                 maxSteps = maxSteps,
                 timeoutMs = timeoutMs,
-                parallel = parallel
+                timeoutMinutes = timeoutMinutes,
+                parallel = parallel,
+                sharedContext = sharedContext,
+                allowedTools = toolNames.toList(),
+                allowedSkills = knownSkills.toList()
             )
         )
     }

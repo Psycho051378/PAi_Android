@@ -44,6 +44,9 @@ class PaiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var miioTokenMigration: dagger.Lazy<com.pai.android.agent.skills.home.security.MiioTokenMigration>
 
+    @Inject
+    lateinit var delegateSkill: dagger.Lazy<com.pai.android.agent.delegate.DelegateSkill>
+
 
     private var startedActivities = 0
 
@@ -134,6 +137,11 @@ class PaiApplication : Application(), Configuration.Provider {
             com.pai.android.worker.SchedulerWorker.schedule(this)
         } catch (e: Throwable) {
             android.util.Log.e("PaiApp", "Scheduler fallback scheduling failed", e)
+        }
+        // Незавершённые фоновые делегирования продолжаются через WorkManager.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { delegateSkill.get().resumePendingJobs() }
+                .onFailure { android.util.Log.w("PaiApp", "Delegate resume failed", it) }
         }
 
         // Автостарт голосового сервиса, если включён в настройках

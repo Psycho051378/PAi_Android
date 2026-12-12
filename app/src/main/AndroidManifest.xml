@@ -171,6 +171,11 @@
             android:exported="false"
             android:foregroundServiceType="microphone">
         </service>
+
+        <service
+            android:name=".agent.audio.AudioSessionService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         
         <receiver
             android:name=".service.ProactiveActionReceiver"

@@ -1,18 +1,12 @@
 package com.pai.android.agent.audio
 
 import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.pai.android.MainActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -63,7 +57,7 @@ class AudioRecorder @Inject constructor(
                 )
             )
         }
-        if (!ensureNotificationChannel()) {
+        if (!AudioNotifications.ensureRecordingChannel(context)) {
             return Result.failure(
                 IllegalStateException(
                     "Канал уведомлений «Запись звука» заблокирован. " +
@@ -98,6 +92,7 @@ class AudioRecorder @Inject constructor(
             recording = state
             _recordingState.value = state
             postNotification(file.name, state.startedAt)
+            AudioSessionService.startRecording(context, file.name, state.startedAt)
             Result.success(state)
         } catch (e: Exception) {
             runCatching { mediaRecorder.release() }
@@ -115,6 +110,7 @@ class AudioRecorder @Inject constructor(
         runCatching { mediaRecorder?.stop() }
         runCatching { mediaRecorder?.release() }
         cancelNotification()
+        AudioSessionService.stop(context)
         current
     }
 
@@ -128,6 +124,7 @@ class AudioRecorder @Inject constructor(
         runCatching { mediaRecorder?.release() }
         runCatching { File(current.filePath).delete() }
         cancelNotification()
+        AudioSessionService.stop(context)
         true
     }
 
@@ -147,83 +144,21 @@ class AudioRecorder @Inject constructor(
         return if (prefix.endsWith(".m4a", ignoreCase = true)) prefix else "$prefix.m4a"
     }
 
-    /**
-     * Канал обычной важности: low-importance Android/OEM часто сворачивают
-     * так, что кнопка действия не видна. Звук отключаем отдельно.
-     */
-    private fun ensureNotificationChannel(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val existing = manager.getNotificationChannel(CHANNEL_ID)
-        if (existing != null) {
-            return existing.importance != NotificationManager.IMPORTANCE_NONE
-        }
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "Запись звука",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Показывает активную запись микрофона и кнопку «Стоп»"
-                setShowBadge(true)
-                setSound(null, null)
-            }
-        )
-        return true
-    }
-
     private fun postNotification(fileName: String, startedAt: Long) {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-        ensureNotificationChannel()
-        val open = PendingIntent.getActivity(
-            context,
-            NOTIFICATION_ID,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val stop = PendingIntent.getBroadcast(
-            context,
-            NOTIFICATION_ID + 1,
-            Intent(context, AudioStopReceiver::class.java).apply {
-                action = AudioStopReceiver.ACTION_STOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("PAi записывает звук")
-            .setContentText(fileName)
-            .setSubText("Нажмите «Стоп», чтобы остановить")
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    "$fileName\nНажмите «Стоп», чтобы остановить запись."
-                )
-            )
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setWhen(startedAt)
-            .setUsesChronometer(true)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setContentIntent(open)
-            .addAction(android.R.drawable.ic_media_pause, "Стоп", stop)
-            .build()
+        AudioNotifications.ensureRecordingChannel(context)
         runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            NotificationManagerCompat.from(context).notify(
+                AudioNotifications.RECORDING_NOTIFICATION_ID,
+                AudioNotifications.recording(context, fileName, startedAt)
+            )
         }
     }
 
     private fun cancelNotification() {
         runCatching {
-            NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+            NotificationManagerCompat.from(context)
+                .cancel(AudioNotifications.RECORDING_NOTIFICATION_ID)
         }
-    }
-
-    companion object {
-        private const val CHANNEL_ID = "audio_recording_v2"
-        private const val NOTIFICATION_ID = 7201
     }
 }

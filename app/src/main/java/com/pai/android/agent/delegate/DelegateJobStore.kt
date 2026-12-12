@@ -9,8 +9,8 @@ import javax.inject.Singleton
 
 /**
  * Небольшой JSON-журнал фоновых делегирований. Переживает перезапуск
- * процесса; задачи, которые были RUNNING, помечаются INTERRUPTED, потому что
- * их корутины умерли вместе с процессом.
+ * процесса. Незавершённые задачи возвращаются в PENDING: WorkManager
+ * перезапустит job с того же места, а не превратит его в тупик.
  */
 @Singleton
 class DelegateJobStore @Inject constructor(
@@ -35,8 +35,10 @@ class DelegateJobStore @Inject constructor(
                         task.status == DelegateTaskStatus.PENDING
                     ) {
                         task.copy(
-                            status = DelegateTaskStatus.ERROR,
-                            error = "Процесс остановлен до завершения"
+                            status = DelegateTaskStatus.PENDING,
+                            error = "",
+                            startedAt = 0L,
+                            finishedAt = 0L
                         )
                     } else {
                         task
@@ -44,8 +46,6 @@ class DelegateJobStore @Inject constructor(
                 }
                 if (job.status == DelegateJobStatus.RUNNING) {
                     job.copy(
-                        status = DelegateJobStatus.INTERRUPTED,
-                        error = "Процесс остановлен до завершения",
                         tasks = tasks,
                         updatedAt = System.currentTimeMillis()
                     )

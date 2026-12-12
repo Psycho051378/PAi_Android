@@ -38,9 +38,24 @@ data class DelegateJobSnapshot(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val tasks: List<DelegateTaskState> = emptyList(),
-    val error: String = ""
+    val error: String = "",
+    /** Контекст и allowlist нужны, чтобы продолжить job после смерти процесса. */
+    val sharedContext: String = "",
+    val allowedTools: List<String> = emptyList(),
+    val allowedSkills: List<String> = emptyList(),
+    val maxSteps: Int = 12,
+    val timeoutMinutes: Int = 5,
+    val parallel: Boolean = true
 ) {
     val succeeded: Int get() = tasks.count { it.status == DelegateTaskStatus.COMPLETED }
+
+    val isTerminal: Boolean
+        get() = status in setOf(
+            DelegateJobStatus.COMPLETED,
+            DelegateJobStatus.PARTIAL,
+            DelegateJobStatus.FAILED,
+            DelegateJobStatus.CANCELLED
+        )
 }
 
 object DelegateJobIds {

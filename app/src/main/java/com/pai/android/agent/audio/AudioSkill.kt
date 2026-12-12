@@ -1,14 +1,8 @@
 package com.pai.android.agent.audio
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent as AndroidIntent
 import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.pai.android.MainActivity
 import com.pai.android.agent.Intent
 import com.pai.android.agent.ResponseType
 import com.pai.android.agent.Skill
@@ -506,7 +500,7 @@ class AudioSkill @Inject constructor(
                 "Включите уведомления приложения, чтобы видеть индикатор и кнопку остановки."
             )
         }
-        if (!ensureMeetingChannel()) {
+        if (!AudioNotifications.ensureMeetingChannel(context)) {
             return SkillResult.Error(
                 "Канал уведомлений «Транскрипция встречи» заблокирован. " +
                     "Разрешите его в настройках приложения."
@@ -518,6 +512,7 @@ class AudioSkill @Inject constructor(
         meetingRef.set(meeting)
         publishMeetingUi(meeting)
         postMeetingNotification(meeting)
+        AudioSessionService.startMeeting(context, language, meeting.startedAt)
         meetingJob = scope.launch {
             try {
                 while (currentCoroutineContext().isActive) {
@@ -553,6 +548,7 @@ class AudioSkill @Inject constructor(
                 if (meetingRef.compareAndSet(meeting, null)) {
                     _meetingUi.value = null
                     cancelMeetingNotification()
+                    AudioSessionService.stop(context)
                 }
             }
         }
@@ -599,6 +595,7 @@ class AudioSkill @Inject constructor(
         meetingJob = null
         _meetingUi.value = null
         cancelMeetingNotification()
+        AudioSessionService.stop(context)
         val duration = System.currentTimeMillis() - meeting.startedAt
         val effectiveTitle = title?.trim()?.takeIf { it.isNotBlank() }
             ?: "Встреча " + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())
@@ -628,78 +625,21 @@ class AudioSkill @Inject constructor(
         )
     }
 
-    private fun ensureMeetingChannel(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val existing = manager.getNotificationChannel(MEETING_CHANNEL_ID)
-        if (existing != null) {
-            return existing.importance != NotificationManager.IMPORTANCE_NONE
-        }
-        manager.createNotificationChannel(
-            NotificationChannel(
-                MEETING_CHANNEL_ID,
-                "Транскрипция встречи",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Показывает активную транскрипцию встречи и кнопку остановки"
-                setShowBadge(true)
-                setSound(null, null)
-            }
-        )
-        return true
-    }
-
     private fun postMeetingNotification(meeting: Meeting) {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-        ensureMeetingChannel()
-        val open = PendingIntent.getActivity(
-            context,
-            MEETING_NOTIFICATION_ID,
-            AndroidIntent(context, MainActivity::class.java).apply {
-                flags = AndroidIntent.FLAG_ACTIVITY_NEW_TASK or
-                    AndroidIntent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val stop = PendingIntent.getBroadcast(
-            context,
-            MEETING_NOTIFICATION_ID + 1,
-            AndroidIntent(context, AudioStopReceiver::class.java).apply {
-                action = AudioStopReceiver.ACTION_MEETING_STOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(context, MEETING_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("PAi транскрибирует встречу")
-            .setContentText("Язык: ${meeting.language}")
-            .setSubText("Нажмите «Стоп», чтобы сохранить заметки")
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    "Транскрипция встречи (${meeting.language}).\n" +
-                        "Нажмите «Стоп», чтобы остановить и сохранить заметки."
-                )
-            )
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setWhen(meeting.startedAt)
-            .setUsesChronometer(true)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setContentIntent(open)
-            .addAction(android.R.drawable.ic_media_pause, "Стоп", stop)
-            .build()
+        AudioNotifications.ensureMeetingChannel(context)
         runCatching {
-            NotificationManagerCompat.from(context)
-                .notify(MEETING_NOTIFICATION_ID, notification)
+            NotificationManagerCompat.from(context).notify(
+                AudioNotifications.MEETING_NOTIFICATION_ID,
+                AudioNotifications.meeting(context, meeting.language, meeting.startedAt)
+            )
         }
     }
 
     private fun cancelMeetingNotification() {
         runCatching {
             NotificationManagerCompat.from(context)
-                .cancel(MEETING_NOTIFICATION_ID)
+                .cancel(AudioNotifications.MEETING_NOTIFICATION_ID)
         }
     }
 
@@ -811,8 +751,6 @@ class AudioSkill @Inject constructor(
     }
 
     companion object {
-        private const val MEETING_CHANNEL_ID = "audio_meeting_v1"
-        private const val MEETING_NOTIFICATION_ID = 7202
         private const val CHUNK_SECONDS = 45
         private const val CHUNK_TIMEOUT_MS = 75_000L
         private const val MAX_TRANSCRIBE_DURATION_MS = 10L * 60 * 1000
