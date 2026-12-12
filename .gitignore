@@ -107,3 +107,7 @@ baseline.json
 # Audit journals from the desktop agent
 /docs/*_AUDIT.md
 
+
+# Python bytecode
+__pycache__/
+*.pyc
