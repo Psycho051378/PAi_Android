@@ -196,6 +196,8 @@
     <string name="approval_irreversible">Не спрашивать для необратимых действий</string>
     <string name="approval_irreversible_desc">Удаление памяти, файлов, устройств и приложений без диалога. Отменить это нельзя.</string>
     <string name="approval_note">По умолчанию агент спрашивает перед внешними и необратимыми действиями. Оба переключателя вместе отключают все подтверждения — это удобно для голоса, но требует доверия к агенту.</string>
+    <string name="approval_network">Сетевые навыки</string>
+    <string name="approval_network_desc">Разрешить web_search, browser, email, maps, weather, MCP и ext-навыки. Локальные файлы, данные, OCR и память продолжат работать.</string>
     <string name="audit_title">Журнал действий</string>
     <string name="audit_empty">Пока нет записей. Здесь появятся действия, которые агент выполнил автоматически или после подтверждения.</string>
     <string name="audit_clear">Очистить журнал</string>

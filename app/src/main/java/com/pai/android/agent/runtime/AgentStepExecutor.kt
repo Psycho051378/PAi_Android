@@ -30,7 +30,8 @@ class AgentStepExecutor @Inject constructor(
     private val hybridGateway: HybridModelGateway,
     private val outputClassifier: AgentOutputClassifier,
     private val projectCoordinator: ProjectCoordinator,
-    private val projectTestCoordinator: ProjectTestCoordinator
+    private val projectTestCoordinator: ProjectTestCoordinator,
+    private val egressSettings: com.pai.android.agent.security.EgressSettings
 ) {
 
     suspend fun execute(
@@ -38,6 +39,13 @@ class AgentStepExecutor @Inject constructor(
         request: AgentRunRequest,
         results: Map<String, String>
     ): StepExecution {
+        if (!egressSettings.allows(step.skill)) {
+            return StepExecution(
+                success = false,
+                output = "",
+                error = "Сетевые навыки отключены в настройках подтверждений: ${step.skill}"
+            )
+        }
         val params = ToolCommandAliases.normalize(
             step.skill,
             AgentVariableResolver.resolve(step.params, results)

@@ -842,6 +842,8 @@
     <string name="approval_irreversible">Don\'t ask for irreversible actions</string>
     <string name="approval_irreversible_desc">Deleting memory, files, devices and apps without a dialog. This cannot be undone.</string>
     <string name="approval_note">By default the agent asks before external and irreversible actions. Both switches together disable all confirmations — convenient for voice, but only if you trust the agent.</string>
+    <string name="approval_network">Network skills</string>
+    <string name="approval_network_desc">Allow web_search, browser, email, maps, weather, MCP and ext skills. Local files, data, OCR and memory keep working.</string>
     <string name="audit_title">Action log</string>
     <string name="audit_empty">No entries yet. Actions the agent runs automatically or after approval will appear here.</string>
     <string name="audit_clear">Clear log</string>

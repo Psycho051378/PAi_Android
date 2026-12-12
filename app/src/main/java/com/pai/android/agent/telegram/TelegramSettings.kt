@@ -1,6 +1,7 @@
 package com.pai.android.agent.telegram
 
 import android.content.Context
+import com.pai.android.agent.security.SecretVault
 import com.pai.android.agent.skills.home.security.SecretCipher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -13,15 +14,18 @@ import javax.inject.Singleton
 @Singleton
 class TelegramSettings @Inject constructor(
     @ApplicationContext context: Context,
-    private val cipher: SecretCipher
+    private val cipher: SecretCipher,
+    private val vault: SecretVault
 ) {
     private val prefs = context.getSharedPreferences("telegram_bot", Context.MODE_PRIVATE)
 
-    fun token(): String = cipher.decrypt(prefs.getString(KEY_TOKEN, "").orEmpty())
+    fun token(): String = vault.getOrMigrate(SecretVault.TELEGRAM_BOT_TOKEN) {
+        cipher.decrypt(prefs.getString(KEY_TOKEN, "").orEmpty())
+    }
 
     fun saveToken(raw: String) {
-        val encrypted = cipher.encrypt(raw.trim())
-        prefs.edit().putString(KEY_TOKEN, encrypted).apply()
+        vault.put(SecretVault.TELEGRAM_BOT_TOKEN, raw.trim())
+        prefs.edit().remove(KEY_TOKEN).apply()
     }
 
     fun botUsername(): String = prefs.getString(KEY_BOT_USERNAME, "").orEmpty()

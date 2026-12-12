@@ -49,14 +49,17 @@ import dagger.hilt.components.SingletonComponent
 @Composable
 fun ApprovalSettingsScreen(navController: NavHostController) {
     val context = LocalContext.current
-    val approvalSettings = remember {
+    val entryPoint = remember {
         EntryPointAccessors.fromApplication(
             context.applicationContext,
             ApprovalEntryPoint::class.java
-        ).approvalSettings
+        )
     }
+    val approvalSettings = entryPoint.approvalSettings
+    val egressSettings = entryPoint.egressSettings
     var external by remember { mutableStateOf(approvalSettings.autoApproveExternal) }
     var irreversible by remember { mutableStateOf(approvalSettings.autoApproveIrreversible) }
+    var network by remember { mutableStateOf(egressSettings.networkSkillsEnabled) }
 
     PaiAmbientBackground {
     Scaffold(
@@ -128,6 +131,16 @@ fun ApprovalSettingsScreen(navController: NavHostController) {
                 }
             )
 
+            SettingSwitch(
+                title = stringResource(R.string.approval_network),
+                description = stringResource(R.string.approval_network_desc),
+                checked = network,
+                onCheckedChange = {
+                    network = it
+                    egressSettings.setNetworkSkillsEnabled(it)
+                }
+            )
+
             Text(
                 text = stringResource(R.string.approval_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -170,4 +183,5 @@ private fun SettingSwitch(
 @InstallIn(SingletonComponent::class)
 interface ApprovalEntryPoint {
     val approvalSettings: ApprovalSettings
+    val egressSettings: com.pai.android.agent.security.EgressSettings
 }

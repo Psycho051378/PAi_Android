@@ -45,7 +45,9 @@ class McpServerController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val skillRegistry: SkillRegistry,
     private val actionPolicy: AgentActionPolicy,
-    private val contextEngine: ContextEngine
+    private val contextEngine: ContextEngine,
+    private val secretVault: com.pai.android.agent.security.SecretVault,
+    private val cipher: SecretCipher
 ) {
 
     data class Status(
@@ -597,17 +599,23 @@ class McpServerController @Inject constructor(
 
     private fun loadToken(): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val cipher = SecretCipher()
-        val stored = prefs.getString(KEY_TOKEN, null)
-        if (!stored.isNullOrBlank()) {
-            val decrypted = runCatching { cipher.decrypt(stored) }.getOrNull()
-            if (!decrypted.isNullOrBlank()) return decrypted
+        val migrated = secretVault.getOrMigrate(
+            com.pai.android.agent.security.SecretVault.MCP_SERVER_TOKEN
+        ) {
+            prefs.getString(KEY_TOKEN, null)?.let { stored ->
+                runCatching { cipher.decrypt(stored) }.getOrNull()
+            }
+        }
+        if (migrated.isNotBlank()) {
+            prefs.edit().remove(KEY_TOKEN).apply()
+            return migrated
         }
         val generated = randomHex(24)
-        val encrypted = cipher.encrypt(generated)
-        if (encrypted != null) {
-            prefs.edit().putString(KEY_TOKEN, encrypted).apply()
-        }
+        secretVault.put(
+            com.pai.android.agent.security.SecretVault.MCP_SERVER_TOKEN,
+            generated
+        )
+        prefs.edit().remove(KEY_TOKEN).apply()
         return generated
     }
 
