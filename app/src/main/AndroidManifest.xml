@@ -176,6 +176,15 @@
             android:name=".agent.audio.AudioSessionService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".agent.telegram.TelegramBotService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".agent.telegram.TelegramStopReceiver"
+            android:exported="false" />
         
         <receiver
             android:name=".service.ProactiveActionReceiver"

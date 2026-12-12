@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsApplications
 import androidx.compose.material.icons.filled.DateRange
@@ -183,6 +184,14 @@ fun SettingsScreen(
             icon = Icons.Default.Hub,
             route = Screen.McpServers.route,
             color = Color(0xFF6FCF97)
+        ),
+        SettingsItem(
+            id = "telegram",
+            title = stringResource(R.string.settings_telegram),
+            description = stringResource(R.string.settings_telegram_desc),
+            icon = Icons.Default.Send,
+            route = Screen.TelegramSettings.route,
+            color = Color(0xFF4FC3F7)
         ),
         SettingsItem(
             id = "ai_roles",
@@ -340,6 +349,7 @@ fun SettingsScreen(
                                 Screen.HomeDashboard.route,
                                 Screen.ProviderSettings.route,
                                 Screen.McpServers.route,
+                                Screen.TelegramSettings.route,
                                 Screen.RoleList.route,
                                 Screen.WebSearchSettings.route,
                                 Screen.AppearanceSettings.route,

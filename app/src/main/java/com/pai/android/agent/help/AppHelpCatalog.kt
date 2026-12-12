@@ -711,6 +711,47 @@ object AppHelpCatalog {
             """.trimIndent()
         ),
         HelpArticle(
+            id = "telegram",
+            category = HelpCategory.AI,
+            route = "telegram_settings",
+            keywords = listOf(
+                "telegram", "телеграм", "бот", "bot", "botfather", "chat_id",
+                "удалённое управление", "remote control"
+            ),
+            titleRu = "Telegram-бот",
+            titleEn = "Telegram bot",
+            summaryRu = "Управление PAI из Telegram с allowlist чатов.",
+            summaryEn = "Control PAI from Telegram with a chat allowlist.",
+            bodyRu = """
+                Настройки → Telegram-бот.
+                1. Создайте бота у @BotFather и скопируйте токен.
+                2. Вставьте токен, добавьте chat_id в allowlist и нажмите «Сохранить и запустить».
+                3. Если написать боту без allowlist, он ответит вашим chat_id — добавьте его.
+
+                Безопасность:
+                • токен хранится зашифрованным и не пишется в логи;
+                • отвечает только чатам из allowlist;
+                • опасные действия не подтверждаются из Telegram — откройте приложение PAI;
+                • голосовые сообщения скачиваются и распознаются локально/через STT.
+
+                Остановить: кнопка в уведомлении или «Остановить» в настройках.
+            """.trimIndent(),
+            bodyEn = """
+                Settings → Telegram bot.
+                1. Create a bot via @BotFather and copy the token.
+                2. Paste the token, add chat_ids to the allowlist and tap "Save and start".
+                3. If you message the bot without an allowlist entry, it replies with your chat_id.
+
+                Security:
+                • the token is stored encrypted and never logged;
+                • only allowlisted chats are served;
+                • dangerous actions are not approved from Telegram — open the PAI app;
+                • voice messages are downloaded and transcribed locally or via STT.
+
+                Stop: the notification action or "Stop" in settings.
+            """.trimIndent()
+        ),
+        HelpArticle(
             id = "agent_files",
             category = HelpCategory.SYSTEM,
             route = "files",

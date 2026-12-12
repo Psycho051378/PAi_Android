@@ -41,6 +41,7 @@ import com.pai.android.ui.screens.ProactiveSettingsScreen
 import com.pai.android.ui.screens.RagDocumentsScreen
 import com.pai.android.ui.screens.ResearchScreen
 import com.pai.android.ui.screens.SmartRouterSettingsScreen
+import com.pai.android.ui.screens.TelegramSettingsScreen
 import androidx.navigation.NavGraphBuilder
 import com.google.accompanist.navigation.animation.navigation
 
@@ -124,6 +125,7 @@ sealed class Screen(val route: String) {
     object MqttSettings : Screen("mqtt_settings")
     object Research : Screen("research")
     object Files : Screen("files")
+    object TelegramSettings : Screen("telegram_settings")
 
 }
 
@@ -454,6 +456,16 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             ManufacturerSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.TelegramSettings.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            TelegramSettingsScreen(navController = navController)
         }
 
         composable(
