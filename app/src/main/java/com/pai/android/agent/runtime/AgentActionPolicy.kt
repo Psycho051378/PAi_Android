@@ -128,9 +128,10 @@ class AgentActionPolicy @Inject constructor() {
             // Локальные данные: чтение безопасно, запись — только в workspace.
             "data" -> when (command) {
                 "csv_info", "csv_read", "csv_query", "json_read",
-                "sqlite_schema", "sqlite_query", "pdf_read", "xlsx_read" ->
+                "sqlite_schema", "sqlite_query", "pdf_read", "pdf_info", "xlsx_read" ->
                     decision(StepEffect.READ, RiskLevel.LOW, false, "чтение данных")
-                "csv_write", "json_write" ->
+                "csv_write", "json_write", "pdf_merge", "pdf_extract_pages",
+                "pdf_split", "pdf_rotate" ->
                     decision(StepEffect.LOCAL_WRITE, RiskLevel.LOW, false, "запись данных")
                 else ->
                     decision(StepEffect.READ, RiskLevel.LOW, false, "локальные данные")

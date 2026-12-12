@@ -32,9 +32,10 @@ class DataSkill @Inject constructor(
     override val description: String =
         "Inspect and transform local data files inside the app workspace: CSV (info/read/query " +
             "with SQL over table `data`, write from rows), JSON (read by dotted key, write), SQLite " +
-            "(schema and read-only SELECT/WITH/PRAGMA/EXPLAIN), PDF text extraction by pages, and " +
-            "XLSX sheet reading. Never accesses files outside the app directories. Large results " +
-            "are truncated; save derived data to the workspace instead of pasting it into chat."
+            "(schema and read-only SELECT/WITH/PRAGMA/EXPLAIN), PDF (text extraction, info, merge, " +
+            "split, extract pages, rotate), and XLSX sheet reading. Never accesses files outside " +
+            "the app directories. Large results are truncated; save derived data to the workspace " +
+            "instead of pasting it into chat."
 
     private val gson = Gson()
 
@@ -51,10 +52,13 @@ class DataSkill @Inject constructor(
           "type": "object",
           "properties": {
             "command": {
-              "enum": ["csv_info", "csv_read", "csv_query", "csv_write", "json_read", "json_write", "sqlite_schema", "sqlite_query", "pdf_read", "xlsx_read"],
-              "description": "csv_query runs SQL with the CSV loaded as table `data`; sqlite_query is read-only."
+              "enum": ["csv_info", "csv_read", "csv_query", "csv_write", "json_read", "json_write", "sqlite_schema", "sqlite_query", "pdf_read", "pdf_info", "pdf_merge", "pdf_extract_pages", "pdf_split", "pdf_rotate", "xlsx_read"],
+              "description": "csv_query runs SQL with the CSV loaded as table `data`; sqlite_query is read-only. PDF merge/split/extract/rotate write new files; pdf_read extracts text."
             },
             "path": {"type": "string", "description": "File path inside the app workspace."},
+            "paths": {"type": "array", "items": {"type": "string"}, "description": "Input PDF paths for pdf_merge."},
+            "output": {"type": "string", "description": "Output file for PDF operations, or output folder for pdf_split."},
+            "degrees": {"type": "integer", "description": "Rotation degrees for pdf_rotate: 90, 180 or 270."},
             "delimiter": {"type": "string", "description": "CSV delimiter, default auto-detect (, ; tab |)."},
             "limit": {"type": "integer", "description": "Max result rows, default 50, cap 200."},
             "offset": {"type": "integer", "description": "CSV data row offset, default 0."},
@@ -137,6 +141,37 @@ class DataSkill @Inject constructor(
                 request["path"] = existingFile(params).absolutePath
                 stringParam(params, "pages")?.let { request["pages"] = it }
                 intParam(params, "max_chars")?.let { request["max_chars"] = it }
+            }
+            "pdf_info" -> {
+                request["path"] = existingFile(params).absolutePath
+            }
+            "pdf_merge" -> {
+                val inputs = stringListParam(params, "paths")
+                if (inputs.isEmpty()) {
+                    throw IllegalArgumentException("Укажите paths — список PDF")
+                }
+                request["paths"] = inputs.map { path ->
+                    existingFile(mapOf("path" to path)).absolutePath
+                }
+                request["output"] = outputFile(params).absolutePath
+            }
+            "pdf_extract_pages" -> {
+                request["path"] = existingFile(params).absolutePath
+                request["pages"] = stringParam(params, "pages")
+                    ?: throw IllegalArgumentException("Укажите pages")
+                request["output"] = outputFile(params).absolutePath
+            }
+            "pdf_split" -> {
+                request["path"] = existingFile(params).absolutePath
+                stringParam(params, "pages")?.let { request["pages"] = it }
+                request["output"] = outputDirectory(params).absolutePath
+            }
+            "pdf_rotate" -> {
+                request["path"] = existingFile(params).absolutePath
+                stringParam(params, "pages")?.let { request["pages"] = it }
+                request["degrees"] = intParam(params, "degrees")
+                    ?: throw IllegalArgumentException("Укажите degrees: 90, 180 или 270")
+                request["output"] = outputFile(params).absolutePath
             }
             "xlsx_read" -> {
                 request["path"] = existingFile(params).absolutePath
@@ -232,6 +267,34 @@ class DataSkill @Inject constructor(
                     if (root.boolean("truncated")) appendLine().append("… текст обрезан")
                 }.trim()
             }
+            "pdf_info" -> {
+                data["page_count"] = root.int("page_count")
+                data["encrypted"] = root.boolean("encrypted")
+                data["metadata"] = root.get("metadata")?.toString().orEmpty()
+                "📕 PDF: страниц ${root.int("page_count")}" +
+                    if (root.boolean("encrypted")) ", зашифрован" else ""
+            }
+            "pdf_merge" -> {
+                data["path"] = root.string("path")
+                data["page_count"] = root.int("page_count")
+                data["size"] = root.long("size")
+                "📕 PDF сохранён: ${root.string("path")} " +
+                    "(${root.long("size")} Б, страниц ${root.int("page_count")})"
+            }
+            "pdf_extract_pages", "pdf_rotate" -> {
+                data["path"] = root.string("path")
+                data["pages"] = root.getAsJsonArray("pages")?.toString().orEmpty()
+                data["size"] = root.long("size")
+                "📕 PDF сохранён: ${root.string("path")} " +
+                    "(${root.long("size")} Б, страниц ${root.intList("pages").size})"
+            }
+            "pdf_split" -> {
+                data["path"] = root.string("path")
+                val files = root.stringList("files")
+                data["files"] = files
+                "📕 PDF разбит на ${files.size} файлов в ${root.string("path")}:\n" +
+                    files.joinToString("\n") { "• $it" }
+            }
             "xlsx_read" -> {
                 val sheets = root.stringList("sheets")
                 data["sheet"] = root.string("sheet")
@@ -291,10 +354,11 @@ class DataSkill @Inject constructor(
     }
 
     private fun outputFile(params: Map<String, Any>): File {
-        val raw = stringParam(params, "path")
+        val raw = stringParam(params, "output")
+            ?: stringParam(params, "path")
             ?: stringParam(params, "file")
             ?: stringParam(params, "target")
-            ?: throw IllegalArgumentException("Укажите path")
+            ?: throw IllegalArgumentException("Укажите path или output")
         val requested = File(raw)
         val file = if (requested.isAbsolute) {
             requested
@@ -352,6 +416,30 @@ class DataSkill @Inject constructor(
             .toString()
     }
 
+    private fun outputDirectory(params: Map<String, Any>): File {
+        val raw = stringParam(params, "output")
+            ?: stringParam(params, "folder")
+            ?: throw IllegalArgumentException("Укажите output — папку для страниц")
+        val requested = File(raw)
+        val dir = if (requested.isAbsolute) requested else File(primaryWorkspace(), raw)
+        val canonical = dir.canonicalFile
+        val allowed = workspaceRoots().any { canonical.startsWith(it.canonicalFile) }
+        if (!allowed) {
+            throw IllegalArgumentException("Запись разрешена только в workspace")
+        }
+        canonical.mkdirs()
+        return canonical
+    }
+
+    private fun stringListParam(params: Map<String, Any>, key: String): List<String> {
+        val raw = params[key] ?: return emptyList()
+        val values = when (raw) {
+            is List<*> -> raw.mapNotNull { it?.toString()?.trim() }
+            else -> raw.toString().split(',', ';').map { it.trim() }
+        }
+        return values.filter { it.isNotBlank() }
+    }
+
     private fun stringParam(params: Map<String, Any>, key: String): String? =
         params[key]?.toString()?.trim()?.takeIf { it.isNotBlank() }
 
@@ -387,7 +475,8 @@ class DataSkill @Inject constructor(
         private val COMMANDS = setOf(
             "csv_info", "csv_read", "csv_query", "csv_write",
             "json_read", "json_write", "sqlite_schema", "sqlite_query",
-            "pdf_read", "xlsx_read"
+            "pdf_read", "pdf_info", "pdf_merge", "pdf_extract_pages",
+            "pdf_split", "pdf_rotate", "xlsx_read"
         )
     }
 }

@@ -34,15 +34,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Singleton
 class VisionSkill @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val aiRepository: AiRepository
+    private val aiRepository: AiRepository,
+    private val localOcr: LocalOcr
 ) : Skill {
 
     override val name: String = "vision"
     override val description: String =
         "Image understanding: capture a photo with the visible camera screen, analyze an image " +
-            "from the workspace, extract text (OCR) or translate visible text. Screenshot the " +
-            "current screen through Screen control and analyze it. Images are sent only to the " +
-            "configured AI provider."
+            "from the workspace, extract text (OCR) or translate visible text. ocr_local runs " +
+            "Tesseract on the device and does not send the image anywhere; ocr sends the image " +
+            "to the configured AI provider. Screenshot the current screen through Screen " +
+            "control and analyze it."
 
     override fun canHandle(intent: AgentIntent, query: String, params: Map<String, Any>): Boolean {
         val command = (params["command"] ?: params["action"])?.toString()?.lowercase()
@@ -53,7 +55,7 @@ class VisionSkill @Inject constructor(
         {
           "type": "object",
           "properties": {
-            "command": {"enum": ["status", "capture", "analyze", "ocr", "translate", "screenshot"]},
+            "command": {"enum": ["status", "capture", "analyze", "ocr", "ocr_local", "translate", "screenshot"]},
             "path": {"type": "string", "description": "Image path in the workspace or an app file path."},
             "prompt": {"type": "string", "description": "Question or instruction for analyze/capture."},
             "language": {"type": "string", "description": "Target language for translate, e.g. Russian."},
@@ -71,6 +73,7 @@ class VisionSkill @Inject constructor(
             "capture" -> capture(params)
             "analyze" -> analyzePath(params, mode = "analyze")
             "ocr" -> analyzePath(params, mode = "ocr")
+            "ocr_local" -> localOcr(params)
             "translate" -> analyzePath(params, mode = "translate")
             "screenshot" -> screenshot(params)
             else -> SkillResult.Error("Неизвестное действие vision: $command")
@@ -123,6 +126,33 @@ class VisionSkill @Inject constructor(
             )
         }
         return analyzeFile(path, prompt, mode = "analyze", maxChars = intParam(params, "max_chars"))
+    }
+
+    private suspend fun localOcr(params: Map<String, Any>): SkillResult {
+        val path = stringParam(params, "path")
+            ?: return SkillResult.Error("Укажите path к изображению")
+        val file = resolveImage(path)
+            ?: return SkillResult.Error("Изображение не найдено в рабочей папке: $path")
+        if (file.length() > MAX_IMAGE_BYTES) {
+            return SkillResult.Error("Изображение больше 10 МБ: ${file.length()} байт")
+        }
+        val language = stringParam(params, "language") ?: "ru"
+        val text = localOcr.recognize(file, language)
+            ?: return SkillResult.Error(
+                "Локальный OCR не распознал текст.",
+                details = "Tesseract работает без сети; проверьте, что на изображении есть текст " +
+                    "и модель языка установлена."
+            )
+        return SkillResult.Success(
+            "🔎 Локальный OCR (Tesseract, без отправки в сеть):\n\n$text",
+            mapOf(
+                "path" to file.absolutePath,
+                "text" to text,
+                "language" to language,
+                "engine" to "tesseract"
+            ),
+            ResponseType.TEXT
+        )
     }
 
     private suspend fun analyzePath(params: Map<String, Any>, mode: String): SkillResult {

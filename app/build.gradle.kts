@@ -148,6 +148,9 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert-support:1.4.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.13.1")
 
+    // OCR на устройстве (без отправки изображения провайдеру)
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 

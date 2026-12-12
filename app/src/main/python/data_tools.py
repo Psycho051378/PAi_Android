@@ -316,6 +316,144 @@ def pdf_read(req):
     )
 
 
+def _pdf_reader(path):
+    try:
+        from PyPDF2 import PdfReader
+    except Exception as exc:
+        raise ValueError("PyPDF2 недоступен: " + str(exc))
+    _check_file(path)
+    reader = PdfReader(path)
+    if getattr(reader, "is_encrypted", False):
+        try:
+            reader.decrypt("")
+        except Exception:
+            raise ValueError("PDF защищён паролем")
+    return reader
+
+
+def _pdf_writer():
+    try:
+        from PyPDF2 import PdfWriter
+    except Exception as exc:
+        raise ValueError("PyPDF2 недоступен: " + str(exc))
+    return PdfWriter()
+
+
+def pdf_info(req):
+    reader = _pdf_reader(req.get("path"))
+    metadata = {}
+    try:
+        for key, value in (reader.metadata or {}).items():
+            metadata[str(key)] = str(value)
+    except Exception:
+        metadata = {}
+    pages = []
+    for index, page in enumerate(reader.pages):
+        try:
+            text = page.extract_text() or ""
+        except Exception:
+            text = ""
+        pages.append({"page": index + 1, "chars": len(text.strip())})
+    return _ok(
+        page_count=len(reader.pages),
+        encrypted=bool(getattr(reader, "is_encrypted", False)),
+        metadata=metadata,
+        pages=pages,
+    )
+
+
+def pdf_merge(req):
+    output = str(req.get("output") or "").strip()
+    if not output:
+        raise ValueError("Укажите output")
+    raw_paths = req.get("paths") or []
+    if isinstance(raw_paths, str):
+        raw_paths = [item.strip() for item in raw_paths.split(";") if item.strip()]
+    if not raw_paths:
+        raise ValueError("Укажите paths — список PDF")
+    writer = _pdf_writer()
+    pages = 0
+    try:
+        for path in raw_paths:
+            reader = _pdf_reader(str(path))
+            for page in reader.pages:
+                writer.add_page(page)
+                pages += 1
+        with open(output, "wb") as handle:
+            writer.write(handle)
+    finally:
+        writer.close()
+    return _ok(path=output, page_count=pages, size=os.path.getsize(output))
+
+
+def pdf_extract_pages(req):
+    reader = _pdf_reader(req.get("path"))
+    output = str(req.get("output") or "").strip()
+    if not output:
+        raise ValueError("Укажите output")
+    selected = _parse_pages(req.get("pages"), len(reader.pages))
+    if not selected:
+        raise ValueError("Не выбрано ни одной страницы")
+    writer = _pdf_writer()
+    try:
+        for index in selected:
+            writer.add_page(reader.pages[index])
+        with open(output, "wb") as handle:
+            writer.write(handle)
+    finally:
+        writer.close()
+    return _ok(path=output, pages=[index + 1 for index in selected], size=os.path.getsize(output))
+
+
+def pdf_split(req):
+    reader = _pdf_reader(req.get("path"))
+    output_dir = str(req.get("output") or "").strip()
+    if not output_dir:
+        raise ValueError("Укажите output — папку для страниц")
+    os.makedirs(output_dir, exist_ok=True)
+    selected = _parse_pages(req.get("pages"), len(reader.pages))
+    if not selected:
+        raise ValueError("Не выбрано ни одной страницы")
+    stem = os.path.splitext(os.path.basename(str(req.get("path"))))[0]
+    files = []
+    for index in selected:
+        writer = _pdf_writer()
+        try:
+            writer.add_page(reader.pages[index])
+            target = os.path.join(output_dir, f"{stem}-p{index + 1}.pdf")
+            with open(target, "wb") as handle:
+                writer.write(handle)
+            files.append(target)
+        finally:
+            writer.close()
+    return _ok(path=output_dir, files=files, pages=[index + 1 for index in selected])
+
+
+def pdf_rotate(req):
+    reader = _pdf_reader(req.get("path"))
+    output = str(req.get("output") or "").strip()
+    if not output:
+        raise ValueError("Укажите output")
+    try:
+        degrees = int(req.get("degrees") or 90)
+    except Exception:
+        raise ValueError("degrees должен быть числом")
+    if degrees % 90 != 0 or degrees == 0:
+        raise ValueError("degrees должен быть кратен 90")
+    selected = set(_parse_pages(req.get("pages"), len(reader.pages)))
+    writer = _pdf_writer()
+    try:
+        for index, page in enumerate(reader.pages):
+            if index in selected:
+                page.rotate(degrees)
+            writer.add_page(page)
+        with open(output, "wb") as handle:
+            writer.write(handle)
+    finally:
+        writer.close()
+    return _ok(path=output, pages=[index + 1 for index in sorted(selected)], size=os.path.getsize(output))
+
+
 def _parse_pages(raw, count):
     if not raw:
         return list(range(min(count, 50)))
@@ -388,6 +526,11 @@ _COMMANDS = {
     "sqlite_schema": sqlite_schema,
     "sqlite_query": sqlite_query,
     "pdf_read": pdf_read,
+    "pdf_info": pdf_info,
+    "pdf_merge": pdf_merge,
+    "pdf_extract_pages": pdf_extract_pages,
+    "pdf_split": pdf_split,
+    "pdf_rotate": pdf_rotate,
     "xlsx_read": xlsx_read,
 }
 

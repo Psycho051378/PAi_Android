@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.pai.android.agent.SkillResult
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -119,6 +120,78 @@ class DataSkillInstrumentedTest {
         assertTrue(
             (writeAttempt as SkillResult.Error).message.contains("Разрешены только")
         )
+    }
+
+    @Test
+    fun pdfMergeSplitExtractAndRotate() = runBlocking {
+        val workspace = File(context.filesDir, "workspace").apply { mkdirs() }
+        val dir = File(workspace, "pdf-test-${System.currentTimeMillis()}").apply { mkdirs() }
+        try {
+            val first = copyAsset("test_a.pdf", dir)
+            val second = copyAsset("test_b.pdf", dir)
+
+            val info = skill.execute(
+                mapOf("command" to "pdf_info", "path" to first.absolutePath)
+            )
+            assertTrue("info=$info", info is SkillResult.Success)
+
+            val merged = File(dir, "merged.pdf")
+            val merge = skill.execute(
+                mapOf(
+                    "command" to "pdf_merge",
+                    "paths" to listOf(first.absolutePath, second.absolutePath),
+                    "output" to merged.absolutePath
+                )
+            )
+            assertTrue("merge=$merge", merge is SkillResult.Success)
+            assertTrue(merged.isFile && merged.length() > 0)
+
+            val splitDir = File(dir, "split")
+            val split = skill.execute(
+                mapOf(
+                    "command" to "pdf_split",
+                    "path" to merged.absolutePath,
+                    "output" to splitDir.absolutePath
+                )
+            )
+            assertTrue("split=$split", split is SkillResult.Success)
+            assertTrue(splitDir.listFiles()?.isNotEmpty() == true)
+
+            val extracted = File(dir, "extracted.pdf")
+            val extract = skill.execute(
+                mapOf(
+                    "command" to "pdf_extract_pages",
+                    "path" to merged.absolutePath,
+                    "pages" to "2",
+                    "output" to extracted.absolutePath
+                )
+            )
+            assertTrue("extract=$extract", extract is SkillResult.Success)
+            assertTrue(extracted.isFile)
+
+            val rotated = File(dir, "rotated.pdf")
+            val rotate = skill.execute(
+                mapOf(
+                    "command" to "pdf_rotate",
+                    "path" to extracted.absolutePath,
+                    "pages" to "1",
+                    "degrees" to 90,
+                    "output" to rotated.absolutePath
+                )
+            )
+            assertTrue("rotate=$rotate", rotate is SkillResult.Success)
+            assertTrue(rotated.isFile)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun copyAsset(name: String, dir: File): File {
+        val target = File(dir, name)
+        InstrumentationRegistry.getInstrumentation().context.assets.open(name).use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        return target
     }
 
     @Test
