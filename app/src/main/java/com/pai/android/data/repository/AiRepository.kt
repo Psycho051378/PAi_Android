@@ -718,9 +718,12 @@ class AiRepository @Inject constructor(
             val userMessage = messages.lastOrNull { it.role == MessageRole.USER }
             val prompt = userMessage?.content ?: "..."
             val imageCount = attachments.count { it.type == AttachmentType.IMAGE }
-            
-            // ReAct-режим: только текст, с инструментами
-            val useReAct = imageCount == 0 && localAiInteraction.isLoaded() && !plainCompletion
+            val audioCount = attachments.count { it.type == AttachmentType.AUDIO }
+
+            // ReAct-режим: только текст, с инструментами. Аудио и изображения
+            // уходят в мультимодальный Conversation, а не в текстовый ReAct.
+            val useReAct = imageCount == 0 && audioCount == 0 &&
+                localAiInteraction.isLoaded() && !plainCompletion
             
             val result: Result<String> = if (useReAct) {
                 println("🔧 LocalReAct: запуск с инструментами для '$modelName'...")
@@ -851,7 +854,10 @@ class AiRepository @Inject constructor(
                     }
                 )
             } else {
-                println("Генерация на локальной $modelName (изображений: $imageCount)...")
+                println(
+                    "Генерация на локальной $modelName " +
+                        "(изображений: $imageCount, аудио: $audioCount)..."
+                )
                 localAiInteraction.generate(
                     prompt = prompt,
                     systemPrompt = systemPrompt,

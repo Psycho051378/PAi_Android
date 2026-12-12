@@ -122,7 +122,11 @@ object AttachmentProcessor {
                 }
                 
                 attachment.isAudio -> {
-                    result.append("\n[${attachment.fileName}]: аудио файл (транскрипция не поддерживается)")
+                    result.append(
+                        "\n[${attachment.fileName}]: аудио файл " +
+                            "(локальная мультимодальная модель обработает его; облачный " +
+                            "текстовый провайдер аудио не получает)"
+                    )
                 }
                 
                 else -> {
