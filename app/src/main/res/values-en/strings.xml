@@ -261,8 +261,16 @@
     <string name="voice_status_starting">Starting…</string>
     <string name="voice_status_disabled">Disabled</string>
     <string name="voice_wake_word_section">Wake Word</string>
-    <string name="voice_wake_word_hint">Say this word to activate voice input</string>
+    <string name="voice_wake_word_hint">Say this word to activate voice input. Separate several variants with commas.</string>
     <string name="voice_wake_word_label">Wake word</string>
+    <string name="voice_test_wake_word">Test</string>
+    <string name="voice_language_section">Voice language</string>
+    <string name="voice_language_hint">Command recognition, wake word and speech output. "Auto" uses the app language.</string>
+    <string name="voice_language_auto">Auto</string>
+    <string name="voice_language_ru">Русский</string>
+    <string name="voice_language_en">English</string>
+    <string name="voice_follow_up_section">Continue the conversation</string>
+    <string name="voice_follow_up_hint">After an answer, listen for a follow-up for a few seconds without repeating the wake word.</string>
     <string name="voice_tts_section">Text-to-Speech (TTS)</string>
     <string name="voice_tts_enabled">Responses will be read aloud</string>
     <string name="voice_tts_disabled">Text only in chat, no voice</string>

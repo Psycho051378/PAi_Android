@@ -914,8 +914,11 @@ object AppModule {
     
     @Provides
     @Singleton
-    fun provideVoiceRecognitionService(@ApplicationContext context: Context): VoiceRecognitionService {
-        return VoiceRecognitionService(context)
+    fun provideVoiceRecognitionService(
+        @ApplicationContext context: Context,
+        voiceSession: com.pai.android.agent.audio.VoiceSessionCoordinator
+    ): VoiceRecognitionService {
+        return VoiceRecognitionService(context, voiceSession)
     }
     
     // ============= Camera =============

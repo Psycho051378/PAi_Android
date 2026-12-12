@@ -52,7 +52,8 @@ class AudioSkill @Inject constructor(
     private val recorder: AudioRecorder,
     private val voiceRecognition: VoiceRecognitionService,
     private val voskTranscriber: VoskTranscriber,
-    private val meetingProcessor: MeetingProtocolProcessor
+    private val meetingProcessor: MeetingProtocolProcessor,
+    private val voiceSession: VoiceSessionCoordinator
 ) : Skill {
 
     override val name: String = "audio"
@@ -71,7 +72,9 @@ class AudioSkill @Inject constructor(
         val startedAt: Long,
         val language: String,
         val segments: MutableList<MeetingSegment> = CopyOnWriteArrayList(),
-        val errors: AtomicInteger = AtomicInteger()
+        val errors: AtomicInteger = AtomicInteger(),
+        val micReleased: java.util.concurrent.atomic.AtomicBoolean =
+            java.util.concurrent.atomic.AtomicBoolean(false)
     )
 
     data class MeetingUi(
@@ -514,6 +517,7 @@ class AudioSkill @Inject constructor(
         val language = params["language"]?.toString()?.trim()
             ?.takeIf { it.isNotBlank() } ?: "ru-RU"
         val meeting = Meeting(System.currentTimeMillis(), language)
+        voiceSession.acquire("meeting")
         meetingRef.set(meeting)
         publishMeetingUi(meeting)
         postMeetingNotification(meeting)
@@ -554,6 +558,7 @@ class AudioSkill @Inject constructor(
                     _meetingUi.value = null
                     cancelMeetingNotification()
                     AudioSessionService.stop(context)
+                    releaseMeetingMic(meeting)
                 }
             }
         }
@@ -563,6 +568,12 @@ class AudioSkill @Inject constructor(
             mapOf("meeting" to true, "language" to language),
             ResponseType.TEXT
         )
+    }
+
+    private fun releaseMeetingMic(meeting: Meeting) {
+        if (meeting.micReleased.compareAndSet(false, true)) {
+            voiceSession.release("meeting")
+        }
     }
 
     private fun publishMeetingUi(meeting: Meeting) {
@@ -701,6 +712,7 @@ class AudioSkill @Inject constructor(
         _meetingUi.value = null
         cancelMeetingNotification()
         AudioSessionService.stop(context)
+        releaseMeetingMic(meeting)
         val duration = System.currentTimeMillis() - meeting.startedAt
         val effectiveTitle = title?.trim()?.takeIf { it.isNotBlank() }
             ?: "Встреча " + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault())

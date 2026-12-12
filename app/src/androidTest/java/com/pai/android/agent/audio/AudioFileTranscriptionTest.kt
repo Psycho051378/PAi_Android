@@ -74,10 +74,11 @@ class AudioFileTranscriptionTest {
     @Test
     fun transcribesSavedRecording() = runBlocking {
         val input = sample()
+        val voiceSession = VoiceSessionCoordinator(context)
         val skill = AudioSkill(
             context,
-            AudioRecorder(context),
-            VoiceRecognitionService(context),
+            AudioRecorder(context, voiceSession),
+            VoiceRecognitionService(context, voiceSession),
             VoskTranscriber(VoskModelStore(context)),
             object : MeetingProtocolProcessor {
                 override suspend fun extract(
@@ -104,7 +105,8 @@ class AudioFileTranscriptionTest {
                     applied: MeetingProtocolProcessor.Applied,
                     language: String
                 ): String = ""
-            }
+            },
+            voiceSession
         )
         val result = skill.execute(
             mapOf(

@@ -44,6 +44,7 @@ fun VoiceSettingsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var wakeWordInput by remember { mutableStateOf(state.wakeWord) }
+    LaunchedEffect(state.wakeWord) { wakeWordInput = state.wakeWord }
 
     PaiAmbientBackground {
     Scaffold(
@@ -143,12 +144,69 @@ fun VoiceSettingsScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Button(
-                        onClick = { viewModel.setWakeWord(wakeWordInput) },
-                        enabled = wakeWordInput.isNotBlank() && wakeWordInput != state.wakeWord,
-                        modifier = Modifier.align(Alignment.End)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(stringResource(R.string.save))
+                        OutlinedButton(
+                            onClick = { viewModel.testWakeWord() },
+                            enabled = !state.isTesting && state.wakeWord.isNotBlank()
+                        ) {
+                            if (state.isTesting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Text(stringResource(R.string.voice_test_wake_word))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { viewModel.setWakeWord(wakeWordInput) },
+                            enabled = wakeWordInput.isNotBlank() && wakeWordInput != state.wakeWord
+                        ) {
+                            Text(stringResource(R.string.save))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Язык распознавания и TTS
+            PaiCard(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        stringResource(R.string.voice_language_section),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Text(
+                        stringResource(R.string.voice_language_hint),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = state.language.isBlank(),
+                            onClick = { viewModel.setLanguage("") },
+                            label = { Text(stringResource(R.string.voice_language_auto)) }
+                        )
+                        FilterChip(
+                            selected = state.language.startsWith("ru"),
+                            onClick = { viewModel.setLanguage("ru-RU") },
+                            label = { Text(stringResource(R.string.voice_language_ru)) }
+                        )
+                        FilterChip(
+                            selected = state.language.startsWith("en"),
+                            onClick = { viewModel.setLanguage("en-US") },
+                            label = { Text(stringResource(R.string.voice_language_en)) }
+                        )
                     }
                 }
             }
@@ -181,6 +239,34 @@ fun VoiceSettingsScreen(
                     Switch(
                         checked = state.ttsEnabled,
                         onCheckedChange = { viewModel.toggleTts() }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            PaiCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.voice_follow_up_section),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Text(
+                            stringResource(R.string.voice_follow_up_hint),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.followUpEnabled,
+                        onCheckedChange = { viewModel.toggleFollowUp() }
                     )
                 }
             }

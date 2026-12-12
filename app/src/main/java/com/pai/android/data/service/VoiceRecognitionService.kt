@@ -21,7 +21,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class VoiceRecognitionService @Inject constructor(
-    private val context: Context
+    private val context: Context,
+    private val voiceSession: com.pai.android.agent.audio.VoiceSessionCoordinator
 ) {
     private var speechRecognizer: SpeechRecognizer? = null
     
@@ -74,6 +75,9 @@ class VoiceRecognitionService @Inject constructor(
             close()
             return@callbackFlow
         }
+
+        val usesMicrophone = audioFile == null
+        if (usesMicrophone) voiceSession.acquire("stt")
 
         // Создаём SpeechRecognizer. Держим собственную ссылку: awaitClose
         // старого потока не должен уничтожить распознаватель следующего
@@ -174,6 +178,7 @@ class VoiceRecognitionService @Inject constructor(
                 speechRecognizer = null
             }
             runCatching { audioSource?.close() }
+            if (usesMicrophone) voiceSession.release("stt")
         }
     }
     

@@ -22,7 +22,8 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 @Singleton
 class AudioRecorder @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val voiceSession: VoiceSessionCoordinator
 ) {
 
     data class Recording(
@@ -65,6 +66,7 @@ class AudioRecorder @Inject constructor(
                 )
             )
         }
+        voiceSession.acquire("recording")
         val file = File(audioDir(), fileName(name))
         val mediaRecorder = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -74,6 +76,7 @@ class AudioRecorder @Inject constructor(
                 MediaRecorder()
             }
         } catch (e: Exception) {
+            voiceSession.release("recording")
             return Result.failure(e)
         }
         return try {
@@ -97,6 +100,7 @@ class AudioRecorder @Inject constructor(
         } catch (e: Exception) {
             runCatching { mediaRecorder.release() }
             file.delete()
+            voiceSession.release("recording")
             Result.failure(e)
         }
     }
@@ -111,6 +115,7 @@ class AudioRecorder @Inject constructor(
         runCatching { mediaRecorder?.release() }
         cancelNotification()
         AudioSessionService.stop(context)
+        voiceSession.release("recording")
         current
     }
 
@@ -125,6 +130,7 @@ class AudioRecorder @Inject constructor(
         runCatching { File(current.filePath).delete() }
         cancelNotification()
         AudioSessionService.stop(context)
+        voiceSession.release("recording")
         true
     }
 

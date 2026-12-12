@@ -476,8 +476,16 @@
     <string name="voice_status_starting">Запуск…</string>
     <string name="voice_status_disabled">Выключен</string>
     <string name="voice_wake_word_section">Ключевое слово (wake word)</string>
-    <string name="voice_wake_word_hint">Скажите это слово, чтобы активировать голосовой ввод</string>
+    <string name="voice_wake_word_hint">Скажите это слово, чтобы активировать голосовой ввод. Несколько вариантов — через запятую.</string>
     <string name="voice_wake_word_label">Ключевое слово</string>
+    <string name="voice_test_wake_word">Проверить</string>
+    <string name="voice_language_section">Язык голоса</string>
+    <string name="voice_language_hint">Распознавание команд, wake word и озвучка. «Авто» — язык приложения.</string>
+    <string name="voice_language_auto">Авто</string>
+    <string name="voice_language_ru">Русский</string>
+    <string name="voice_language_en">English</string>
+    <string name="voice_follow_up_section">Продолжать диалог</string>
+    <string name="voice_follow_up_hint">После ответа несколько секунд слушать продолжение без повторного ключевого слова.</string>
     <string name="voice_tts_section">Озвучивание ответов (TTS)</string>
     <string name="voice_tts_enabled">Ответы будут озвучиваться голосом</string>
     <string name="voice_tts_disabled">Только текст в чат, без озвучки</string>
