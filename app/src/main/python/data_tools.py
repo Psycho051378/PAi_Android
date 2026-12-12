@@ -12,6 +12,7 @@ import csv
 import json
 import os
 import sqlite3
+from collections import Counter
 
 MAX_FILE_BYTES = 25 * 1024 * 1024
 MAX_ROWS = 200
@@ -133,6 +134,197 @@ def csv_query(req):
         )
     finally:
         connection.close()
+
+
+def _csv_dict_rows(req, limit=20_000):
+    rows = _csv_rows(req.get("path"), req.get("delimiter") or ",")
+    if not rows:
+        return [], []
+    columns = [str(cell).strip() or ("col" + str(i + 1)) for i, cell in enumerate(rows[0])]
+    body = rows[1:limit + 1]
+    return columns, [dict(zip(columns, row)) for row in body]
+
+
+def _as_number(value):
+    try:
+        text = str(value).strip().replace(",", ".")
+        if text == "":
+            return None
+        return float(text)
+    except Exception:
+        return None
+
+
+def csv_profile(req):
+    columns, rows = _csv_dict_rows(req)
+    if not rows:
+        raise ValueError("CSV пуст")
+    profile = []
+    for column in columns:
+        values = [row.get(column, "") for row in rows]
+        texts = [str(value).strip() for value in values]
+        nonempty = [value for value in texts if value != ""]
+        numbers = [number for number in (_as_number(value) for value in nonempty) if number is not None]
+        top = Counter(nonempty).most_common(3)
+        item = {
+            "column": column,
+            "nulls": len(texts) - len(nonempty),
+            "distinct": len(set(nonempty)),
+            "sample_top": [[value, count] for value, count in top],
+        }
+        if numbers:
+            numbers_sorted = sorted(numbers)
+            item.update(
+                type="number",
+                min=numbers_sorted[0],
+                max=numbers_sorted[-1],
+                mean=sum(numbers) / len(numbers),
+                median=numbers_sorted[len(numbers_sorted) // 2],
+            )
+        else:
+            item["type"] = "text"
+        profile.append(item)
+    return _ok(rows=len(rows), columns=profile)
+
+
+def csv_anomalies(req):
+    columns, rows = _csv_dict_rows(req)
+    if not rows:
+        raise ValueError("CSV пуст")
+    findings = []
+    outlier_rows = {}
+    for column in columns:
+        pairs = []
+        for index, row in enumerate(rows):
+            number = _as_number(row.get(column, ""))
+            if number is not None:
+                pairs.append((index, number))
+        if len(pairs) < 8:
+            continue
+        values = sorted(number for _, number in pairs)
+        q1 = values[len(values) // 4]
+        q3 = values[(len(values) * 3) // 4]
+        iqr = q3 - q1
+        if iqr <= 0:
+            continue
+        low = q1 - 1.5 * iqr
+        high = q3 + 1.5 * iqr
+        for index, number in pairs:
+            if number < low or number > high:
+                outlier_rows.setdefault(index, {})[column] = number
+                findings.append(
+                    {
+                        "row": index + 2,
+                        "column": column,
+                        "value": number,
+                        "expected_range": [round(low, 4), round(high, 4)],
+                    }
+                )
+    result_rows = []
+    for index, extra in sorted(outlier_rows.items())[:50]:
+        row = dict(rows[index])
+        row.update({"_row": index + 2})
+        row.update(extra)
+        result_rows.append(row)
+    return _ok(findings=findings[:100], rows=result_rows, columns=columns + ["_row"])
+
+
+def _svg_escape(value):
+    return (
+        str(value)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def csv_chart(req):
+    columns, rows = _csv_dict_rows(req, limit=200)
+    if not rows:
+        raise ValueError("CSV пуст")
+    x_column = str(req.get("x") or "").strip() or columns[0]
+    y_column = str(req.get("y") or "").strip()
+    if not y_column:
+        for column in columns:
+            if any(_as_number(row.get(column)) is not None for row in rows):
+                y_column = column
+                break
+    if not y_column:
+        raise ValueError("Не найдена числовая колонка для графика")
+    points = []
+    for row in rows[:60]:
+        number = _as_number(row.get(y_column, ""))
+        if number is None:
+            continue
+        points.append((str(row.get(x_column, "")), number))
+    if not points:
+        raise ValueError("Нет числовых значений для графика")
+    output = str(req.get("output") or "").strip()
+    if not output:
+        raise ValueError("Укажите output для SVG")
+    kind = str(req.get("chart_type") or req.get("type") or "bar").lower()
+    width, height = 900, 420
+    left, right, top, bottom = 70, 30, 40, 70
+    max_value = max(value for _, value in points)
+    min_value = min(0.0, min(value for _, value in points))
+    span = (max_value - min_value) or 1.0
+    plot_w = width - left - right
+    plot_h = height - top - bottom
+
+    def y_of(value):
+        return top + plot_h - (value - min_value) / span * plot_h
+
+    svg = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}">',
+        '<rect width="100%" height="100%" fill="white"/>',
+        f'<text x="{left}" y="24" font-family="sans-serif" font-size="18" fill="#222">'
+        f'{_svg_escape(y_column)} by {_svg_escape(x_column)}</text>',
+        f'<line x1="{left}" y1="{top + plot_h}" x2="{left + plot_w}" '
+        f'y2="{top + plot_h}" stroke="#888"/>',
+        f'<line x1="{left}" y1="{top}" x2="{left}" y2="{top + plot_h}" stroke="#888"/>',
+    ]
+    if kind == "line":
+        coords = []
+        for index, (_, value) in enumerate(points):
+            x = left + (index + 0.5) / len(points) * plot_w
+            coords.append(f"{x:.1f},{y_of(value):.1f}")
+        svg.append(
+            '<polyline fill="none" stroke="#1976d2" stroke-width="3" points="'
+            + " ".join(coords) + '"/>'
+        )
+        for index, (_, value) in enumerate(points):
+            x = left + (index + 0.5) / len(points) * plot_w
+            svg.append(f'<circle cx="{x:.1f}" cy="{y_of(value):.1f}" r="3" fill="#1976d2"/>')
+    else:
+        bar_w = plot_w / max(1, len(points))
+        for index, (_, value) in enumerate(points):
+            x = left + index * bar_w + bar_w * 0.15
+            y = y_of(max(0.0, value))
+            h = abs(y_of(value) - y_of(0.0))
+            svg.append(
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{bar_w * 0.7:.1f}" '
+                f'height="{h:.1f}" fill="#42a5f5"/>'
+            )
+    step = max(1, len(points) // 10)
+    for index, (label, value) in enumerate(points):
+        if index % step != 0:
+            continue
+        x = left + (index + 0.5) / len(points) * plot_w
+        svg.append(
+            f'<text x="{x:.1f}" y="{height - 40}" font-family="sans-serif" '
+            f'font-size="11" text-anchor="middle" fill="#444">'
+            f'{_svg_escape(label[:14])}</text>'
+        )
+        svg.append(
+            f'<text x="{x:.1f}" y="{y_of(value) - 6:.1f}" font-family="sans-serif" '
+            f'font-size="10" text-anchor="middle" fill="#333">{value:g}</text>'
+        )
+    svg.append("</svg>")
+    with open(output, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(svg))
+    return _ok(path=output, points=len(points), x=x_column, y=y_column, chart_type=kind)
 
 
 def csv_write(req):
@@ -520,6 +712,9 @@ _COMMANDS = {
     "csv_info": csv_info,
     "csv_read": csv_read,
     "csv_query": csv_query,
+    "csv_profile": csv_profile,
+    "csv_anomalies": csv_anomalies,
+    "csv_chart": csv_chart,
     "csv_write": csv_write,
     "json_read": json_read,
     "json_write": json_write,

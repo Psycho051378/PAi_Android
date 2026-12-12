@@ -52,13 +52,16 @@ class DataSkill @Inject constructor(
           "type": "object",
           "properties": {
             "command": {
-              "enum": ["csv_info", "csv_read", "csv_query", "csv_write", "json_read", "json_write", "sqlite_schema", "sqlite_query", "pdf_read", "pdf_info", "pdf_merge", "pdf_extract_pages", "pdf_split", "pdf_rotate", "xlsx_read"],
-              "description": "csv_query runs SQL with the CSV loaded as table `data`; sqlite_query is read-only. PDF merge/split/extract/rotate write new files; pdf_read extracts text."
+              "enum": ["csv_info", "csv_read", "csv_query", "csv_profile", "csv_anomalies", "csv_chart", "csv_write", "json_read", "json_write", "sqlite_schema", "sqlite_query", "pdf_read", "pdf_info", "pdf_merge", "pdf_extract_pages", "pdf_split", "pdf_rotate", "xlsx_read"],
+              "description": "csv_query runs SQL with the CSV loaded as table `data`; csv_profile computes column stats; csv_anomalies finds IQR outliers; csv_chart writes an SVG. sqlite_query is read-only. PDF merge/split/extract/rotate write new files; pdf_read extracts text."
             },
             "path": {"type": "string", "description": "File path inside the app workspace."},
             "paths": {"type": "array", "items": {"type": "string"}, "description": "Input PDF paths for pdf_merge."},
-            "output": {"type": "string", "description": "Output file for PDF operations, or output folder for pdf_split."},
+            "output": {"type": "string", "description": "Output file for PDF/CSV chart operations, or output folder for pdf_split."},
             "degrees": {"type": "integer", "description": "Rotation degrees for pdf_rotate: 90, 180 or 270."},
+            "x": {"type": "string", "description": "CSV chart X column, default first column."},
+            "y": {"type": "string", "description": "CSV chart Y numeric column; default first numeric column."},
+            "chart_type": {"type": "string", "enum": ["bar", "line"], "description": "CSV chart type, default bar."},
             "delimiter": {"type": "string", "description": "CSV delimiter, default auto-detect (, ; tab |)."},
             "limit": {"type": "integer", "description": "Max result rows, default 50, cap 200."},
             "offset": {"type": "integer", "description": "CSV data row offset, default 0."},
@@ -104,11 +107,19 @@ class DataSkill @Inject constructor(
     private fun buildRequest(command: String, params: Map<String, Any>): Map<String, Any> {
         val request = mutableMapOf<String, Any>("command" to command)
         when (command) {
-            "csv_info", "csv_read", "csv_query" -> {
+            "csv_info", "csv_read", "csv_query", "csv_profile", "csv_anomalies" -> {
                 request["path"] = existingFile(params).absolutePath
                 stringParam(params, "delimiter")?.let { request["delimiter"] = it }
                 intParam(params, "limit")?.let { request["limit"] = it }
                 intParam(params, "offset")?.let { request["offset"] = it }
+            }
+            "csv_chart" -> {
+                request["path"] = existingFile(params).absolutePath
+                stringParam(params, "delimiter")?.let { request["delimiter"] = it }
+                stringParam(params, "x")?.let { request["x"] = it }
+                stringParam(params, "y")?.let { request["y"] = it }
+                stringParam(params, "chart_type")?.let { request["chart_type"] = it }
+                request["output"] = outputFile(params).absolutePath
             }
             "csv_write" -> {
                 request["path"] = outputFile(params).absolutePath
@@ -213,6 +224,47 @@ class DataSkill @Inject constructor(
             "csv_query" -> {
                 data["columns"] = root.stringList("columns")
                 "🔎 SQL по CSV:\n" + tableMessage(root)
+            }
+            "csv_profile" -> {
+                val columns = root.getAsJsonArray("columns") ?: JsonArray()
+                data["rows"] = root.int("rows")
+                data["columns"] = columns.toString()
+                buildString {
+                    appendLine("📊 Профиль CSV: ${root.int("rows")} строк, ${columns.size()} колонок")
+                    columns.forEach { element ->
+                        val column = element.asJsonObject
+                        append("• ${column.string("column")} [${column.string("type")}]: ")
+                        append("null ${column.int("nulls")}, уникальных ${column.int("distinct")}")
+                        if (column.string("type") == "number") {
+                            append(
+                                ", min ${column.get("min")}, max ${column.get("max")}, " +
+                                    "mean ${column.get("mean")}"
+                            )
+                        }
+                        appendLine()
+                    }
+                }.trim()
+            }
+            "csv_anomalies" -> {
+                val findings = root.getAsJsonArray("findings") ?: JsonArray()
+                data["findings"] = findings.toString()
+                buildString {
+                    appendLine("📊 Аномалии CSV: ${findings.size()}")
+                    findings.take(20).forEach { element ->
+                        val finding = element.asJsonObject
+                        appendLine(
+                            "• строка ${finding.int("row")}, ${finding.string("column")} = " +
+                                "${finding.get("value")} (ожидалось ${finding.get("expected_range")})"
+                        )
+                    }
+                    if (findings.size() == 0) append("Аномалий не найдено")
+                }.trim()
+            }
+            "csv_chart" -> {
+                data["path"] = root.string("path")
+                data["points"] = root.int("points")
+                "📈 График сохранён: ${root.string("path")} " +
+                    "(${root.int("points")} точек, ${root.string("chart_type")})"
             }
             "csv_write", "json_write" -> {
                 data["path"] = root.string("path")
@@ -473,7 +525,8 @@ class DataSkill @Inject constructor(
 
     companion object {
         private val COMMANDS = setOf(
-            "csv_info", "csv_read", "csv_query", "csv_write",
+            "csv_info", "csv_read", "csv_query", "csv_profile", "csv_anomalies",
+            "csv_chart", "csv_write",
             "json_read", "json_write", "sqlite_schema", "sqlite_query",
             "pdf_read", "pdf_info", "pdf_merge", "pdf_extract_pages",
             "pdf_split", "pdf_rotate", "xlsx_read"

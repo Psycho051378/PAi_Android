@@ -195,6 +195,54 @@ class DataSkillInstrumentedTest {
     }
 
     @Test
+    fun csvProfileAnomaliesAndChart() = runBlocking {
+        val workspace = File(context.filesDir, "workspace").apply { mkdirs() }
+        val dir = File(workspace, "csv-test-${System.currentTimeMillis()}").apply { mkdirs() }
+        try {
+            val csv = File(dir, "data.csv")
+            csv.writeText(
+                """
+                city,amount
+                Moscow,10
+                Kazan,5
+                Moscow,7
+                Moscow,1000
+                Kazan,6
+                Moscow,11
+                Kazan,4
+                Moscow,9
+                """.trimIndent()
+            )
+            val profile = skill.execute(
+                mapOf("command" to "csv_profile", "path" to csv.absolutePath)
+            )
+            assertTrue("profile=$profile", profile is SkillResult.Success)
+            assertTrue((profile as SkillResult.Success).message.contains("amount"))
+
+            val anomalies = skill.execute(
+                mapOf("command" to "csv_anomalies", "path" to csv.absolutePath)
+            )
+            assertTrue("anomalies=$anomalies", anomalies is SkillResult.Success)
+            assertTrue((anomalies as SkillResult.Success).message.contains("1000"))
+
+            val chart = File(dir, "chart.svg")
+            val result = skill.execute(
+                mapOf(
+                    "command" to "csv_chart",
+                    "path" to csv.absolutePath,
+                    "x" to "city",
+                    "y" to "amount",
+                    "output" to chart.absolutePath
+                )
+            )
+            assertTrue("chart=$result", result is SkillResult.Success)
+            assertTrue(chart.isFile && chart.length() > 0)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsFilesOutsideAppDirectories() = runBlocking {
         val result = skill.execute(
             mapOf("command" to "csv_read", "path" to "/etc/hosts")
