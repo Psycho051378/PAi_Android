@@ -91,6 +91,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -1740,9 +1742,17 @@ fun ClickableTextWithLinks(
         }
     }
     
+    // ClickableText по умолчанию использует TextStyle.Default без цвета и не
+    // наследует LocalContentColor — без явного цвета текст всегда чёрный.
+    val bodyStyle = LocalTextStyle.current.copy(
+        color = LocalContentColor.current,
+        fontSize = textSize,
+        lineHeight = textSize * 1.35f
+    )
     ClickableText(
         text = annotatedString,
         modifier = modifier,
+        style = bodyStyle,
         maxLines = maxLines,
         onClick = { offset ->
             annotatedString.getStringAnnotations("URL", offset, offset)
