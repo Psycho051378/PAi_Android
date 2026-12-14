@@ -1,7 +1,9 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.skills.office.DocumentSpecCodec
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
+import com.pai.android.agent.mcp.McpSchemaFormatter
 import com.pai.android.data.memory.MemorySafety
 import com.pai.android.data.repository.SmartRouterRepository
 import javax.inject.Inject
@@ -50,7 +52,12 @@ class HybridPlanFactory @Inject constructor(
         val availableTools = buildList {
             skillRegistry.getAllSkills()
                 .filter { it.name != "ai_chat" && it.name != "external" }
-                .forEach { add("- ${it.name}: ${it.description.take(160)}") }
+                .forEach { skill ->
+                    add("- ${skill.name}: ${skill.description.take(160)}")
+                    skill.getToolSchema()?.let { schema ->
+                        add("  params: ${McpSchemaFormatter.compact(schema, maxChars = 2400)}")
+                    }
+                }
             toolRegistry.getAllTools().forEach { tool ->
                 if (tool.name != "ai_chat") add("- ${tool.name}: ${tool.description.take(160)}")
             }
@@ -87,6 +94,16 @@ class HybridPlanFactory @Inject constructor(
             appendLine()
             appendLine("Доступные навыки и инструменты:")
             appendLine(availableTools.ifBlank { "- (нет)" })
+            appendLine()
+            appendLine("Контракты параметров для tool-шагов:")
+            appendLine("- office: document={operation:create|read|append|edit, format:xlsx|docx|pptx, path, content}.")
+            appendLine("  Excel: content.sheets[{name,columns,row_count,rows}]; Word: content.sections[{heading,paragraphs,bullets,table}];")
+            appendLine("  PPTX: content.slides[{layout,title,subtitle,bullets}]. Можно передать content.generate.instructions и точный row_count/slide_count.")
+            appendLine("- email: command=email_send (для отправки), to, subject, body, file_path=<вложение>.")
+            appendLine("  Для созданного файла бери путь из office-шага: file_path={sN.path}, не выдумывай имя.")
+            appendLine("- file_system: command=list_files|read_file|write_file|append_file|create_folder|delete|move|rename|copy|get_file_info|edit_file, path, content.")
+            appendLine("- deep_research: action=start, question, depth=quick|standard|deep, formats=[md,html,docx].")
+            appendLine("  Не эмулируй глубокое исследование несколькими web_search: используй один шаг deep_research.")
             appendLine()
             appendLine("Профиль локальной модели: доступна=${profile.available}, max_output_tokens=${profile.maxOutputTokens}")
             appendLine()
@@ -171,9 +188,10 @@ class HybridPlanFactory @Inject constructor(
             outputVariable = draft.id,
             effect = decision.effect,
             risk = decision.risk,
-            verification = VerificationSpec.nonEmpty(),
+            verification = verificationFor(executor, draft.skill.orEmpty(), params),
             expectation = draft.goal,
             timeoutMs = when {
+                draft.skill == "deep_research" -> 2_400_000L
                 draft.skill in setOf("project_build", "project_fix", "project_test") -> 600_000L
                 executor == StepExecutor.LOCAL -> 90_000L
                 else -> 120_000L
@@ -185,6 +203,36 @@ class HybridPlanFactory @Inject constructor(
             localOnly = draft.localOnly && localAvailable,
             expectedOutput = expectedOutputFor(draft, executor)
         )
+    }
+
+    private fun verificationFor(
+        executor: StepExecutor,
+        skillName: String,
+        params: Map<String, Any>
+    ): VerificationSpec {
+        if (executor != StepExecutor.TOOL) return VerificationSpec.nonEmpty()
+        val skill = skillName.trim().lowercase().removePrefix("tool_")
+        val normalized = ToolCommandAliases.normalize(skill, params)
+        val command = (normalized["command"] ?: normalized["action"] ?: normalized["operation"] ?: "")
+            .toString().trim().lowercase()
+        val query = (normalized["query"] ?: normalized["q"] ?: "").toString().lowercase()
+        val documentOperation = DocumentSpecCodec.parse(normalized["document"])
+            ?.operation?.lowercase()
+        val officeRead = documentOperation == "read" ||
+            command.startsWith("read") || command.contains("get") ||
+            query.contains("прочитай") || query.contains("открой") ||
+            query.contains("open") || query.startsWith("read")
+        return when {
+            skill == "email" && command in setOf(
+                "email_send", "send", "email_forward", "forward"
+            ) -> VerificationSpec.dataKey("sent")
+            skill == "office" && !officeRead -> VerificationSpec.document()
+            skill == "deep_research" && command in setOf("start", "research", "run", "export", "", "deep_research") ->
+                VerificationSpec.document()
+            skill == "file_system" && command in setOf("write_file", "append_file") ->
+                VerificationSpec.fileCreated()
+            else -> VerificationSpec.nonEmpty()
+        }
     }
 
     private fun expectedOutputFor(

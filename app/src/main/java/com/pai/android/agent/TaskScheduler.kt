@@ -1,6 +1,13 @@
 package com.pai.android.agent
 
 import com.pai.android.PaiApplication
+import com.pai.android.agent.runtime.AgentRunRequest
+import com.pai.android.agent.runtime.AgentRunResult
+import com.pai.android.agent.runtime.AgentTaskRunner
+import com.pai.android.agent.runtime.PendingBackgroundApproval
+import com.pai.android.agent.runtime.TaskApprovalPolicy
+import com.pai.android.data.model.AuditDecision
+import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.MemoryRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,12 +43,15 @@ import javax.inject.Singleton
 @Singleton
 class TaskScheduler @Inject constructor(
     private val decisionEngineProvider: Provider<DecisionEngine>,
+    private val agentTaskRunner: dagger.Lazy<AgentTaskRunner>,
     private val persistentContext: PersistentContext,
     private val memoryRepository: MemoryRepository,
     private val contextEngine: ContextEngine? = null,
     private val resultStore: SchedulerResultStore,
     private val notifier: SchedulerNotifier,
-    private val alarmScheduler: SchedulerAlarmScheduler
+    private val alarmScheduler: SchedulerAlarmScheduler,
+    private val runHistory: SchedulerRunHistory,
+    private val actionAudit: ActionAuditRepository
 ) {
     private val _tasks = MutableStateFlow(ScheduledTask.DEFAULT_TASKS)
     val tasks: StateFlow<List<ScheduledTask>> = _tasks.asStateFlow()
@@ -137,7 +147,9 @@ class TaskScheduler @Inject constructor(
         // висеть включённой без следующего запуска.
         val expired = synchronized(tasksLock) {
             _tasks.value.filter {
-                it.enabled && ScheduleCalculator.isExpiredOneTime(it, now)
+                it.enabled &&
+                    it.lastStatus != "AWAITING_APPROVAL" &&
+                    ScheduleCalculator.isExpiredOneTime(it, now)
             }
         }
         expired.forEach { task ->
@@ -193,23 +205,54 @@ class TaskScheduler @Inject constructor(
     private suspend fun executeTask(
         task: ScheduledTask,
         nowMs: Long,
-        deliver: Boolean
+        deliver: Boolean,
+        approvalOverride: TaskApprovalPolicy? = null
     ): String? {
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(nowMs))
         val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMs))
         val context = buildString {
             appendLine("Запланированная задача: ${task.name}")
             appendLine("Дата: $today Время: $now")
-            try {
-                val ctx = persistentContext.load()
-                if (ctx?.lastQuery != null) {
-                    appendLine("Последний запрос пользователя: ${ctx.lastQuery}")
-                }
-            } catch (_: Exception) {
+            appendLine("Выполняй только эту задачу. Не путай её с прошлыми запросами пользователя.")
+            appendLine("Не создавай новую задачу в планировщике — это уже её выполнение.")
+            val device = runCatching { contextEngine?.formatForPrompt() }.getOrNull().orEmpty()
+            if (device.isNotBlank()) {
+                appendLine()
+                appendLine("КОНТЕКСТ УСТРОЙСТВА:")
+                appendLine(device.trim())
+            }
+            val daily = runCatching { memoryRepository.getDailyMemory() }.getOrNull()
+            if (!daily?.content.isNullOrBlank()) {
+                appendLine()
+                appendLine("ДНЕВНАЯ ПАМЯТЬ ЗА СЕГОДНЯ:")
+                appendLine(daily.content.trim().take(4000))
             }
         }
 
         return try {
+            // Почта, файлы, календарь, приложения и другие действия идут
+            // через тот же supervised-рантайм, что и обычный чат. Резюме,
+            // напоминания и Home-команды остаются на быстром пути.
+            if (ScheduledTaskRouter.shouldUseAgentRuntime(task.prompt)) {
+                val runner = runCatching { agentTaskRunner.get() }.getOrNull()
+                if (runner != null) {
+                    val result = runner.run(
+                        AgentRunRequest(
+                            query = task.prompt,
+                            context = context,
+                            chatId = "scheduler_${task.id}",
+                            interactiveApproval = false,
+                            scheduledTask = true,
+                            scheduledTaskId = task.id,
+                            scheduledTaskName = task.name,
+                            approvalPolicy = approvalOverride
+                                ?: TaskApprovalPolicy.fromStored(task.approvalMode)
+                        )
+                    )
+                    return handleAgentResult(task, nowMs, result, deliver)
+                }
+            }
+
             val response = decisionEngineProvider.get().processScheduledTask(
                 query = task.prompt,
                 context = context
@@ -221,8 +264,8 @@ class TaskScheduler @Inject constructor(
                     if (answer.isBlank() && raw.isNotBlank()) {
                         val error = "Модель вернула технический ответ без текста. " +
                             "Повторите задачу или выберите другую модель."
-                        finishTask(task, nowMs, "FAILED", error)
-                        if (deliver) deliverResult(task, "❌ $error")
+                        val retry = finishTask(task, nowMs, "FAILED", error)
+                        if (deliver && !retry) deliverResult(task, "❌ $error")
                         null
                     } else {
                         finishTask(task, nowMs, "SUCCESS", answer)
@@ -232,8 +275,8 @@ class TaskScheduler @Inject constructor(
                 }
                 is AgentResponse.Error -> {
                     val error = response.error.ifBlank { "неизвестная ошибка" }
-                    finishTask(task, nowMs, "FAILED", error)
-                    if (deliver) deliverResult(task, "❌ $error")
+                    val retry = finishTask(task, nowMs, "FAILED", error)
+                    if (deliver && !retry) deliverResult(task, "❌ $error")
                     null
                 }
             }
@@ -241,25 +284,103 @@ class TaskScheduler @Inject constructor(
             throw e
         } catch (e: Exception) {
             val error = e.message ?: e.javaClass.simpleName
-            finishTask(task, nowMs, "FAILED", error)
-            if (deliver) deliverResult(task, "❌ $error")
+            val retry = finishTask(task, nowMs, "FAILED", error)
+            if (deliver && !retry) deliverResult(task, "❌ $error")
             null
         }
     }
 
-    private fun finishTask(task: ScheduledTask, nowMs: Long, status: String, result: String) {
-        updateTask(task.id) { current ->
-            val oneTime = ScheduleCalculator.isExpiredOneTime(
-                current.copy(lastRunAt = nowMs, enabled = true),
-                nowMs
-            )
-            current.copy(
+    /** Общая обработка результата агентного запуска: успех, ошибка, ожидание. */
+    private fun handleAgentResult(
+        task: ScheduledTask,
+        nowMs: Long,
+        result: AgentRunResult,
+        deliver: Boolean,
+        allowRetry: Boolean = true
+    ): String? {
+        if (result.awaitingApproval) {
+            markAwaitingApproval(task, nowMs)
+            return null
+        }
+        if (result.success) {
+            val answer = AssistantOutputSanitizer.sanitize(result.answer).trim()
+            if (answer.isNotBlank()) {
+                finishTask(task, nowMs, "SUCCESS", answer)
+                if (deliver) deliverResult(task, answer)
+                return answer
+            }
+        }
+        val error = result.error ?: "Агент не вернул текстовый результат"
+        val retry = finishTask(task, nowMs, "FAILED", error, allowRetry)
+        if (deliver && !retry) deliverResult(task, "❌ $error")
+        return null
+    }
+
+    /** @return true, если запланирован retry и результат пока не доставляем. */
+    private fun finishTask(
+        task: ScheduledTask,
+        nowMs: Long,
+        status: String,
+        result: String,
+        allowRetry: Boolean = true
+    ): Boolean {
+        val current = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == task.id }
+        } ?: return false
+        val oneTime = ScheduleCalculator.isExpiredOneTime(
+            current.copy(lastRunAt = nowMs, enabled = true, nextRetryAt = 0),
+            nowMs
+        )
+        val attemptNumber = current.attempts + 1
+        val retryScheduled = allowRetry &&
+            status == "FAILED" &&
+            attemptNumber < current.maxAttempts
+        val retryAt = if (retryScheduled) nowMs + retryDelayMs(attemptNumber) else 0L
+        val effectiveStatus = if (retryScheduled) "RETRY" else status
+        runHistory.record(
+            taskId = current.id,
+            taskName = current.name,
+            status = effectiveStatus,
+            result = result,
+            startedAt = current.lastRunAt.takeIf { it > 0 } ?: nowMs,
+            finishedAt = nowMs
+        )
+        val askedToDelete = current.prompt.contains("одноразов", ignoreCase = true) ||
+            current.name.contains("одноразов", ignoreCase = true) ||
+            current.prompt.contains("one-time", ignoreCase = true) ||
+            current.prompt.contains("after execution delete", ignoreCase = true)
+        if (!retryScheduled && status == "SUCCESS" && (oneTime || askedToDelete)) {
+            // Одноразовые задачи и старые «watch»-задачи с пометкой
+            // «удали после выполнения» не должны висеть в списке вечно.
+            removeTask(current.id)
+            return false
+        }
+        updateTask(current.id) {
+            it.copy(
                 lastRunAt = nowMs,
-                lastStatus = status,
-                lastResult = result.take(8000),
-                enabled = if (oneTime) false else current.enabled
+                lastStatus = effectiveStatus,
+                lastResult = if (retryScheduled) {
+                    "$result\nПовтор через ${retryDelayMs(attemptNumber) / 60_000} мин " +
+                        "(попытка $attemptNumber из ${current.maxAttempts})"
+                } else {
+                    result.take(8000)
+                },
+                attempts = if (status == "SUCCESS") 0 else attemptNumber,
+                nextRetryAt = retryAt,
+                enabled = when {
+                    retryScheduled -> true
+                    oneTime -> false
+                    else -> it.enabled
+                }
             )
         }
+        return retryScheduled
+    }
+
+    private fun retryDelayMs(attempt: Int): Long = when (attempt) {
+        1 -> 5 * 60_000L
+        2 -> 15 * 60_000L
+        else -> 30 * 60_000L
     }
 
     private fun deliverResult(task: ScheduledTask, text: String) {
@@ -281,17 +402,153 @@ class TaskScheduler @Inject constructor(
      * Немедленный запуск из UI/инструмента. Результат возвращается вызывающему,
      * в чат повторно не дублируется.
      */
-    suspend fun runNow(taskId: String): String? {
+    suspend fun runNow(
+        taskId: String,
+        approvalOverride: TaskApprovalPolicy? = null,
+        deliver: Boolean = false
+    ): String? {
         val task = synchronized(tasksLock) { _tasks.value.firstOrNull { it.id == taskId } } ?: return null
         if (!runningTaskIds.add(task.id)) return "Задача уже выполняется"
         val now = System.currentTimeMillis()
         val started = task.copy(lastRunAt = now, lastStatus = "RUNNING", lastResult = "")
         updateTask(task.id) { started }
         return try {
-            executeTask(started, now, deliver = false)
+            executeTask(
+                started,
+                now,
+                deliver = deliver,
+                approvalOverride = approvalOverride
+            )
         } finally {
             runningTaskIds.remove(task.id)
         }
+    }
+
+    /**
+     * Немедленный запуск произвольного промпта (событийная автоматизация).
+     * Задача не сохраняется в списке планировщика и не участвует в расписании.
+     */
+    suspend fun runPromptNow(
+        name: String,
+        prompt: String,
+        approvalMode: String = "BALANCED"
+    ): String? {
+        if (prompt.isBlank()) return null
+        val task = ScheduledTask(
+            id = "automation_${java.util.UUID.randomUUID()}",
+            name = name.ifBlank { "Automation" },
+            prompt = prompt,
+            approvalMode = approvalMode
+        )
+        return executeTask(task, System.currentTimeMillis(), deliver = true)
+    }
+
+    private fun markAwaitingApproval(task: ScheduledTask, nowMs: Long) {
+        updateTask(task.id) {
+            it.copy(
+                lastRunAt = nowMs,
+                lastStatus = "AWAITING_APPROVAL",
+                lastResult = "Ожидает подтверждения действия",
+                nextRetryAt = 0L
+            )
+        }
+    }
+
+    /**
+     * Пользователь разрешил действие в уведомлении. Продолжаем сохранённый
+     * план с ожидавшего шага, не перезапуская задачу: предыдущие шаги уже
+     * выполнены, а разрешение выдано конкретному действию, а не всей задаче.
+     */
+    suspend fun approveAndRun(pending: PendingBackgroundApproval): String? {
+        val task = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == pending.scheduledTaskId }
+        }
+        if (task == null) {
+            runCatching {
+                agentTaskRunner.get().cancelTask(
+                    pending.agentTaskId,
+                    "Задача планировщика удалена до подтверждения"
+                )
+            }
+            return null
+        }
+        if (!runningTaskIds.add(task.id)) return "Задача уже выполняется"
+        val now = System.currentTimeMillis()
+        val started = task.copy(
+            lastRunAt = now,
+            lastStatus = "RUNNING",
+            lastResult = "",
+            nextRetryAt = 0L
+        )
+        updateTask(task.id) { started }
+        return try {
+            val result = agentTaskRunner.get().resumeTask(
+                taskId = pending.agentTaskId,
+                approvedStepId = pending.requestId,
+                scheduledTaskId = pending.scheduledTaskId,
+                scheduledTaskName = pending.taskName,
+                approvalPolicy = TaskApprovalPolicy.fromStored(task.approvalMode)
+            )
+            handleAgentResult(started, now, result, deliver = true, allowRetry = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val error = e.message ?: e.javaClass.simpleName
+            // Часть шагов уже выполнена, поэтому автоматический перезапуск
+            // задачи с нуля недопустим: он повторил бы их побочные эффекты.
+            finishTask(started, System.currentTimeMillis(), "FAILED", error, allowRetry = false)
+            deliverResult(started, "❌ $error")
+            null
+        } finally {
+            runningTaskIds.remove(task.id)
+        }
+    }
+
+    suspend fun rejectApproval(pending: PendingBackgroundApproval): String? {
+        auditPending(pending, AuditDecision.USER_REJECTED, "Отклонено из уведомления")
+        runCatching {
+            agentTaskRunner.get().cancelTask(pending.agentTaskId, "Отклонено пользователем")
+        }
+        val task = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == pending.scheduledTaskId }
+        } ?: return null
+        val error = "Действие отклонено пользователем"
+        finishTask(task, System.currentTimeMillis(), "REJECTED", error)
+        deliverResult(task, "❌ $error")
+        return null
+    }
+
+    suspend fun expireApproval(pending: PendingBackgroundApproval): String? {
+        auditPending(pending, AuditDecision.EXPIRED, "Подтверждение не получено")
+        runCatching {
+            agentTaskRunner.get().cancelTask(pending.agentTaskId, "Подтверждение истекло")
+        }
+        val task = synchronized(tasksLock) {
+            _tasks.value.firstOrNull { it.id == pending.scheduledTaskId }
+        } ?: return null
+        val error = "Подтверждение не получено, задача отменена"
+        finishTask(task, System.currentTimeMillis(), "EXPIRED", error)
+        deliverResult(task, "❌ $error")
+        return null
+    }
+
+    private suspend fun auditPending(
+        pending: PendingBackgroundApproval,
+        outcome: AuditDecision,
+        reason: String
+    ) {
+        actionAudit.record(
+            taskId = pending.agentTaskId,
+            taskName = pending.taskName,
+            stepId = pending.requestId,
+            stepTitle = pending.title,
+            skill = pending.skill.orEmpty(),
+            effect = pending.effect,
+            risk = pending.risk,
+            group = pending.group.orEmpty(),
+            decision = outcome,
+            reason = reason
+        )
     }
 
     fun addTask(task: ScheduledTask) {

@@ -1,83 +1,95 @@
 package com.pai.android.ui.diagrams
 
 /**
+ * Найденная в сообщении диаграмма.
+ *
+ * startIndex/endIndex указывают на весь блок вместе с открывающими и
+ * закрывающими ```, чтобы UI мог убрать его из текста и показать карточку.
+ */
+data class DetectedDiagram(
+    val code: String,
+    val type: DiagramType,
+    val startIndex: Int,
+    val endIndex: Int
+)
+
+/**
  * Утилита для обнаружения диаграмм в тексте сообщения.
+ *
+ * Диаграммой считается только блок в тройных бэктиках с явным языком
+ * (mermaid/plantuml/dot/d2) или с явным DSL-маркером. Произвольный текст и
+ * блоки кода на Kotlin/Java диаграммами не считаются.
  */
 object DiagramDetector {
-    
+
     /**
      * Проверяет, содержит ли текст диаграмму.
      */
     fun containsDiagram(text: String): Boolean {
-        return extractDiagramCode(text) != null
+        return detect(text) != null
     }
-    
+
     /**
-     * Извлекает код диаграммы из текста.
-     * Поддерживает форматы с бэктиками:
-     * ```mermaid
-     * graph TD
-     * A-->B
-     * ```
-     * 
-     * Возвращает чистый код диаграммы или null, если диаграмма не обнаружена.
+     * Находит все блоки диаграмм в тексте.
      */
-    fun extractDiagramCode(text: String): String? {
-        val lines = text.lines()
+    fun detectAll(text: String): List<DetectedDiagram> {
         var inCodeBlock = false
-        var codeBlockType: String? = null
+        var language = ""
+        var blockStart = 0
+        var offset = 0
+        val result = mutableListOf<DetectedDiagram>()
         val codeBuilder = StringBuilder()
-        
-        for (line in lines) {
+
+        for (line in text.split('\n')) {
+            val lineStart = offset
+            val lineEnd = offset + line.length
             val trimmed = line.trim()
-            
-            // Проверяем начало code block
             if (trimmed.startsWith("```")) {
                 if (!inCodeBlock) {
-                    // Начало code block
                     inCodeBlock = true
-                    codeBlockType = trimmed.substring(3).trim().lowercase()
+                    language = trimmed.removePrefix("```")
+                        .trim()
+                        .substringBefore(' ')
+                        .lowercase()
+                    blockStart = lineStart
                     codeBuilder.clear()
                 } else {
-                    // Конец code block
                     inCodeBlock = false
                     val code = codeBuilder.toString().trim()
-                    
-                    // Проверяем, является ли это диаграммой
-                    val diagramType = DiagramType.fromCode(code)
-                    if (diagramType != DiagramType.UNKNOWN) {
-                        return code
+                    val type = typeFor(code, language)
+                    if (type != DiagramType.UNKNOWN) {
+                        result += DetectedDiagram(
+                            code = code,
+                            type = type,
+                            startIndex = blockStart,
+                            endIndex = lineEnd
+                        )
                     }
                 }
-                continue
-            }
-            
-            if (inCodeBlock) {
+            } else if (inCodeBlock) {
                 codeBuilder.appendLine(line)
-            } else {
-                // Проверяем встроенные диаграммы без бэктиков
-                val diagramType = DiagramType.fromCode(trimmed)
-                if (diagramType != DiagramType.UNKNOWN) {
-                    return trimmed
-                }
             }
+            offset = lineEnd + 1
         }
-        
-        return null
+        return result
     }
-    
+
+    /**
+     * Находит первый блок диаграммы в тексте.
+     */
+    fun detect(text: String): DetectedDiagram? = detectAll(text).firstOrNull()
+
+    /**
+     * Извлекает код диаграммы из текста.
+     */
+    fun extractDiagramCode(text: String): String? = detect(text)?.code
+
     /**
      * Определяет тип диаграммы в тексте.
      */
-    fun detectDiagramType(text: String): DiagramType {
-        val code = extractDiagramCode(text)
-        return if (code != null) {
-            DiagramType.fromCode(code)
-        } else {
-            DiagramType.UNKNOWN
-        }
-    }
-    
+    fun detectDiagramType(text: String): DiagramType =
+        detect(text)?.type ?: DiagramType.UNKNOWN
+
     /**
      * Извлекает заголовок/описание диаграммы (первая строка комментария).
      */
@@ -96,5 +108,20 @@ object DiagramDetector {
             }
         }
         return "Диаграмма"
+    }
+
+    private fun typeFor(code: String, language: String): DiagramType {
+        if (code.isBlank()) return DiagramType.UNKNOWN
+        return when (language) {
+            "mermaid" -> DiagramType.MERMAID
+            "plantuml", "puml", "uml" -> DiagramType.PLANTUML
+            "dot", "graphviz" -> DiagramType.GRAPHVIZ
+            "d2" -> DiagramType.D2
+            "c4", "c4plantuml" -> DiagramType.C4
+            "structurizr" -> DiagramType.STRUCTURIZR
+            "excalidraw" -> DiagramType.EXCALIDRAW
+            "bpmn" -> DiagramType.BPMN
+            else -> DiagramType.fromCode(code)
+        }
     }
 }

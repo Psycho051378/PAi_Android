@@ -1,6 +1,7 @@
 ﻿package com.pai.android.agent
 
 import com.pai.android.data.model.Message
+import com.pai.android.agent.capability.Capability
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.repository.MemoryRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,7 +34,9 @@ class ReActAgent @Inject constructor(
     suspend fun processRequest(
         query: String,
         context: String = "",
-        maxSteps: Int = 30  // fallback, usually not used
+        maxSteps: Int = 30,  // fallback, usually not used
+        allowedTools: Set<String>? = null,
+        capabilities: List<Capability>? = null
     ): AgentResponse {
         return withContext(defaultDispatcher) {
             try {
@@ -43,7 +46,14 @@ class ReActAgent @Inject constructor(
                 val effectiveMaxSteps = (estimated * 2).coerceIn(10, 20)
                 println("🔮 Estimated steps: $estimated → limit set to $effectiveMaxSteps")
 
-                val toolsDesc = toolRegistry.getToolsDescription()
+                val capabilityMap = capabilities?.associateBy { it.name }
+                val toolsDesc = if (capabilityMap != null) {
+                    capabilityMap.values.joinToString("\n") { capability ->
+                        "- ${capability.name}: ${capability.description}\n  Parameters: ${capability.parametersSchema.orEmpty()}"
+                    }
+                } else {
+                    toolRegistry.getToolsDescription(allowedTools)
+                }
                 val fsContext = getFilesystemContext()
 
                 val requiredFiles = extractRequiredFiles(query)
@@ -189,12 +199,27 @@ class ReActAgent @Inject constructor(
                         }
                     }
 
-                    val tool = toolRegistry.getTool(actionName)
-                    if (tool == null) {
-                        val error = "Tool '$actionName' not found"
+                    val capability = capabilityMap?.get(actionName)
+                    val tool = if (capabilityMap != null) {
+                        null
+                    } else {
+                        toolRegistry.getTool(actionName)
+                            ?.takeIf { allowedTools == null || it.name in allowedTools }
+                    }
+                    if (capability == null && tool == null) {
+                        val error = when {
+                            capabilityMap != null -> "Capability '$actionName' is not allowed for this subtask"
+                            allowedTools != null && toolRegistry.getTool(actionName) != null ->
+                                "Tool '$actionName' is not allowed for this subtask"
+                            else -> "Tool '$actionName' not found"
+                        }
                         println("❌ $error")
+                        val available = capabilityMap?.keys?.joinToString(", ")
+                            ?: toolRegistry.getToolNames()
+                                .filter { allowedTools == null || it in allowedTools }
+                                .joinToString(", ")
                         messages.add(Message.createUserMessage("react",
-                            "Error: $error. Available tools: ${toolRegistry.getAllTools().map { it.name }.joinToString(", ")}"))
+                            "Error: $error. Available tools: $available"))
                         continue
                     }
 
@@ -203,8 +228,10 @@ class ReActAgent @Inject constructor(
                     // Legacy ReAct не имеет UI-подтверждений. Не позволяем ему
                     // молча выполнять SMS, удаление расписания и другие
                     // действия, для которых объявлен confirmation contract.
-                    if (tool.requiresConfirmationFor(normalizedParams)) {
-                        val question = "Действие '${tool.name}' требует подтверждения пользователя"
+                    val requiresConfirmation = capability?.requiresConfirmationFor(normalizedParams)
+                        ?: tool!!.requiresConfirmationFor(normalizedParams)
+                    if (requiresConfirmation) {
+                        val question = "Действие '$actionName' требует подтверждения пользователя"
                         messages.add(Message.createUserMessage("react", question))
                         actions.add(ActionResult.ConfirmationRequired(
                             toolName = actionName,
@@ -217,7 +244,8 @@ class ReActAgent @Inject constructor(
                     }
 
                     val toolResult = try {
-                        tool.execute(normalizedParams)
+                        capability?.execute(normalizedParams)
+                            ?: tool!!.execute(normalizedParams)
                     } catch (e: Exception) {
                         ToolResult.Error("Error: ${e.message}")
                     }

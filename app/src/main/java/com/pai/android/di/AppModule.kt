@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.pai.android.data.local.AppDatabase
+import com.pai.android.data.local.ActionAuditDao
 import com.pai.android.data.local.AttachmentDao
 import com.pai.android.data.local.MIGRATION_19_20
 import com.pai.android.data.local.MIGRATION_20_21
@@ -14,6 +15,8 @@ import com.pai.android.data.local.MIGRATION_24_25
 import com.pai.android.data.local.MIGRATION_25_26
 import com.pai.android.data.local.MIGRATION_26_27
 import com.pai.android.data.local.MIGRATION_27_28
+import com.pai.android.data.local.MIGRATION_28_29
+import com.pai.android.data.local.MIGRATION_29_30
 import com.pai.android.data.local.ManufacturerAuthDao
 import com.pai.android.data.local.SmartHomeDao
 import com.pai.android.data.repository.SmartHomeRepository
@@ -24,6 +27,7 @@ import com.pai.android.data.local.ChatDao
 import com.pai.android.data.local.MemoryDao
 import com.pai.android.data.local.MessageDao
 import com.pai.android.data.local.ProviderSettingsDao
+import com.pai.android.data.local.RagDao
 import com.pai.android.data.local.RoleDao
 import com.pai.android.data.local.SummaryDao
 import com.pai.android.data.local.WebSearchSettingsDao
@@ -91,6 +95,7 @@ import com.pai.android.agent.tools.DeviceSensorTool
 import com.pai.android.agent.WeatherSkill
 import com.pai.android.agent.ContextEngine
 import com.pai.android.agent.skills.OfficeSkill
+import com.pai.android.agent.skills.DiagramSkill
 import com.pai.android.agent.skills.LocationSkill
 import com.pai.android.data.service.LocationService
 import com.pai.android.agent.WebFetchSkill
@@ -594,7 +599,7 @@ object AppModule {
             AppDatabase::class.java,
             "pai_database"
         )
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28) // Явные миграции 1→22, 24→28 (v23 destructive fallback)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30) // Явные миграции 1→22, 24→30 (v23 destructive fallback)
         .fallbackToDestructiveMigration() // Уничтожает БД при несовпадении схемы (резерв)
         .addCallback(object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -691,6 +696,18 @@ object AppModule {
     @Singleton
     fun provideMemoryGraphDao(database: AppDatabase): com.pai.android.data.local.MemoryGraphDao {
         return database.memoryGraphDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideActionAuditDao(database: AppDatabase): ActionAuditDao {
+        return database.actionAuditDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRagDao(database: AppDatabase): RagDao {
+        return database.ragDao()
     }
 
     @Provides
@@ -897,8 +914,11 @@ object AppModule {
     
     @Provides
     @Singleton
-    fun provideVoiceRecognitionService(@ApplicationContext context: Context): VoiceRecognitionService {
-        return VoiceRecognitionService(context)
+    fun provideVoiceRecognitionService(
+        @ApplicationContext context: Context,
+        voiceSession: com.pai.android.agent.audio.VoiceSessionCoordinator
+    ): VoiceRecognitionService {
+        return VoiceRecognitionService(context, voiceSession)
     }
     
     // ============= Camera =============
@@ -996,6 +1016,12 @@ object AppModule {
     fun provideSkillRegistry(): SkillRegistry {
         return SkillRegistry()
     }
+
+    @Provides
+    @Singleton
+    fun provideMeetingProtocolProcessor(
+        impl: com.pai.android.agent.audio.DefaultMeetingProtocolProcessor
+    ): com.pai.android.agent.audio.MeetingProtocolProcessor = impl
     
     @Provides
     @Singleton
@@ -1233,9 +1259,18 @@ object AppModule {
     @Singleton
     fun provideOfficeSkill(
         @ApplicationContext context: android.content.Context,
-        aiRepository: com.pai.android.data.repository.AiRepository
+        contentPlanner: com.pai.android.agent.skills.office.OfficeContentPlanner
     ): OfficeSkill {
-        return OfficeSkill(context, aiRepository)
+        return OfficeSkill(context, contentPlanner)
+    }
+
+    @Provides
+    @Singleton
+    fun provideDiagramSkill(
+        fileManager: FileManager,
+        aiRepository: com.pai.android.data.repository.AiRepository
+    ): DiagramSkill {
+        return DiagramSkill(fileManager, aiRepository)
     }
 
     @Provides
@@ -1280,12 +1315,26 @@ object AppModule {
         externalSkillRepository: com.pai.android.agent.skills.ExternalSkillRepository,
         agentPlanner: AgentPlanner,
         reactAgent: ReActAgent,
+        mcpClientManager: com.pai.android.agent.mcp.McpClientManager,
+        mcpServerSkill: com.pai.android.agent.mcp.McpServerSkill,
         pythonSkill: PythonSkill,
         skillForgeSkill: com.pai.android.agent.skills.SkillForgeSkill,
+        pythonScratchSkill: com.pai.android.agent.skills.PythonScratchSkill,
         emailSkill: EmailSkill,
         homeSkill: HomeSkill,
         appHelpSkill: com.pai.android.agent.skills.AppHelpSkill,
+        alarmSkill: com.pai.android.agent.skills.AlarmSkill,
+        deviceUiSkill: com.pai.android.agent.device.DeviceUiSkill,
+        browserSkill: com.pai.android.agent.browser.BrowserSkill,
+        automationSkill: com.pai.android.agent.automation.AutomationSkill,
+        delegateSkill: com.pai.android.agent.delegate.DelegateSkill,
+        audioSkill: com.pai.android.agent.audio.AudioSkill,
+        dataSkill: com.pai.android.agent.data.DataSkill,
+        visionSkill: com.pai.android.agent.vision.VisionSkill,
+        ragSkill: com.pai.android.agent.rag.RagSkill,
         officeSkill: OfficeSkill,
+        researchSkill: com.pai.android.agent.research.ResearchSkill,
+        diagramSkill: DiagramSkill,
         geoTaskRepository: GeoTaskRepository,
         taskQueue: TaskQueue,
         persistentContext: PersistentContext,
@@ -1329,8 +1378,11 @@ object AppModule {
         skillRegistry.register(appLaunchSkill)
         skillRegistry.register(pythonSkill)
         skillRegistry.register(skillForgeSkill)
+        skillRegistry.register(pythonScratchSkill)
         skillRegistry.register(emailSkill)
         skillRegistry.register(officeSkill)
+        skillRegistry.register(researchSkill)
+        skillRegistry.register(diagramSkill)
         skillRegistry.register(contactsSkill)
         skillRegistry.register(callSkill)
         skillRegistry.register(smsSkill)
@@ -1345,9 +1397,22 @@ object AppModule {
         skillRegistry.register(com.pai.android.agent.skills.LocationSkill(context, locationService))
         skillRegistry.register(homeSkill)
         skillRegistry.register(appHelpSkill)
+        skillRegistry.register(alarmSkill)
+        skillRegistry.register(deviceUiSkill)
+        skillRegistry.register(browserSkill)
+        skillRegistry.register(automationSkill)
+        skillRegistry.register(delegateSkill)
+        skillRegistry.register(audioSkill)
+        skillRegistry.register(dataSkill)
+        skillRegistry.register(mcpServerSkill)
+        skillRegistry.register(visionSkill)
+        skillRegistry.register(ragSkill)
         skillRegistry.register(com.pai.android.agent.skills.GeoSkill(context, geoTaskRepository, locationService))
         skillRegistry.register(ToolSkillAdapter(deviceSensorTool))
         println("🔧 HomeSkill registered: enabled=" + com.pai.android.agent.skills.HomeSkill.enabled)
+
+        // MCP-инструменты из кеша + фоновое обновление серверов.
+        mcpClientManager.attach()
         
         // Load installed external skills from persistence
         CoroutineScope(Dispatchers.IO).launch {

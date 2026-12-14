@@ -6,6 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.pai.android.data.model.ThemeMode
 
 /**
@@ -152,3 +153,11 @@ fun PaiAndroidTheme(
  */
 val MaterialTheme.colorPalette
     @Composable get() = colorScheme
+
+/**
+ * Текущая тема действительно тёмная — с учётом ручного выбора в настройках,
+ * а не только системной настройки. Нужна компонентам, которые красят текст
+ * по фиксированной палитре (например, подсветка кода).
+ */
+val MaterialTheme.isDarkColorScheme: Boolean
+    @Composable get() = colorScheme.background.luminance() < 0.5f

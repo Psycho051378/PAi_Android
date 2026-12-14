@@ -45,6 +45,31 @@ class AppHelpCatalogTest {
     }
 
     @Test
+    fun findsDeepResearchHelp() {
+        val result = AppHelpCatalog.search("глубокое исследование и отчёт", "ru", limit = 3)
+        assertEquals("research", result.firstOrNull()?.id)
+        assertTrue(result.first().body("ru").contains("источник"))
+    }
+
+    @Test
+    fun findsOfficeDocumentHelp() {
+        val result = AppHelpCatalog.search("как создать Excel таблицу", "ru", limit = 3)
+        assertEquals("office", result.firstOrNull()?.id)
+        assertTrue(result.first().body("ru").contains("строк"))
+    }
+
+    @Test
+    fun findsMqttSetupFromRussianAndEnglishQueries() {
+        val ru = AppHelpCatalog.search("как настроить MQTT брокер", "ru", limit = 3)
+        assertEquals("mqtt", ru.firstOrNull()?.id)
+        assertTrue(ru.first().body("ru").contains("command topic"))
+
+        val en = AppHelpCatalog.search("how to set up MQTT smart home", "en", limit = 3)
+        assertEquals("mqtt", en.firstOrNull()?.id)
+        assertTrue(en.first().body("en").contains("state topic"))
+    }
+
+    @Test
     fun findsCapabilitiesForWhatCanYouDo() {
         val result = AppHelpCatalog.search("что ты умеешь", "ru", limit = 3)
         assertTrue(result.any { it.id == "quick_start" || it.id == "capabilities" })

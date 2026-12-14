@@ -2,8 +2,11 @@ package com.pai.android.agent.tools
 
 import com.pai.android.agent.BaseAgentTool
 import com.pai.android.agent.ToolResult
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
 import javax.net.ssl.*
 import java.security.SecureRandom
 
@@ -39,6 +42,11 @@ class WebFetchTool : BaseAgentTool() {
                     "type": "integer",
                     "description": "Максимум символов (500-50000)",
                     "default": 10000
+                },
+                "timeout_ms": {
+                    "type": "integer",
+                    "description": "Таймаут чтения страницы в миллисекундах (3000-30000)",
+                    "default": 20000
                 }
             },
             "required": ["url"]
@@ -56,11 +64,15 @@ class WebFetchTool : BaseAgentTool() {
                 return ToolResult.Error("Некорректный URL. Должен начинаться с http:// или https://")
 
             val maxChars = (params["max_chars"] as? Number)?.toInt()?.coerceIn(500, 50000) ?: 10000
+            val readTimeoutMs = (params["timeout_ms"] as? Number)
+                ?.toInt()
+                ?.coerceIn(3_000, 30_000)
+                ?: 20_000
 
             val url = URL(urlStr)
             val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 0
+            conn.connectTimeout = minOf(10_000, readTimeoutMs)
+            conn.readTimeout = readTimeoutMs
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.230 Mobile Safari/537.36")
             conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
             conn.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
@@ -74,8 +86,21 @@ class WebFetchTool : BaseAgentTool() {
                 return ToolResult.Error("Страница недоступна (HTTP ${conn.responseCode})")
             }
 
-            val html = conn.inputStream.bufferedReader().readText()
+            val bytes = conn.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                var total = 0
+                while (total < 2_000_000) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                    total += read
+                }
+                out.toByteArray()
+            }
+            val contentType = conn.contentType.orEmpty()
             conn.disconnect()
+            val html = decodeHtml(bytes, contentType)
 
             val result = extractContent(html, maxChars)
             ToolResult.Success(output = result, data = mapOf("url" to urlStr, "length" to result.length, "goal_achieved" to true))
@@ -86,6 +111,70 @@ class WebFetchTool : BaseAgentTool() {
     }
 
     // ======== ИЗВЛЕЧЕНИЕ ОСНОВНОГО КОНТЕНТА ========
+
+    /**
+     * Декодирует байты с учётом BOM, Content-Type и meta charset.
+     * Если сервер не указал кодировку, сначала пробуем UTF-8, затем
+     * windows-1251 — иначе русские страницы превращаются в «��».
+     */
+    private fun decodeHtml(bytes: ByteArray, contentType: String): String {
+        if (bytes.isEmpty()) return ""
+        val bomCharset = when {
+            bytes.size >= 3 &&
+                bytes[0] == 0xEF.toByte() &&
+                bytes[1] == 0xBB.toByte() &&
+                bytes[2] == 0xBF.toByte() -> StandardCharsets.UTF_8
+            bytes.size >= 2 &&
+                bytes[0] == 0xFF.toByte() &&
+                bytes[1] == 0xFE.toByte() -> StandardCharsets.UTF_16LE
+            bytes.size >= 2 &&
+                bytes[0] == 0xFE.toByte() &&
+                bytes[1] == 0xFF.toByte() -> StandardCharsets.UTF_16BE
+            else -> null
+        }
+        val headerCharset = Regex(
+            "charset\\s*=\\s*[\"']?([A-Za-z0-9._-]+)",
+            RegexOption.IGNORE_CASE
+        ).find(contentType)?.groupValues?.getOrNull(1)
+        val prefix = String(
+            bytes.copyOfRange(0, minOf(bytes.size, 4_096)),
+            StandardCharsets.ISO_8859_1
+        )
+        val metaCharset = Regex(
+            "(?i)<meta[^>]+charset\\s*=\\s*[\"']?([A-Za-z0-9._-]+)"
+        ).find(prefix)?.groupValues?.getOrNull(1)
+            ?: Regex(
+                "(?i)charset\\s*=\\s*[\"']?([A-Za-z0-9._-]+)"
+            ).find(prefix)?.groupValues?.getOrNull(1)
+        val declared = bomCharset
+            ?: headerCharset?.let { safeCharset(it) }
+            ?: metaCharset?.let { safeCharset(it) }
+        val latinAliases = setOf("iso-8859-1", "us-ascii", "windows-1252")
+        val candidates = mutableListOf<Charset>()
+        if (declared != null && declared.name().lowercase() !in latinAliases) {
+            candidates += declared
+        }
+        candidates += StandardCharsets.UTF_8
+        safeCharset("windows-1251")?.let { candidates += it }
+        if (declared != null) candidates += declared
+        candidates += StandardCharsets.ISO_8859_1
+        var best = ""
+        var bestReplacements = Int.MAX_VALUE
+        for (charset in candidates.distinct()) {
+            val text = runCatching { String(bytes, charset) }.getOrNull() ?: continue
+            val clean = text.removePrefix("\uFEFF")
+            val replacements = clean.count { it == '\uFFFD' }
+            if (replacements == 0) return clean
+            if (replacements < bestReplacements) {
+                bestReplacements = replacements
+                best = clean
+            }
+        }
+        return best.ifBlank { String(bytes, StandardCharsets.UTF_8) }
+    }
+
+    private fun safeCharset(name: String): Charset? =
+        runCatching { Charset.forName(name.trim()) }.getOrNull()
 
     private fun extractContent(html: String, maxChars: Int): String {
         // 1. Извлекаем мета-данные

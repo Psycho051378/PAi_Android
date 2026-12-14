@@ -152,12 +152,17 @@ class LocalAiInteraction @Inject constructor(
             } else {
                 // Gemma: используем Conversation.sendMessage
                 val imageAttachments = attachments.filter { it.type == AttachmentType.IMAGE }
+                val audioAttachments = attachments.filter { it.type == AttachmentType.AUDIO }
                 val formattedPrompt = formatPrompt(prompt, systemPrompt, loadedModelId)
-                val hasImages = imageAttachments.isNotEmpty()
 
-                if (hasImages) {
+                if (imageAttachments.isNotEmpty() || audioAttachments.isNotEmpty()) {
                     generateWithConversationMultimodal(
-                        currentEngine, formattedPrompt, imageAttachments, temperature, maxTokens
+                        currentEngine,
+                        formattedPrompt,
+                        imageAttachments,
+                        audioAttachments,
+                        temperature,
+                        maxTokens
                     )
                 } else {
                     generateWithConversation(currentEngine, formattedPrompt, temperature, maxTokens)
@@ -204,6 +209,7 @@ class LocalAiInteraction @Inject constructor(
         engine: Engine,
         prompt: String,
         imageAttachments: List<Attachment>,
+        audioAttachments: List<Attachment>,
         temperature: Double,
         maxTokens: Int
     ): String {
@@ -222,11 +228,16 @@ class LocalAiInteraction @Inject constructor(
             // Текст (уже отформатирован formatGemmaPrompt)
             contents.add(Content.Text(prompt))
 
-            // Изображения
+            // Изображения и аудио
             val imageContents = imageAttachments.mapNotNull { it.toImageContent() }
             contents.addAll(imageContents)
+            val audioContents = audioAttachments.mapNotNull { it.toAudioContent() }
+            contents.addAll(audioContents)
 
-            println("📸 Мультимодальный запрос: текст + ${imageContents.size} изображений")
+            println(
+                "📸 Мультимодальный запрос: текст + ${imageContents.size} изображений " +
+                    "+ ${audioContents.size} аудио"
+            )
 
             val requestMessage = Message.of(*contents.toTypedArray())
             val responseMessage = conversation.sendMessage(requestMessage)
@@ -257,6 +268,25 @@ class LocalAiInteraction @Inject constructor(
                 Log.w(TAG, "Нет данных для изображения ${fileName}")
                 null
             }
+        }
+    }
+
+    /** Конвертирует аудио-attachment в Content.AudioFile. */
+    private fun Attachment.toAudioContent(): Content? {
+        val file = localPath?.let { com.pai.android.data.util.LocalFileResolver.resolve(context, it) }
+        if (file != null && file.isFile) {
+            return Content.AudioFile(file.absolutePath)
+        }
+        val encoded = contentBase64 ?: return null
+        return try {
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            val extension = fileName.substringAfterLast('.', "m4a").take(8)
+            val temp = java.io.File(context.cacheDir, "local-audio-${System.nanoTime()}.$extension")
+            temp.outputStream().use { it.write(bytes) }
+            Content.AudioFile(temp.absolutePath)
+        } catch (e: Exception) {
+            Log.w(TAG, "Ошибка декодирования аудио ${fileName}", e)
+            null
         }
     }
 

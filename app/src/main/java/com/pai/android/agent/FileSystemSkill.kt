@@ -17,7 +17,10 @@ class FileSystemSkill(
     
     override val name: String = "file_system"
     
-    override val description: String = "File operations: create, read, write, delete, search files and folders"
+    override val description: String =
+        "File operations: create, read, write, delete, search files and folders. " +
+            "Deletes and overwrites keep a restorable copy in .pai_trash; " +
+            "trash_list, trash_restore and trash_empty manage it."
     
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         return intent == Intent.FILE_OPERATION || intent == Intent.COMMAND
@@ -31,14 +34,21 @@ class FileSystemSkill(
             )
             
             println("📁 FileSystemSkill: выполняю команду '$command'")
-            
+            if (parseBoolean(params["dry_run"])) {
+                return executeDryRun(command, params)
+            }
+
             when (command) {
                 "list_files", "list", "ls", "find", "search" -> executeListFiles(params)
+                "tree", "browse" -> executeListFiles(params + ("tree" to true))
                 "read_file", "read", "open", "cat" -> executeReadFile(params)
                 "write_file", "write", "save" -> executeWriteFile(params)
                 "append_file", "append" -> executeAppendFile(params)
                 "create_folder", "mkdir" -> executeCreateFolder(params)
                 "delete", "remove", "rm" -> executeDelete(params)
+                "trash_list", "list_trash" -> executeListTrash()
+                "trash_restore", "undo_delete", "restore_deleted" -> executeRestoreTrash(params)
+                "trash_empty", "empty_trash" -> executeEmptyTrash()
                 "move", "mv", "перемести" -> executeMove(params)
                 "rename", "переименуй" -> {
                     val requestedSource = params["path"] as? String ?: params["source"] as? String ?: ""
@@ -697,36 +707,175 @@ class FileSystemSkill(
             val deletedPaths = mutableListOf<String>()
             
             for (fileInfo in matchingFiles) {
-                if (fileManager.delete(fileInfo.path)) {
+                val entry = fileManager.trash(fileInfo.path, recursive = true)
+                if (entry != null) {
                     deletedCount++
                     deletedPaths.add(fileInfo.path)
                 }
             }
-            
+
             return if (deletedCount > 0) {
                 val pathsList = deletedPaths.joinToString("\n- ") { "`$it`" }
                 SkillResult.Success(
-                    message = "✅ **Удалено $deletedCount файлов:**\n\n- $pathsList",
-                    data = mapOf("deleted" to deletedPaths),
+                    message = "🗑 Перемещено в корзину $deletedCount файлов:\n\n- $pathsList\n\n" +
+                        "Восстановить: file_system command=trash_restore id=<id>",
+                    data = mapOf(
+                        "deleted" to deletedPaths,
+                        "trash_ids" to fileManager.trashEntries().take(deletedCount).map { it.id }
+                    ),
                     responseType = ResponseType.TEXT
                 )
             } else {
-                SkillResult.Error(message = "Найдены файлы '$path', но не удалось их удалить")
+                SkillResult.Error(message = "Найдены файлы '$path', но не удалось переместить их в корзину")
             }
         }
-        
-        // Обычное удаление по пути
-        val success = fileManager.delete(path, recursive = recursive)
-        
-        return if (success) {
+
+        // Обычное удаление по пути — в корзину, а не безвозвратно.
+        val entry = fileManager.trash(path, recursive = recursive)
+        return if (entry != null) {
             SkillResult.Success(
-                message = "✅ **Удалено:** `$path`",
-                data = mapOf("path" to path),
+                message = "🗑 Перемещено в корзину: `$path`\n" +
+                    "ID: ${entry.id}\nВосстановить: trash_restore id=${entry.id}",
+                data = mapOf("path" to path, "trash_id" to entry.id),
                 responseType = ResponseType.TEXT
             )
         } else {
-            SkillResult.Error(message = "Не удалось удалить '$path'")
+            SkillResult.Error(message = "Не удалось переместить '$path' в корзину")
         }
+    }
+
+    /** Предпросмотр без изменения файлов; используется для разрушительных команд. */
+    private fun executeDryRun(command: String, params: Map<String, Any>): SkillResult {
+        val path = params["path"]?.toString()
+            ?: params["source"]?.toString()
+            ?: params["file"]?.toString()
+            ?: ""
+        val target = params["target"]?.toString()
+            ?: params["destination"]?.toString()
+            ?: params["new_name"]?.toString()
+            ?: ""
+        val file = if (path.isBlank()) null else dryRunFile(path)
+        val message = when (command) {
+            "delete", "remove", "rm" -> {
+                if (file == null || !file.exists()) {
+                    "DRY RUN: '$path' не найден; удаление ничего не изменит."
+                } else {
+                    val kind = if (file.isDirectory) "папку" else "файл"
+                    "DRY RUN: $kind '$path' будет перемещён в корзину" +
+                        if (file.isDirectory && !parseBoolean(params["recursive"])) {
+                            " (нужен recursive=true)"
+                        } else ""
+                }
+            }
+            "write_file", "write", "save" -> {
+                val exists = file?.exists() == true
+                "DRY RUN: '$path' будет ${if (exists) "перезаписан (старая версия попадёт в корзину)" else "создан"}"
+            }
+            "append_file", "append" ->
+                "DRY RUN: к '$path' будет добавлен текст${if (file?.exists() == true) "" else " (файл будет создан)"}"
+            "create_folder", "mkdir" ->
+                "DRY RUN: папка '$path' будет ${if (file?.exists() == true) "уже существует" else "создана"}"
+            "move", "mv" ->
+                "DRY RUN: '$path' → '$target'${if (target.isBlank()) " (target не указан)" else ""}"
+            "rename" ->
+                "DRY RUN: '$path' будет переименован в '$target'"
+            "copy", "cp" ->
+                "DRY RUN: '$path' будет скопирован в '$target'"
+            "trash_restore", "undo_delete" -> {
+                val id = params["id"]?.toString() ?: params["trash_id"]?.toString() ?: "?"
+                "DRY RUN: запись корзины $id будет восстановлена"
+            }
+            "trash_empty" ->
+                "DRY RUN: корзина (${fileManager.trashEntries().size} записей) будет очищена безвозвратно"
+            else ->
+                "DRY RUN: команда '$command' не изменяет файлы"
+        }
+        return SkillResult.Success(
+            message,
+            mapOf(
+                "dry_run" to true,
+                "command" to command,
+                "path" to path,
+                "target" to target
+            ),
+            responseType = ResponseType.TEXT
+        )
+    }
+
+    private fun dryRunFile(relativePath: String): File? = runCatching {
+        val root = fileManager.workspaceRoot.canonicalFile
+        val file = File(root, relativePath).canonicalFile
+        if (file.path == root.path || file.path.startsWith(root.path + File.separator)) {
+            file
+        } else {
+            null
+        }
+    }.getOrNull()
+
+    private fun parseBoolean(raw: Any?): Boolean = when (raw) {
+        is Boolean -> raw
+        is Number -> raw.toInt() != 0
+        else -> raw?.toString()?.trim()?.lowercase() in setOf("true", "1", "yes", "on")
+    }
+
+    private fun executeListTrash(): SkillResult {
+        val entries = fileManager.trashEntries()
+        if (entries.isEmpty()) {
+            return SkillResult.Success("Корзина пуста", responseType = ResponseType.TEXT)
+        }
+        val message = buildString {
+            appendLine("🗑 Корзина (${entries.size}):")
+            entries.take(50).forEach { entry ->
+                appendLine(
+                    "• [${entry.id}] ${entry.kind} · ${entry.originalPath} · " +
+                        "${formatTrashSize(entry.size)}"
+                )
+            }
+        }.trim()
+        return SkillResult.Success(
+            message,
+            mapOf(
+                "count" to entries.size,
+                "entries" to entries.map {
+                    mapOf(
+                        "id" to it.id,
+                        "path" to it.originalPath,
+                        "kind" to it.kind,
+                        "created_at" to it.createdAt,
+                        "size" to it.size
+                    )
+                }
+            ),
+            ResponseType.TEXT
+        )
+    }
+
+    private fun executeRestoreTrash(params: Map<String, Any>): SkillResult {
+        val id = params["id"]?.toString()?.trim()
+            ?: params["trash_id"]?.toString()?.trim()
+            ?: params["path"]?.toString()?.trim()
+            ?: return SkillResult.Error("Укажите id записи корзины (trash_list)")
+        val restored = fileManager.restoreFromTrash(id)
+        return if (restored) {
+            SkillResult.Success("↩️ Восстановлено из корзины: $id", responseType = ResponseType.TEXT)
+        } else {
+            SkillResult.Error("Не удалось восстановить запись корзины: $id")
+        }
+    }
+
+    private fun executeEmptyTrash(): SkillResult {
+        val removed = fileManager.emptyTrash()
+        return SkillResult.Success(
+            "🗑 Корзина очищена безвозвратно. Удалено записей: $removed",
+            mapOf("removed" to removed),
+            ResponseType.TEXT
+        )
+    }
+
+    private fun formatTrashSize(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes Б"
+        bytes < 1024 * 1024 -> "${bytes / 1024} КБ"
+        else -> String.format(java.util.Locale.ROOT, "%.1f МБ", bytes / 1024.0 / 1024.0)
     }
     
     /**

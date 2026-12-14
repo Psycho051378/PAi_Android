@@ -7,11 +7,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import com.pai.android.agent.device.DeviceUiController
 import com.pai.android.data.model.Message
 import com.pai.android.data.repository.AiRepository
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * Поиск, запуск и управление установленными приложениями.
@@ -254,12 +256,34 @@ class AppLaunchSkill(
         return try {
             intent.addFlags(AndroidIntent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
+            DeviceUiController.noteLaunchedPackage(app.packageName)
+            var foreground = false
+            if (DeviceUiController.isConnected()) {
+                var attempt = 0
+                while (!foreground && attempt < 12) {
+                    delay(300)
+                    val active = DeviceUiController.activePackage()
+                    if (active.equals(app.packageName, ignoreCase = true)) {
+                        foreground = true
+                    }
+                    attempt++
+                }
+            }
+            val active = DeviceUiController.activePackage()
+            val message = if (DeviceUiController.isConnected() && !foreground) {
+                "✅ Запущено: ${app.displayName}, но активное окно сейчас " +
+                    (active ?: "недоступно") + ". Возможно, система показала диалог."
+            } else {
+                "✅ **Запущено:** ${app.displayName}"
+            }
             SkillResult.Success(
-                message = "✅ **Запущено:** ${app.displayName}",
+                message = message,
                 data = mapOf(
                     "app_name" to app.displayName,
                     "package_name" to app.packageName,
-                    "launched" to true
+                    "launched" to true,
+                    "foreground" to foreground,
+                    "active_package" to (active ?: "")
                 )
             )
         } catch (e: Exception) {

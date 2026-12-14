@@ -24,7 +24,11 @@ object SchedulerTaskCodec {
         val createdAt: Long = 0L,
         val lastStatus: String? = null,
         val lastResult: String? = null,
-        val lastNotifiedAt: Long = 0L
+        val lastNotifiedAt: Long = 0L,
+        val approvalMode: String? = null,
+        val attempts: Int = 0,
+        val maxAttempts: Int = 3,
+        val nextRetryAt: Long = 0L
     )
 
     private val gson = Gson()
@@ -42,7 +46,11 @@ object SchedulerTaskCodec {
                 createdAt = it.createdAt,
                 lastStatus = it.lastStatus,
                 lastResult = it.lastResult,
-                lastNotifiedAt = it.lastNotifiedAt
+                lastNotifiedAt = it.lastNotifiedAt,
+                approvalMode = it.approvalMode,
+                attempts = it.attempts,
+                maxAttempts = it.maxAttempts,
+                nextRetryAt = it.nextRetryAt
             )
         })
         return gson.toJson(snapshot)
@@ -61,7 +69,8 @@ object SchedulerTaskCodec {
                 ?: dto.lastRunAt.takeIf { it > 0 }
                 ?: now
             val status = when (dto.lastStatus?.uppercase()) {
-                "SUCCESS", "FAILED", "RUNNING", "IDLE" -> dto.lastStatus!!.uppercase()
+                "SUCCESS", "FAILED", "RUNNING", "IDLE", "RETRY",
+                "AWAITING_APPROVAL", "REJECTED", "EXPIRED" -> dto.lastStatus!!.uppercase()
                 else -> "IDLE"
             }
             ScheduledTask(
@@ -75,7 +84,14 @@ object SchedulerTaskCodec {
                 createdAt = created,
                 lastStatus = if (status == "RUNNING") "FAILED" else status,
                 lastResult = dto.lastResult.orEmpty(),
-                lastNotifiedAt = dto.lastNotifiedAt.coerceAtLeast(0)
+                lastNotifiedAt = dto.lastNotifiedAt.coerceAtLeast(0),
+                approvalMode = dto.approvalMode
+                    ?.uppercase()
+                    ?.takeIf { it in setOf("ASK_EVERY", "BALANCED", "FULL_AUTO") }
+                    ?: "BALANCED",
+                attempts = dto.attempts.coerceAtLeast(0),
+                maxAttempts = dto.maxAttempts.coerceIn(1, 10),
+                nextRetryAt = dto.nextRetryAt.coerceAtLeast(0)
             )
         }
     }

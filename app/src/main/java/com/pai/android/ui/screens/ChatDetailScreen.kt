@@ -52,7 +52,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -74,8 +73,9 @@ import androidx.compose.material.icons.filled.Save
 import com.pai.android.ui.utils.CodeBlockParser
 import com.pai.android.ui.utils.MarkdownRenderer
 import com.pai.android.ui.diagrams.DiagramDetector
-import com.pai.android.ui.diagrams.DiagramType
 import com.pai.android.ui.diagrams.DiagramCard
+import com.pai.android.ui.diagrams.LocalImageParser
+import com.pai.android.ui.diagrams.McpImageCard
 import com.pai.android.ui.utils.gradientBackground
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -140,6 +140,7 @@ import com.pai.android.presentation.chat.ChatDetailViewModel
 import com.pai.android.presentation.voice.VoiceRecognitionViewModel
 import com.pai.android.ui.navigation.Screen
 import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.isDarkColorScheme
 import com.pai.android.ui.theme.paiGlass
 import com.pai.android.ui.components.RoleDropdownMenu
 import com.pai.android.ui.components.SyntaxHighlightedCode
@@ -160,6 +161,8 @@ fun ChatDetailScreen(
     viewModel: ChatDetailViewModel = hiltViewModel()
 ) {
     val state = viewModel.state.collectAsState().value
+    val audioRecording = viewModel.audioRecording.collectAsState().value
+    val audioMeeting = viewModel.audioMeeting.collectAsState().value
     val voiceViewModel = hiltViewModel<VoiceRecognitionViewModel>()
     val cameraViewModel = hiltViewModel<CameraViewModel>()
     val voiceState = voiceViewModel.state.collectAsState().value
@@ -194,11 +197,26 @@ fun ChatDetailScreen(
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 6.dp)
                     )
+                    approval.suggestion?.let { suggestion ->
+                        Text(
+                            text = "Можно разрешить на 30 дней: ${suggestion.label}",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.approveAgentStep() }) {
-                    Text("Разрешить")
+                Row {
+                    approval.suggestion?.let {
+                        TextButton(onClick = { viewModel.approveAgentStepAlways() }) {
+                            Text("Всегда")
+                        }
+                    }
+                    TextButton(onClick = { viewModel.approveAgentStep() }) {
+                        Text("Разрешить")
+                    }
                 }
             },
             dismissButton = {
@@ -472,7 +490,8 @@ fun ChatDetailScreen(
                         modifier = Modifier
                             .padding(12.dp)
                             .verticalScroll(rememberScrollState()),
-                        onClose = { scope.launch { taskDrawerState.close() } }
+                        onClose = { scope.launch { taskDrawerState.close() } },
+                        onStop = { viewModel.cancelSending() }
                     )
                 }
             }
@@ -745,6 +764,61 @@ fun ChatDetailScreen(
                     }
                 }
                 
+                // Активная запись/транскрипция: остановить можно прямо здесь.
+                AnimatedVisibility(
+                    visible = audioRecording != null || audioMeeting != null
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .background(
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(start = 12.dp, end = 4.dp),
+                        verticalAlignment = UiAlignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Default.Mic,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (audioRecording != null) {
+                                stringResource(R.string.audio_recording_in_progress)
+                            } else {
+                                stringResource(R.string.audio_meeting_in_progress) +
+                                    " · ${audioMeeting?.segments ?: 0}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                if (audioRecording != null) {
+                                    viewModel.stopAudioRecording()
+                                } else {
+                                    viewModel.stopAudioMeeting()
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (audioRecording != null) {
+                                        R.string.audio_stop_recording
+                                    } else {
+                                        R.string.audio_stop_meeting
+                                    }
+                                ),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+
                 // Строка с полем ввода
                 // Work indicator
                 AnimatedVisibility(
@@ -939,7 +1013,11 @@ fun MessageItemWithActions(
     modifier = Modifier
         .fillMaxWidth(if (isUser) 0.86f else 0.92f),
     colors = CardDefaults.cardColors(
-        containerColor = backgroundColor
+        containerColor = backgroundColor,
+        // containerColor задан с alpha, поэтому contentColorFor() не сопоставляет
+        // его со слотом схемы и текст остаётся чёрным. Задаём контраст явно.
+        contentColor = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
+                       else MaterialTheme.colorScheme.onSurface
     ),
     shape = bubbleShape,
     border = BorderStroke(
@@ -1022,36 +1100,50 @@ fun MessageItemWithActions(
                 // Содержимое сообщения
                 val context1 = LocalContext.current
                 
-                // Проверяем, содержит ли сообщение диаграмму
-                val diagramCode = DiagramDetector.extractDiagramCode(message.content)
-                val diagramType = if (diagramCode != null) DiagramDetector.detectDiagramType(message.content) else DiagramType.UNKNOWN
-                
-                if (diagramCode != null && diagramType != DiagramType.UNKNOWN) {
-                    // Отображаем карточку диаграммы
-                    DiagramCard(
-                        diagramCode = diagramCode,
-                        diagramType = diagramType,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                // Проверяем, содержит ли сообщение диаграммы
+                val diagrams = DiagramDetector.detectAll(message.content)
+                val visibleText = if (diagrams.isNotEmpty()) {
+                    var text = message.content
+                    diagrams.asReversed().forEach { text = text.removeRange(it.startIndex, it.endIndex) }
+                    text.trim()
                 } else {
-                    // Отображаем обычное сообщение
+                    message.content
+                }
+
+                val (imageText, imagePaths) = LocalImageParser.extract(visibleText)
+                if (imageText.isNotBlank()) {
+                    // Отображаем текст ответа; блоки диаграмм из него уже убраны
                     RichMessageContent(
-                        text = message.content,
+                        text = imageText,
                         context = context1,
                         onCopyCode = onCopyCode,
                         onSaveCode = onSaveCode,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
+                imagePaths.forEach { path -> McpImageCard(path = path) }
+                diagrams.forEach { diagram ->
+                    // Отображаем карточку диаграммы
+                    DiagramCard(
+                        diagramCode = diagram.code,
+                        diagramType = diagram.type,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
 
                 // Кнопки «Открыть» для файлов, созданных агентом в workspace
                 if (!isUser) {
+                    val attachmentNames = attachments.map { it.fileName }.toSet()
                     val filePaths = extractAgentFilePaths(message.content)
-                        .filter { resolveAgentFile(context1, it) != null }
+                        .filter { path ->
+                            java.io.File(path).name !in attachmentNames &&
+                                resolveAgentFile(context1, path) != null
+                        }
                     if (filePaths.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(text = "📄 Файлы:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         filePaths.forEach { p ->
+                            val file = resolveAgentFile(context1, p)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1068,7 +1160,21 @@ fun MessageItemWithActions(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(text = p, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                                Column {
+                                    Text(
+                                        text = file?.name ?: p,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = p,
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -1138,7 +1244,9 @@ fun MessageItem(
     modifier = Modifier
         .fillMaxWidth(0.92f),
     colors = CardDefaults.cardColors(
-        containerColor = backgroundColor
+        containerColor = backgroundColor,
+        contentColor = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
+                       else MaterialTheme.colorScheme.onSecondaryContainer
     ),
     shape = MaterialTheme.shapes.medium
 ) {
@@ -1152,21 +1260,21 @@ fun MessageItem(
                 // Содержимое сообщения
                 val context = LocalContext.current
                 
-                // Проверяем, содержит ли сообщение диаграмму
-                val diagramCode = DiagramDetector.extractDiagramCode(message.content)
-                val diagramType = if (diagramCode != null) DiagramDetector.detectDiagramType(message.content) else DiagramType.UNKNOWN
-                
-                if (diagramCode != null && diagramType != DiagramType.UNKNOWN) {
-                    // Отображаем карточку диаграммы
-                    DiagramCard(
-                        diagramCode = diagramCode,
-                        diagramType = diagramType,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                // Проверяем, содержит ли сообщение диаграммы
+                val diagrams = DiagramDetector.detectAll(message.content)
+                val visibleText = if (diagrams.isNotEmpty()) {
+                    var text = message.content
+                    diagrams.asReversed().forEach { text = text.removeRange(it.startIndex, it.endIndex) }
+                    text.trim()
                 } else {
-                    // Отображаем обычное сообщение
+                    message.content
+                }
+
+                val (imageText, imagePaths) = LocalImageParser.extract(visibleText)
+                if (imageText.isNotBlank()) {
+                    // Отображаем текст ответа; блоки диаграмм из него уже убраны
                     RichMessageContent(
-                        text = message.content,
+                        text = imageText,
                         context = context,
                         onCopyCode = { code ->
                             // Заглушка для копирования кода в MessageItem
@@ -1178,6 +1286,15 @@ fun MessageItem(
                             // Заглушка для сохранения кода в MessageItem
                             // Ничего не делаем, так как это предпросмотр
                         },
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                imagePaths.forEach { path -> McpImageCard(path = path) }
+                diagrams.forEach { diagram ->
+                    // Отображаем карточку диаграммы
+                    DiagramCard(
+                        diagramCode = diagram.code,
+                        diagramType = diagram.type,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -1214,6 +1331,11 @@ fun MessageItem(
 @Composable
 fun AttachmentRow(attachment: com.pai.android.data.model.Attachment) {
     val context = LocalContext.current
+    val actualSize = if (attachment.fileSize > 0) {
+        attachment.fileSize
+    } else {
+        com.pai.android.data.util.LocalFileResolver.size(context, attachment.localPath)
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1251,7 +1373,7 @@ fun AttachmentRow(attachment: com.pai.android.data.model.Attachment) {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 Text(
-                    text = attachment.formattedSize(),
+                    text = attachment.copy(fileSize = actualSize).formattedSize(),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1325,6 +1447,12 @@ fun AttachmentPreview(
     attachment: com.pai.android.data.model.Attachment,
     onRemove: () -> Unit
 ) {
+    val context = LocalContext.current
+    val actualSize = if (attachment.fileSize > 0) {
+        attachment.fileSize
+    } else {
+        com.pai.android.data.util.LocalFileResolver.size(context, attachment.localPath)
+    }
     Card(
         modifier = Modifier.padding(4.dp),
         colors = CardDefaults.cardColors(
@@ -1358,7 +1486,8 @@ fun AttachmentPreview(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${attachment.type.name.lowercase()} • ${attachment.formattedSize()}",
+                    text = "${attachment.type.name.lowercase()} • " +
+                        attachment.copy(fileSize = actualSize).formattedSize(),
                     fontSize = 10.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1496,7 +1625,7 @@ fun CodeBlockCard(
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(12.dp),
-                isDarkTheme = isSystemInDarkTheme()
+                isDarkTheme = MaterialTheme.isDarkColorScheme
             )
         }
     }

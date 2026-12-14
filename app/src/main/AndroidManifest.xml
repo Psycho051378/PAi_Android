@@ -20,9 +20,11 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Разрешения для голосового ввода -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -101,6 +103,40 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".agent.browser.BrowserSessionActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".agent.vision.CameraCaptureActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <receiver
+            android:name=".agent.audio.AudioStopReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".agent.mcp.McpServerStopReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".agent.mcp.McpOAuthCallbackActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="pai"
+                    android:host="mcp-oauth" />
+            </intent-filter>
+        </activity>
         
         <service
             android:name=".service.SchedulerService"
@@ -116,12 +152,39 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".agent.device.DeviceUiService"
+            android:exported="false"
+            android:label="@string/device_ui_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/device_ui_service" />
+        </service>
         
         <service
             android:name=".service.WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone">
         </service>
+
+        <service
+            android:name=".agent.audio.AudioSessionService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
+            android:name=".agent.telegram.TelegramBotService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".agent.telegram.TelegramStopReceiver"
+            android:exported="false" />
         
         <receiver
             android:name=".service.ProactiveActionReceiver"
@@ -132,7 +195,31 @@
             android:exported="false" />
 
         <receiver
+            android:name=".service.SmsReceivedReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="500">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".service.BatteryEventReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+                <action android:name="android.intent.action.BATTERY_LOW" />
+                <action android:name="android.intent.action.BATTERY_OKAY" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".service.SchedulerAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".agent.ApprovalActionReceiver"
             android:exported="false" />
 
         <receiver

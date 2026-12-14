@@ -59,6 +59,12 @@ android {
         compose = true
     }
 
+    testOptions {
+        // Каждый instrumented-тест получает отдельный процесс: WebView/WASM
+        // из D2 больше не ломает следующий Mermaid-тест.
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    }
+
     // kotlinCompilerExtensionVersion управляется плагином org.jetbrains.kotlin.plugin.compose
 
     packaging {
@@ -148,6 +154,9 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert-support:1.4.2")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.13.1")
 
+    // OCR на устройстве (без отправки изображения провайдеру)
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
+
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
@@ -178,12 +187,16 @@ dependencies {
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
 
+    // MQTT smart-home control (pure Java client, no Android service)
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
+
     // Code syntax highlighting (кастомная реализация с AnnotatedString)
 
     // Testing
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestUtil("androidx.test:orchestrator:1.5.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")

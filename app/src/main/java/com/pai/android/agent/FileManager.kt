@@ -2,6 +2,7 @@ package com.pai.android.agent
 
 import android.content.Context
 import android.os.Environment
+import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileOutputStream
@@ -10,6 +11,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import javax.inject.Singleton
+
+data class PaiTrashEntry(
+    val id: String,
+    val originalPath: String,
+    val storedPath: String,
+    val kind: String = "delete",
+    val createdAt: Long = System.currentTimeMillis(),
+    val size: Long = 0L
+)
 
 /**
  * File system manager for the agent.
@@ -26,8 +36,13 @@ class FileManager constructor(
         const val REPORTS_DIR = "reports"
         const val DATA_DIR = "data"
         const val TEMP_DIR = "temp"
+        private const val MAX_BACKUP_BYTES = 20L * 1024 * 1024
+        private const val MAX_TRASH_ENTRIES = 100
     }
-    
+
+    private val gson = Gson()
+    private val trashLock = Any()
+
     val workspaceRoot: File
         get() = File(context.getExternalFilesDir(null), WORKSPACE_DIR)
     
@@ -75,6 +90,10 @@ class FileManager constructor(
             if (append) {
                 FileWriter(file, true).use { it.write(content) }
             } else {
+                // Перезапись можно отменить: сохраняем прежнюю версию в корзину.
+                if (file.isFile && !relativePath.contains(".pai_trash")) {
+                    backupOverwrite(relativePath, file)
+                }
                 file.writeText(content, Charsets.UTF_8)
             }
             true
@@ -115,6 +134,168 @@ class FileManager constructor(
         }
     }
     
+    /**
+     * Перемещает удаляемый файл/папку в корзину workspace вместо безвозвратного
+     * удаления. Возвращает запись manifest'а или null.
+     */
+    fun trash(relativePath: String, recursive: Boolean = true): PaiTrashEntry? =
+        synchronized(trashLock) {
+            if (relativePath.isBlank() || relativePath.contains(".pai_trash")) return null
+            val source = resolveSafe(relativePath) ?: return null
+            if (!source.exists()) return null
+            if (source.isDirectory && !recursive) return null
+            val entry = storeInTrash(source, relativePath, kind = "delete") ?: return null
+            entry
+        }
+
+    fun trashEntries(): List<PaiTrashEntry> = synchronized(trashLock) {
+        loadTrash().sortedByDescending { it.createdAt }
+    }
+
+    /** Возвращает файл из корзины; текущая цель предварительно сохраняется. */
+    fun restoreFromTrash(id: String): Boolean = synchronized(trashLock) {
+        val entries = loadTrash().toMutableList()
+        val entry = entries.firstOrNull { it.id == id } ?: return false
+        val stored = File(entry.storedPath)
+        if (!stored.exists()) {
+            entries.removeAll { it.id == id }
+            saveTrash(entries)
+            return false
+        }
+        val target = resolveSafe(entry.originalPath) ?: return false
+        var replacement: PaiTrashEntry? = null
+        if (target.exists()) {
+            replacement = storeInTrash(target, entry.originalPath, kind = "replace", persist = false)
+                ?: return false
+        }
+        ensureDirectory(target.parentFile)
+        val restored = moveFile(stored, target)
+        if (!restored) return false
+        entries.removeAll { it.id == id }
+        if (replacement != null) entries.add(0, replacement)
+        pruneTrash(entries)
+        saveTrash(entries)
+        true
+    }
+
+    /** Безвозвратно очищает корзину. */
+    fun emptyTrash(): Int = synchronized(trashLock) {
+        val entries = loadTrash()
+        var removed = 0
+        entries.forEach { entry ->
+            val stored = File(entry.storedPath)
+            val deleted = if (stored.isDirectory) {
+                stored.deleteRecursively()
+            } else {
+                stored.delete()
+            }
+            if (deleted) removed++
+        }
+        saveTrash(emptyList())
+        runCatching { tempBackupPath().deleteRecursively() }
+        removed
+    }
+
+    private fun backupOverwrite(relativePath: String, file: File) {
+        if (file.length() > MAX_BACKUP_BYTES) return
+        synchronized(trashLock) {
+            val temp = File(tempBackupPath(), "${System.nanoTime()}-${file.name}")
+            val copied = runCatching { file.copyTo(temp, overwrite = true) }.getOrNull() ?: return
+            val entry = storeInTrash(copied, relativePath, kind = "overwrite")
+            if (entry == null) runCatching { temp.delete() }
+        }
+    }
+
+    private fun tempBackupPath(): File =
+        File(trashRoot(), "tmp").apply { mkdirs() }
+
+    private fun storeInTrash(
+        source: File,
+        originalPath: String,
+        kind: String,
+        persist: Boolean = true
+    ): PaiTrashEntry? {
+        if (source.length() > MAX_BACKUP_BYTES) return null
+        val id = System.currentTimeMillis().toString(36) + "-" +
+            (1000..9999).random().toString(36)
+        val safeName = source.name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        val stored = File(trashRoot(), "$id-$safeName")
+        if (!moveFile(source, stored)) return null
+        val size = if (stored.isDirectory) {
+            stored.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } else {
+            stored.length()
+        }
+        val entry = PaiTrashEntry(
+            id = id,
+            originalPath = originalPath,
+            storedPath = stored.absolutePath,
+            kind = kind,
+            size = size
+        )
+        if (persist) {
+            val entries = loadTrash().toMutableList()
+            entries.add(0, entry)
+            pruneTrash(entries)
+            saveTrash(entries)
+        }
+        return entry
+    }
+
+    private fun pruneTrash(entries: MutableList<PaiTrashEntry>) {
+        while (entries.size > MAX_TRASH_ENTRIES) {
+            val removed = entries.removeAt(entries.lastIndex)
+            runCatching {
+                val stored = File(removed.storedPath)
+                if (stored.isDirectory) stored.deleteRecursively() else stored.delete()
+            }
+        }
+    }
+
+    private fun moveFile(source: File, target: File): Boolean {
+        ensureDirectory(target.parentFile)
+        if (source.renameTo(target)) return true
+        return runCatching {
+            if (source.isDirectory) {
+                source.copyRecursively(target, overwrite = true)
+                source.deleteRecursively()
+            } else {
+                source.copyTo(target, overwrite = true)
+                source.delete()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun trashRoot(): File = File(workspaceRoot, ".pai_trash")
+
+    private fun trashManifest(): File = File(trashRoot(), "manifest.json")
+
+    private fun loadTrash(): MutableList<PaiTrashEntry> {
+        val file = trashManifest()
+        if (!file.isFile) return mutableListOf()
+        return runCatching {
+            val parsed = gson.fromJson(
+                file.readText(Charsets.UTF_8),
+                Array<PaiTrashEntry>::class.java
+            )?.toMutableList()
+            parsed?.filterTo(mutableListOf()) { isStoredPathSafe(it.storedPath) }
+                ?: mutableListOf()
+        }.getOrDefault(mutableListOf())
+    }
+
+    private fun isStoredPathSafe(path: String): Boolean = runCatching {
+        val root = trashRoot().canonicalPath + File.separator
+        File(path).canonicalPath.startsWith(root)
+    }.getOrDefault(false)
+
+    private fun saveTrash(entries: List<PaiTrashEntry>) {
+        runCatching {
+            trashRoot().mkdirs()
+            trashManifest().writeText(gson.toJson(entries), Charsets.UTF_8)
+        }
+    }
+
     fun move(sourcePath: String, targetPath: String, overwrite: Boolean = false): Boolean {
         return try {
             val sourceFile = resolveSafe(sourcePath) ?: return false

@@ -36,7 +36,14 @@ Thumbs.db
 *.bks
 
 # Generated files
-/app/src/main/assets/
+!/app/src/main/assets/
+/app/src/main/assets/*
+!/app/src/main/assets/mermaid/
+!/app/src/main/assets/d2/
+!/app/src/main/assets/mermaid/render.html
+!/app/src/main/assets/d2/render.html
+!/app/src/main/assets/mermaid/NOTICE.txt
+!/app/src/main/assets/d2/NOTICE.txt
 /app/src/main/res/raw/
 /captures
 
@@ -91,6 +98,16 @@ baseline.json
 /OPENCLAW_HANDOFF.md
 /docs/*.md
 
+# Bundled offline diagram renderers (scripts and notices)
+!app/src/main/assets/mermaid/render.html
+!app/src/main/assets/d2/render.html
+!app/src/main/assets/mermaid/NOTICE.txt
+!app/src/main/assets/d2/NOTICE.txt
+
 # Audit journals from the desktop agent
 /docs/*_AUDIT.md
 
+
+# Python bytecode
+__pycache__/
+*.pyc

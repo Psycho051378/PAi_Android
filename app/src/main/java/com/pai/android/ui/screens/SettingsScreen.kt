@@ -21,11 +21,15 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Mic
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SettingsApplications
 import androidx.compose.material.icons.filled.DateRange
@@ -125,11 +130,11 @@ fun SettingsScreen(
     val settingsItems = listOfNotNull(
         homeItem,
         SettingsItem(
-            id = "permissions",
-            title = stringResource(R.string.settings_permissions),
-            description = stringResource(R.string.settings_permissions_desc),
+            id = "rights",
+            title = stringResource(R.string.settings_rights),
+            description = stringResource(R.string.settings_rights_desc),
             icon = Icons.Default.Security,
-            route = Screen.PermissionsSettings.route,
+            route = Screen.RightsSettings.route,
             color = Color(0xFFFF6B9A)
         ),
         SettingsItem(
@@ -141,12 +146,28 @@ fun SettingsScreen(
             color = Color(0xFF4DD0E1)
         ),
         SettingsItem(
-            id = "approval_settings",
-            title = stringResource(R.string.settings_approvals),
-            description = stringResource(R.string.settings_approvals_desc),
-            icon = Icons.Default.Security,
-            route = Screen.ApprovalSettings.route,
-            color = Color(0xFFFF7A7A)
+            id = "events",
+            title = stringResource(R.string.settings_events),
+            description = stringResource(R.string.settings_events_desc),
+            icon = Icons.Default.History,
+            route = Screen.Events.route,
+            color = Color(0xFF7C8CFF)
+        ),
+        SettingsItem(
+            id = "files",
+            title = stringResource(R.string.settings_files),
+            description = stringResource(R.string.settings_files_desc),
+            icon = Icons.Default.Folder,
+            route = Screen.Files.route,
+            color = Color(0xFFFFC107)
+        ),
+        SettingsItem(
+            id = "rag_documents",
+            title = stringResource(R.string.settings_rag),
+            description = stringResource(R.string.settings_rag_desc),
+            icon = Icons.Default.Description,
+            route = Screen.RagDocuments.route,
+            color = Color(0xFFAED581)
         ),
         SettingsItem(
             id = "ai_providers",
@@ -155,6 +176,22 @@ fun SettingsScreen(
             icon = Icons.Default.SettingsApplications,
             route = Screen.ProviderSettings.route,
             color = Color(0xFF9B7BFF) // Material Purple 700
+        ),
+        SettingsItem(
+            id = "mcp_servers",
+            title = stringResource(R.string.settings_mcp),
+            description = stringResource(R.string.settings_mcp_desc),
+            icon = Icons.Default.Hub,
+            route = Screen.McpServers.route,
+            color = Color(0xFF6FCF97)
+        ),
+        SettingsItem(
+            id = "telegram",
+            title = stringResource(R.string.settings_telegram),
+            description = stringResource(R.string.settings_telegram_desc),
+            icon = Icons.Default.Send,
+            route = Screen.TelegramSettings.route,
+            color = Color(0xFF4FC3F7)
         ),
         SettingsItem(
             id = "ai_roles",
@@ -232,28 +269,12 @@ fun SettingsScreen(
             color = Color(0xFFAED581)
         ),
         SettingsItem(
-            id = "projects",
-            title = stringResource(R.string.settings_projects),
-            description = stringResource(R.string.settings_projects_desc),
-            icon = Icons.Default.Code,
-            route = Screen.Projects.route,
-            color = Color(0xFF26C6B8)
-        ),
-        SettingsItem(
             id = "scheduler_tasks",
             title = stringResource(R.string.settings_scheduler_tasks),
             description = stringResource(R.string.settings_scheduler_tasks_desc),
             icon = Icons.Default.DateRange,
             route = Screen.SchedulerTasks.route,
             color = Color(0xFFFFB74D)
-        ),
-        SettingsItem(
-            id = "agent_tasks",
-            title = stringResource(R.string.settings_agent_tasks),
-            description = stringResource(R.string.settings_agent_tasks_desc),
-            icon = Icons.Default.List,
-            route = Screen.AgentTasks.route,
-            color = Color(0xFF7C8CFF)
         ),
         SettingsItem(
             id = "skill_store",
@@ -270,14 +291,6 @@ fun SettingsScreen(
             icon = Icons.Default.Mic,
             route = Screen.VoiceSettings.route,
             color = Color(0xFF4DD0E1)
-        ),
-        SettingsItem(
-            id = "log_terminal",
-            title = stringResource(R.string.settings_log_terminal),
-            description = stringResource(R.string.settings_log_terminal_desc),
-            icon = Icons.Default.Storage,
-            route = Screen.LogTerminal.route,
-            color = Color(0xFF90A4AE)
         ),
         SettingsItem(
             id = "about",
@@ -332,20 +345,25 @@ fun SettingsScreen(
                         item = item,
                         onClick = {
                             when (item.route) {
+                                Screen.RightsSettings.route,
                                 Screen.HomeDashboard.route,
                                 Screen.ProviderSettings.route,
+                                Screen.McpServers.route,
+                                Screen.TelegramSettings.route,
                                 Screen.RoleList.route,
                                 Screen.WebSearchSettings.route,
                                 Screen.AppearanceSettings.route,
                                 Screen.PermissionsSettings.route,
                                 Screen.ApprovalSettings.route,
+                                Screen.AgentPermissions.route,
+                                Screen.AgentEval.route,
+                                Screen.Events.route,
+                                Screen.Files.route,
+                                Screen.RagDocuments.route,
                                 Screen.ProactiveSettings.route,
                                 Screen.MemoryManagement.route,
-                                Screen.Projects.route,
                                 Screen.SchedulerTasks.route,
-                                Screen.AgentTasks.route,
                                 Screen.SkillStore.route,
-                                Screen.LogTerminal.route,
                                 Screen.VoiceSettings.route,
                                 Screen.About.route,
                                 Screen.Help.route -> {
@@ -385,7 +403,8 @@ fun LanguageToggleCard(
             .fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         ),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
@@ -451,7 +470,8 @@ fun SettingsItemCard(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.70f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.70f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         ),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,

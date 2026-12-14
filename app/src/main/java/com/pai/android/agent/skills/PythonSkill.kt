@@ -37,6 +37,14 @@ class PythonSkill @Inject constructor(
         return false
     }
 override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
+        // canHandle проверяется только при выборе навыка; внешние Python-навыки
+        // и другие прямые вызовы обходят его, поэтому выключенный Python
+        // должен останавливать и execute.
+        if (!enabled) {
+            return@withContext SkillResult.Error(
+                "Python выключен в разделе «Навыки». Включите его, чтобы запускать Python-навыки."
+            )
+        }
         try {
             if (!initialized) { initPy() }
             if (initError != null)
@@ -46,7 +54,18 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
             if (code.isBlank())
                 return@withContext SkillResult.Error(message = "No Python code provided")
 
-            val raw = runPython(code)
+            val query = when {
+                params.containsKey("code") || params.containsKey("script") ->
+                    params["query"] as? String ?: params["q"] as? String ?: ""
+                else -> ""
+            }
+            val paramsJson = params["params_json"]?.toString().orEmpty()
+            val timeoutMs = (
+                (params["timeout_ms"] as? Number)?.toLong()
+                    ?: params["timeout_ms"]?.toString()?.toLongOrNull()
+                    ?: 20_000L
+                ).coerceIn(1_000L, 120_000L)
+            val raw = runPython(code, query, paramsJson, timeoutMs)
             val formatted = formatResult(raw, code)
 
             // For raw output mode (external skills), extract only stdout without LLM interpretation
@@ -132,13 +151,35 @@ override suspend fun execute(params: Map<String, Any>): SkillResult = withContex
     
     
     
-        private fun runPython(code: String): String {
+        private fun runPython(
+            code: String,
+            query: String,
+            paramsJson: String,
+            timeoutMs: Long
+        ): String {
         val resultFile = java.io.File(context.cacheDir, "_pai_result.txt")
         val py = com.chaquo.python.Python.getInstance()
         val builtins = py.getModule("builtins")
+        val sys = py.getModule("sys")
+        val io = py.getModule("io")
+        val oldStdin = runCatching { sys.get("stdin") }.getOrNull()
+        val oldStdout = runCatching { sys.get("stdout") }.getOrNull()
         val mainDict = py.getModule("__main__").get("__dict__")
+            ?: return "EXIT: 1\nerror: __main__ dict unavailable"
 
         try {
+            // Значение пользователя попадает в globals как объект Python,
+            // без склейки со строкой исходника.
+            mainDict.callAttr("__setitem__", "query", query)
+            val pyParams = if (paramsJson.isNotBlank()) {
+                py.getModule("json").callAttr("loads", paramsJson)
+            } else {
+                builtins.callAttr("dict")
+            }
+            mainDict.callAttr("__setitem__", "params", pyParams)
+            // Неинтерактивный запуск: ошибочный input() получит query,
+            // а не EOFError.
+            sys.callAttr("__setattr__", "stdin", io.callAttr("StringIO", query + "\n"))
             // Write-to-file approach: bypass all JNI variable reading issues
             val resultPath = resultFile.absolutePath.replace("\\", "/")
             val dump = buildString {
@@ -165,7 +206,14 @@ sys.stdout = _pai_buf
 sys.stdout = _pai_sout_old
 out = _pai_buf.getvalue()
 """ + dump
-            builtins.callAttr("exec", fullCode, mainDict)
+            // Доверенный watchdog: прерывает долгие циклы и всегда
+            // восстанавливает stdout (это делает вызывающая сторона в finally).
+            py.getModule("pai_runner").callAttr(
+                "exec_with_deadline",
+                fullCode,
+                mainDict,
+                timeoutMs / 1000.0
+            )
 
             if (resultFile.exists()) {
                 val content = resultFile.readText(Charsets.UTF_8).trim()
@@ -184,8 +232,17 @@ out = _pai_buf.getvalue()
         } catch (e: Exception) {
             val errMsg = e.message ?: e.javaClass.simpleName
             return "EXIT: 1\nerror: $errMsg"
+        } finally {
+            if (oldStdout != null) {
+                runCatching { sys.callAttr("__setattr__", "stdout", oldStdout) }
+            }
+            if (oldStdin != null) {
+                runCatching { sys.callAttr("__setattr__", "stdin", oldStdin) }
+            }
         }
-    }private fun formatResult(result: String, code: String): SkillResult {
+    }
+
+    private fun formatResult(result: String, code: String): SkillResult {
         val trimmed = result.trim()
         val hasError = trimmed.contains("EXIT: 1")
         val output = trimmed.replace(Regex("\nEXIT: .*"), "").trim()

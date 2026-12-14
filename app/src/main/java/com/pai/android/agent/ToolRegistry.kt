@@ -46,12 +46,21 @@ class ToolRegistry constructor() {
     /**
      * Получает описания всех инструментов для AI промпта.
      * Формат: "name: description (параметры: schema)"
+     * @param filterNames если не null, только указанные инструменты.
      */
-    fun getToolsDescription(): String {
-        return tools.values.joinToString("\n") { tool ->
+    fun getToolsDescription(filterNames: Set<String>? = null): String {
+        val visible = if (filterNames == null) {
+            tools.values.toList()
+        } else {
+            tools.values.filter { it.name in filterNames }
+        }
+        return visible.joinToString("\n") { tool ->
             "- ${tool.name}: ${tool.description}\n  Параметры: ${tool.parametersSchema}"
         }
     }
+
+    /** Имена доступных инструментов — для валидации allowlist суб-агента. */
+    fun getToolNames(): Set<String> = tools.keys.toSet()
     
     /**
      * Находит подходящие инструменты для задачи.

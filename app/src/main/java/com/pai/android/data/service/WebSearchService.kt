@@ -46,11 +46,15 @@ class WebSearchService @Inject constructor(
         return withContext(defaultDispatcher) {
             try {
                 val settings = webSearchRepository.getSettings()
-                
-                if (!settings.canPerformSearch()) {
-                    return@withContext emptyList()
+                // enabled=false означает «не использовать внешние API»,
+                // а не «выключить поиск»: встроенный DuckDuckGo работает всегда.
+                if (!settings.enabled ||
+                    settings.provider == WebSearchProvider.DUCKDUCKGO ||
+                    !settings.canPerformSearch()
+                ) {
+                    return@withContext performDuckDuckGoSearch(query, maxResults)
                 }
-                
+
                 when (settings.provider) {
                     WebSearchProvider.GOOGLE -> performGoogleSearch(query, settings, maxResults)
                     WebSearchProvider.TAVILY -> performTavilySearch(query, settings, maxResults)

@@ -1,5 +1,6 @@
 package com.pai.android.agent.skills
 
+import com.google.gson.Gson
 import com.pai.android.agent.Intent
 import com.pai.android.agent.Skill
 import com.pai.android.agent.SkillResult
@@ -24,12 +25,42 @@ class ExternalSkillAdapter(
     override fun canHandle(intent: Intent, query: String, params: Map<String, Any>): Boolean {
         if (!manifest.enabled) return false
         if (intent == Intent.TOOL_OPERATION && params["command"] == name) return true
-        return manifest.triggers.any { Regex("\\b" + Regex.escape(it) + "\\b", RegexOption.IGNORE_CASE).containsMatchIn(query) }
+        return SkillTriggerMatcher.matchesAny(query, manifest.triggers)
     }
 
+    override fun getToolSchema(): String? =
+        manifest.parametersSchema.takeIf { it.isNotBlank() }
+
     override suspend fun execute(params: Map<String, Any>): SkillResult = withContext(Dispatchers.IO) {
+        if (!manifest.enabled) {
+            return@withContext SkillResult.Error("Навык «${manifest.name}» выключен в разделе «Навыки».")
+        }
+        val structuredParams = params.filterKeys { it !in INTERNAL_PARAMS }
+        if (manifest.parametersSchema.isNotBlank()) {
+            val validation = SkillParameterValidator.validate(
+                manifest.parametersSchema,
+                structuredParams
+            )
+            if (!validation.ok) {
+                return@withContext SkillResult.Error(
+                    "Параметры навыка «${manifest.name}» неполные: ${validation.message()}",
+                    details = "Передайте поля по схеме манифеста: ${manifest.parametersSchema}"
+                )
+            }
+        }
+        val paramsJson = if (manifest.parametersSchema.isNotBlank()) {
+            Gson().toJson(structuredParams)
+        } else {
+            ""
+        }
         try {
-            val query = params["query"] as? String ?: params["q"] as? String ?: ""
+            val rawQuery = params["query"] as? String ?: params["q"] as? String ?: ""
+            val query = SkillQueryResolver.resolve(
+                rawQuery = rawQuery,
+                originalQuery = params["_original_query"]?.toString().orEmpty(),
+                testInputs = manifest.tests.map { it.input },
+                description = manifest.description
+            )
             val skipPattern = if (manifest.skip_words.isNotEmpty()) manifest.skip_words.joinToString("|") { Regex.escape(it) } else ""
             var cleanQuery = if (skipPattern.isNotEmpty()) query.replace(Regex("(?i)(" + skipPattern + ")\\s*"), "").trim() else query.trim()
             val searchQuery = if (cleanQuery.length < 3) query else cleanQuery
@@ -39,10 +70,39 @@ class ExternalSkillAdapter(
                 val scriptFile = java.io.File(skillsDir, manifest.mainScript)
                 if (scriptFile.exists()) {
                     try {
-                        val scriptCode = scriptFile.readText()
-                        val wrappedCode = "query = \"\"\"${searchQuery.replace("\"", "\\\"")}\n\"\"\"\n${scriptCode}"
-                        val result = pythonSkill.execute(mapOf("code" to wrappedCode, "raw_output" to "true"))
+                        val scriptBytes = scriptFile.readBytes()
+                        if (manifest.sha256.isNotBlank() &&
+                            !com.pai.android.agent.SkillTrust.verify(scriptBytes, manifest.sha256)
+                        ) {
+                            return@withContext SkillResult.Error(
+                                "Файл навыка «${manifest.name}» изменён или повреждён. " +
+                                    "Пересоздайте/переустановите навык.",
+                                details = scriptFile.absolutePath
+                            )
+                        }
+                        val scriptCode = scriptBytes.toString(Charsets.UTF_8)
+                        // query передаётся отдельным параметром и кладётся в
+                        // globals через Chaquopy, а не склеивается с кодом.
+                        val result = pythonSkill.execute(
+                            mapOf(
+                                "code" to scriptCode,
+                                "query" to searchQuery,
+                                "params_json" to paramsJson,
+                                "timeout_ms" to (manifest.timeout * 1000L).coerceIn(
+                                    1_000L,
+                                    120_000L
+                                ),
+                                "raw_output" to "true"
+                            )
+                        )
                         if (result is SkillResult.Success) {
+                            if (result.message.startsWith("EXIT: 1")) {
+                                return@withContext SkillResult.Error(
+                                    "Python skill failed (query='${searchQuery.take(160)}', " +
+                                        "file='${scriptFile.name}'): ${result.message.take(500)}",
+                                    details = scriptFile.absolutePath
+                                )
+                            }
                             return@withContext SkillResult.Success(
                                 message = "🐍 " + manifest.name + ": " + result.message,
                                 responseType = com.pai.android.agent.ResponseType.TEXT
@@ -103,5 +163,12 @@ class ExternalSkillAdapter(
                 details = e.message ?: "Unknown error"
             )
         }
+    }
+
+    companion object {
+        private val INTERNAL_PARAMS = setOf(
+            "_original_query", "command", "action", "operation",
+            "code", "script", "raw_output"
+        )
     }
 }

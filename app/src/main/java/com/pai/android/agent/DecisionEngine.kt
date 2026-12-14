@@ -88,6 +88,63 @@ class DecisionEngine @Inject constructor(
     }
 
     /**
+     * Явные команды локального RAG: индексация памяти/папки и статус.
+     * Поиск оставляем планировщику — он умеет собрать ответ по фрагментам.
+     */
+    private suspend fun handleRagCommand(query: String): AgentResponse? {
+        val lower = query.lowercase()
+        val ragSkill = skillRegistry.getSkill("rag") ?: return null
+        val indexing = lower.contains("проиндексир") ||
+            lower.contains("обнови индекс") ||
+            lower.contains("index ")
+        val params: Map<String, Any> = when {
+            indexing && (
+                lower.contains("память") || lower.contains("заметк") ||
+                    lower.contains("memory") || lower.contains("notes")
+                ) -> mapOf("command" to "rag_index_memory")
+
+            indexing && (
+                lower.contains("папк") || lower.contains("документ") ||
+                    lower.contains("folder") || lower.contains("documents")
+                ) -> mapOf(
+                "command" to "rag_index_folder",
+                "path" to mapRagFolder(query)
+            )
+
+            Regex("\\brag\\b").containsMatchIn(lower) &&
+                (lower.contains("статус") || lower.contains("status")) ->
+                mapOf("command" to "rag_status")
+
+            lower.contains("список документ") ||
+                lower.contains("какие документы") ||
+                lower.contains("indexed documents") ->
+                mapOf("command" to "rag_list")
+
+            else -> return null
+        }
+        val result = ragSkill.execute(params)
+        return if (result is SkillResult.Success) {
+            AgentResponse.Success(
+                answer = result.message,
+                thoughts = listOf("rag: ${params["command"]}"),
+                actions = emptyList()
+            )
+        } else {
+            null
+        }
+    }
+
+    private fun mapRagFolder(query: String): String {
+        val lower = query.lowercase()
+        return when {
+            lower.contains("проект") || lower.contains("projects") -> "projects"
+            lower.contains("отчёт") || lower.contains("отчет") || lower.contains("reports") -> "reports"
+            lower.contains("данн") || lower.contains("data") -> "data"
+            else -> "documents"
+        }
+    }
+
+    /**
      * Обрабатывает детерминированные запросы (early exit).
      * Если запрос совпадает с простым паттерном — выполняет сразу, не вызывая AI.
      * @return AgentResponse или null, если запрос не детерминированный
@@ -112,6 +169,13 @@ class DecisionEngine @Inject constructor(
                 }
             }
         }
+
+        // Явные команды индексации не должны зависеть от выбора модели.
+        handleRagCommand(query)?.let { return it }
+
+        // «Выключи свет через 3 минуты» — одноразовая отложенная задача,
+        // а не повтор каждые 3 минуты.
+        createDelayedTaskIfRequested(query)?.let { return it }
 
         // Паттерны для детерминированных запросов (мультиязычные)
         val patterns = mapOf(
@@ -378,6 +442,50 @@ listOf(
     }
 
     /**
+     * Одноразовая задача «через N минут/часов». Возвращает ответ, если
+     * запрос действительно похож на отложенное действие, иначе null.
+     */
+    private fun createDelayedTaskIfRequested(query: String): AgentResponse? {
+        val q = query.lowercase(Locale.getDefault())
+        if (q.contains("кажд")) return null
+        val match = DELAY_PATTERN.find(q) ?: return null
+        val hasAction = listOf(
+            "включ", "выключ", "погаси", "зажги", "запусти", "останови",
+            "поставь", "измени", "открой", "закрой", "отправь", "напомн",
+            "проверь", "сделай", "позвони", "напиши"
+        ).any { q.contains(it) }
+        if (!hasAction) return null
+
+        val amount = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
+        if (amount <= 0) return null
+        val unit = match.groupValues.getOrNull(2).orEmpty()
+        val minutes = if (unit.startsWith("час") || unit.startsWith("hour")) {
+            amount * 60
+        } else {
+            amount
+        }.coerceAtLeast(1)
+
+        val runAt = System.currentTimeMillis() + minutes * 60_000L
+        val cron = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(runAt))
+        val name = query.take(60).replace("\n", " ").trim()
+        val task = ScheduledTask(
+            id = "once_${System.currentTimeMillis()}",
+            name = name,
+            prompt = query,
+            cronExpression = cron,
+            intervalMinutes = 0
+        )
+        taskScheduler.addTask(task)
+        val label = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(runAt))
+        return AgentResponse.Success(
+            answer = "✅ Задача «$name» создана на $label (через $minutes мин). " +
+                "После выполнения она удалится.",
+            thoughts = listOf("one-time delayed task created"),
+            actions = emptyList()
+        )
+    }
+
+    /**
      * Обрабатывает запрос пользователя.
      */
     suspend fun processQuery(
@@ -637,27 +745,34 @@ listOf(
                             val m = Regex("---MANIFEST---\\s*(\\{.+?\\})\\s*---SCRIPT---", setOf(RegexOption.DOT_MATCHES_ALL)).find(editText)
                             val s = Regex("---SCRIPT---\\s*(.+)", setOf(RegexOption.DOT_MATCHES_ALL)).find(editText)
                             if (m != null && s != null) {
-                                val newManifest = m.groupValues[1]
+                                var newManifest = m.groupValues[1]
                                 val newScript = s.groupValues[1].trim()
+                                // Обновлённый навык тоже не выпускаем сразу:
+                                // пользователь должен просмотреть код и включить его.
+                                newManifest = newManifest.replace(
+                                    Regex("\"enabled\"\\s*:\\s*(true|false)"),
+                                    "\"enabled\": false"
+                                )
+                                if (!newManifest.contains("\"enabled\"")) {
+                                    newManifest = newManifest.trimEnd('}') + ",\"enabled\": false}"
+                                }
+                                newManifest = newManifest.replace(
+                                    Regex("\"id\"\\s*:\\s*\"[^\"]*\""),
+                                    "\"id\": \"" + skillId + "\""
+                                )
+                                if (!newManifest.contains("\"id\"")) {
+                                    newManifest = newManifest.trimEnd('}') +
+                                        ",\"id\": \"" + skillId + "\"}"
+                                }
                                 manifestFile.writeText(newManifest)
                                 if (newScript.isNotBlank()) scriptFile.writeText(newScript)
-                                // Re-register
-                                val json = org.json.JSONObject(newManifest)
-                                val manifest = com.pai.android.agent.skills.SkillManifest(
-                                    id = json.getString("name"), name = json.optString("name", skillId),
-                                    version = json.optString("version", "1.0"), description = json.optString("description", ""),
-                                    instructions = "", endpoint = "", type = "python",
-                                    mainScript = json.optString("mainScript", skillId + ".py"),
-                                    triggers = json.optJSONArray("triggers")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-                                    timeout = json.optInt("timeout", 30), enabled = true
-                                )
                                 val old = skillRegistry.getSkill("ext_" + skillId)
                                 if (old != null) skillRegistry.unregister(old.name)
-                                skillRegistry.register(com.pai.android.agent.skills.ExternalSkillAdapter(manifest, skillRegistry.getSkill("python"), skillsDirectory))
-                                println("editSkill: updated " + skillId)
+                                println("editSkill: updated and disabled for review: " + skillId)
                                 return@withContext AgentResponse.Success(
-                                    answer = "Skill \"" + skillId + "\" updated! Triggers: " + manifest.triggers.joinToString(", "),
-                                    thoughts = listOf("skill edited"), actions = emptyList()
+                                    answer = "Навык \"" + skillId + "\" обновлён и ВЫКЛЮЧЕН. " +
+                                        "Проверьте код в разделе «Навыки» и включите его после проверки.",
+                                    thoughts = listOf("skill edited, awaiting review"), actions = emptyList()
                                 )
                             }
                         } else {
@@ -705,8 +820,17 @@ listOf(
                             manifestJson = manifestJson.replace(Regex("\"name\"\\s*:\\s*\"[^\\\\\"]+\""), "\"name\": \"" + skillName + "\"")
                             manifestJson = manifestJson.replace(Regex("\"mainScript\"\\s*:\\s*\"[^\\\\\"]+\""), "\"mainScript\": \"" + skillName + ".py\"")
                             manifestJson = manifestJson.replace(Regex("\"type\"\\s*:\\s*\"[^\\\\\"]+\""), "\"type\": \"python\"")
+                            manifestJson = manifestJson.replace(
+                                Regex("\"enabled\"\\s*:\\s*(true|false)"),
+                                "\"enabled\": false"
+                            )
                             if (!manifestJson.contains("\"enabled\"")) manifestJson = manifestJson.trimEnd('}') + ",\"enabled\": false}"
                             if (!manifestJson.contains("\"triggers\"")) manifestJson = manifestJson.trimEnd('}') + ",\"triggers\": [\"" + skillName + "\"]}"
+                            manifestJson = manifestJson.replace(
+                                Regex("\"id\"\\s*:\\s*\"[^\"]*\""),
+                                "\"id\": \"" + skillName + "\""
+                            )
+                            if (!manifestJson.contains("\"id\"")) manifestJson = manifestJson.trimEnd('}') + ",\"id\": \"" + skillName + "\"}"
                             // ── Проверка кода на работоспособность + одна попытка авто-починки ──
                             var verify = com.pai.android.agent.skills.PythonVerifier.checkSyntax(scriptCode)
                             if (!verify.ok) {
@@ -728,27 +852,27 @@ listOf(
                                     println("createSkill: auto-fix failed: " + e.message)
                                 }
                             }
-                            val smoke = if (verify.ok) com.pai.android.agent.skills.PythonVerifier.smokeRun(scriptCode, "") else null
-                            println("createSkill: verify=" + com.pai.android.agent.skills.PythonVerifier.describe(verify) + (if (smoke != null) " | smoke=" + com.pai.android.agent.skills.PythonVerifier.describe(smoke) else ""))
+                            println("createSkill: verify=" + com.pai.android.agent.skills.PythonVerifier.describe(verify))
+                            if (!verify.ok) {
+                                return@withContext AgentResponse.Error(
+                                    error = "Синтаксис навыка неверен: " +
+                                        com.pai.android.agent.skills.PythonVerifier.describe(verify)
+                                )
+                            }
                             val skillsDir = java.io.File(skillsDirectory); skillsDir.mkdirs()
                             java.io.File(skillsDir, skillName + ".json").writeText(manifestJson)
                             java.io.File(skillsDir, skillName + ".py").writeText(scriptCode)
-                            println("createSkill: files saved")
-                            val json = org.json.JSONObject(manifestJson)
-                            val manifest = com.pai.android.agent.skills.SkillManifest(
-                                id = json.getString("name"), name = json.optString("name", skillName),
-                                version = json.optString("version", "1.0"), description = json.optString("description", ""),
-                                instructions = "", endpoint = "", type = "python",
-                                mainScript = json.optString("mainScript", skillName + ".py"),
-                                triggers = json.optJSONArray("triggers")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-                                timeout = json.optInt("timeout", 30), enabled = false
-                            )
-                            // НЕ регистрируем автоматически: навык попадёт в «Навыки» выключенным,
-                            // пока пользователь не проверит код и не включит его. Это и есть верификация пользователем.
+                            println("createSkill: files saved; code NOT executed before review")
+                            // Код не исполняется: синтаксическая проверка не запускает
+                            // скрипт, а включение произойдёт после просмотра в «Навыках».
                             println("createSkill: skill saved DISABLED, awaiting user review: " + skillName)
                             return@withContext AgentResponse.Success(
-                                answer = "🆕 Навык \"" + skillName + "\" создан, но ПОКА ОТКЛЮЧЁН. Проверьте код и включите его в разделе «Навыки».\n\nПроверка: " + com.pai.android.agent.skills.PythonVerifier.describe(verify) + (if (smoke != null) ", " + com.pai.android.agent.skills.PythonVerifier.describe(smoke) else "") + "\nАктивация — скажите одну из фраз: " + manifest.triggers.joinToString(", ") { "«" + it + "»" } + "\n\nФайлы: `" + skillName + ".py`, `" + skillName + ".json`\n\nКод (первые 600 символов):\n```python\n" + scriptCode.take(600) + "\n```",
-                                thoughts = listOf("local skill created (disabled, awaiting user review)"), actions = emptyList()
+                                answer = "🆕 Навык \"" + skillName + "\" создан, но ПОКА ОТКЛЮЧЁН. " +
+                                    "Код не исполнялся. Откройте «Навыки» → «Код», проверьте его и включите навык — " +
+                                    "при включении будут выполнены проверки.\n\n" +
+                                    "Синтаксис: " + com.pai.android.agent.skills.PythonVerifier.describe(verify) +
+                                    "\n\nФайлы: `" + skillName + ".py`, `" + skillName + ".json`",
+                                thoughts = listOf("local skill created disabled, awaiting review"), actions = emptyList()
                             )
                         } catch (e: Exception) {
                             println("createSkill error: " + e.message)
@@ -784,9 +908,10 @@ listOf(
                     RegexOption.IGNORE_CASE
                 )
                 val intervalMatch = intervalPattern.find(query)
-                val hasIntervalIntent = intervalMatch != null || 
-                    Regex("\\d+\\s*min", RegexOption.IGNORE_CASE).containsMatchIn(query) ||
-                    query.contains("полчас") || query.contains("half")
+                // Только явная повторяемость: «каждые N», «раз в N», «every N».
+                // «Через N минут» — одноразовая задача, её обрабатывает
+                // createDelayedTaskIfRequested выше.
+                val hasIntervalIntent = intervalMatch != null
                 
                 // Если запрос про повторение — создаём interval-задачу
                 if (hasIntervalIntent) {
@@ -1112,6 +1237,13 @@ listOf(
         "maps" to "tool_maps",
         "home" to "home",
         "app_help" to "app_help",
+        "alarm" to "alarm",
+        "rag" to "rag",
+        "device_ui" to "device_ui",
+        "browser" to "browser",
+        "automation" to "automation",
+        "delegate" to "delegate",
+        "vision" to "vision",
         "device_sensors" to "tool_device_sensors"
     )
 
@@ -1142,7 +1274,14 @@ listOf(
 "- get_context: get full device context (time, location, battery, tasks). action=full or action=quick\n" +
 "- clipboard: read/write device clipboard content. Use action=read when user asks about clipboard/buffer. Provides actual text in clipboard.\n" +
 "- device_sensors: read phone hardware sensors (battery temperature, ambient temperature, light level, pressure, proximity, humidity). Use action=all for all sensors, or action=battery_temp / ambient_temp / light / pressure / proximity / humidity for specific one.\n" +
+"- device_ui: read and control the phone screen via Accessibility. Use command=snapshot first; then click/type/scroll/swipe/tap by text from the snapshot. global=back|home|recents|notifications|quick_settings. screenshot saves a PNG. If the service is off, command=open_settings guides the user. Never type into password fields; ask before purchases, deletions, sending money or messages.\n" +
+"- browser: interactive web browsing. Accessibility mode: open(url)/read/snapshot/click/type/scroll/back/wait/screenshot in the installed browser. DOM mode: dom_open(url) in a visible embedded WebView, dom_snapshot (element ids), dom_read, dom_click/dom_type by element_id, dom_extract(selector), dom_back/forward/reload/wait/close. Use web_fetch for static pages; DOM mode for forms and complex pages. Passwords are blocked; ask before irreversible forms.\n" +
+"- automation: event-driven rules. command=list/add/remove/enable/disable/run/status. add needs trigger=notification|sms|battery|wifi|app, optional filter/contains, and prompt or notification_text. Time-based schedules use task_scheduler.\n" +
+"- delegate: run up to 4 isolated sub-agents in parallel with an allowlist of tools (default web_search, web_fetch) and optional skills (web_fetch, web_search, weather, location, app_help, rag, office, diagram, email, calendar, contacts, browser). Params: tasks (array), goal, context, allowed_tools, allowed_skills, max_steps, timeout_minutes. The main agent synthesizes their observations; use for independent research branches, not for a single lookup.\n" +
+"- vision: image understanding. command=capture opens a visible camera screen; analyze(path,prompt) reads an image from the workspace; ocr(path) extracts text; translate(path,language) translates visible text; screenshot uses Screen control and analyzes the current screen. Images go only to the configured AI provider.\n" +
 "- app_help: authoritative in-app help. Use for any question about how to configure PAI, its settings, permissions, Yandex Smart Home, Xiaomi tokens, providers, memory, scheduler, Home, router, voice, troubleshooting, or what the agent can do. Required: query=original user question; command=help_search (or help_list/help_article).\n" +
+"- alarm: system alarm/timer. command=set with hour/minute/message/days; command=timer with minutes or seconds; command=show. Do not claim to delete or edit existing alarms silently.\n" +
+"- rag: search and index local documents/notes. command=rag_search with query; rag_index_file with path; rag_index_folder with path (default documents); rag_index_memory; rag_list; rag_status; rag_remove; rag_clear.\n" +
 "- calendar: read Android calendar events. Use action=list_upcoming to get upcoming events, action=search to search by text, action=create to add new event."
     }
 
@@ -1225,8 +1364,8 @@ listOf(
             .toSet()
         
         val officeAliases = setOf("office", "pptx", "powerpoint", "word", "excel")
-        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
-        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val gatherTools = setOf("web_search", "web_fetch", "read_file", "write_file", "append_file", "delete_file", "create_folder", "weather", "list_files", "email_check", "email_list", "email_read", "email_send", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "rag", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
+        val executeTools = setOf("write_file", "append_file", "delete_file", "create_folder", "list_files", "execute_python", "email_send", "email_check", "email_list", "email_read", "contacts_search", "contacts_add", "contacts_update", "contacts_delete", "call_dial", "call_call", "sms_send", "task_scheduler", "notif_listener", "location", "get_context", "device_sensors", "home", "app_help", "alarm", "rag", "clipboard", "calendar", "geo", "maps") + officeAliases + extSkillNames
 
         // Add list of configured email accounts to context
         val emailAccountList = try {
@@ -1796,14 +1935,21 @@ listOf(
             foundNames.add(extSkill.name)
         }
 
-        println("🔧 buildNativeToolDefs: ${defs.size} definitions (${allowedTools.size} allowed + ${extSkills.size} external)")
-        return defs
+        val filtered = defs.filter { ToolNamePolicy.isValid(it.function.name) }
+        if (filtered.size != defs.size) {
+            val skipped = defs.map { it.function.name }.filterNot(ToolNamePolicy::isValid)
+            println("⚠️ buildNativeToolDefs: skipped invalid tool names: $skipped")
+        }
+        println("🔧 buildNativeToolDefs: ${filtered.size} definitions (${allowedTools.size} allowed + ${extSkills.size} external)")
+        return filtered
     }
 
     /** Description for a tool name. */
     private fun getToolDescription(name: String): String = when (name) {
         "home" -> ": Local network and smart home. Params: command=home_scan (discover devices, optional deep=true) | home_status (saved devices) | home_control (operate a device), query=original user request in any language"
         "app_help" -> ": Authoritative in-app help. Params: command=help_search|help_list|help_article, query=original user question, topic=article id. Use for setup, settings, tokens, permissions and 'what can you do' questions."
+        "alarm" -> ": System alarm clock/timer. Params: command=set|timer|show, hour, minute, message, days, minutes/seconds. Cannot silently delete or edit existing alarms."
+        "rag" -> ": Search/index local documents and notes. Params: command=rag_search|rag_index_file|rag_index_folder|rag_index_memory|rag_list|rag_status|rag_remove|rag_clear, query, path, title, id, limit. Index is local; search returns passages with document titles."
         "app_launch", "launch_app" -> ": Search/list/launch/inspect/manage apps. command=launch|list|search|info|settings|uninstall|store; app_name/package_name/query. Uninstall opens the Android system confirmation; force stop/clear data are done in app settings."
         "read_file" -> ": Read. Params: path=file, query=question"
         "write_file" -> ": Write. Params: path=file (use ---CONTENT---/---END--- for content)"
@@ -1864,6 +2010,32 @@ listOf(
         // Мониторинговые задачи (watch:prefix) — без LLM, быстрый путь
         if (query.startsWith("watch:") || query.startsWith("email_watch:")) {
             return processWatchTask(query)
+        }
+
+        // Запланированное действие с устройством выполняем напрямую, а не
+        // просим LLM «описать», как его выключить.
+        if (ScheduledTaskRouter.isHomeAction(query)) {
+            val result = homeSkill.execute(
+                mapOf(
+                    "command" to "home_control",
+                    "query" to query
+                )
+            )
+            return when (result) {
+                is SkillResult.Success -> AgentResponse.Success(
+                    answer = result.message,
+                    thoughts = listOf("scheduled home action"),
+                    actions = emptyList()
+                )
+                is SkillResult.Error -> AgentResponse.Error(
+                    error = result.message,
+                    details = result.details
+                )
+                is SkillResult.ConfirmationRequired -> AgentResponse.Error(
+                    error = result.question,
+                    details = "Для запланированного действия нужно подтверждение"
+                )
+            }
         }
 
         val scheduledContext = buildScheduledContext(context)
@@ -2831,6 +3003,12 @@ listOf(
     }
 
     companion object {
+        private val DELAY_PATTERN = Regex(
+            "(?:через|after|in)\\s*(\\d+)\\s*" +
+                "(минут(?:у|ы)?|мин|час(?:а|ов)?|ч|minute(?:s)?|min(?:s)?|hour(?:s)?)",
+            RegexOption.IGNORE_CASE
+        )
+
         /** Флаг: разрешены ли проактивные уведомления (управляется из ProactiveTrigger) */
         @Volatile
         var proactiveAllowed: Boolean = true

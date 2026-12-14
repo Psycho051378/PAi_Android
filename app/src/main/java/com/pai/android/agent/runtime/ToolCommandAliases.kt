@@ -53,7 +53,12 @@ object ToolCommandAliases {
         "delete" to "delete_fact",
         "remove" to "delete_fact",
         "get" to "get_fact",
-        "lookup" to "get_fact"
+        "lookup" to "get_fact",
+        "explain" to "explain_fact",
+        "provenance" to "explain_fact",
+        "history" to "history_fact",
+        "versions" to "history_fact",
+        "restore" to "restore_fact"
     )
 
     fun normalize(skill: String, params: Map<String, Any>): Map<String, Any> {

@@ -6,18 +6,30 @@ import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.AgentPlanner
 import com.pai.android.agent.ApprovalSettings
 import com.pai.android.agent.PlannerStep
+import com.pai.android.agent.SchedulerNotifier
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.ToolRegistry
+import com.pai.android.agent.device.DeviceUiSession
+import com.pai.android.agent.permissions.PermissionEffect
+import com.pai.android.agent.permissions.ScopedPermissionResolver
+import com.pai.android.agent.rag.RagContextBuilder
+import com.pai.android.agent.rag.RagSettings
 import com.pai.android.data.model.AgentStepEntity
 import com.pai.android.data.model.AgentTaskEntity
+import com.pai.android.data.model.AuditDecision
+import com.pai.android.data.repository.ActionAuditRepository
 import com.pai.android.data.repository.AgentTaskRepository
+import com.pai.android.data.repository.RagRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -42,12 +54,16 @@ private const val MAX_REPLANS = 2
 class AgentTaskRunner @Inject constructor(
     private val planner: AgentPlanner,
     private val repository: AgentTaskRepository,
+    private val actionAudit: ActionAuditRepository,
+    private val ragRepository: RagRepository,
+    private val ragSettings: RagSettings,
     private val planFactory: AgentPlanFactory,
     private val validator: AgentPlanValidator,
     private val executor: AgentStepExecutor,
     private val verifier: AgentVerifier,
     private val outputClassifier: AgentOutputClassifier,
     private val policy: AgentActionPolicy,
+    private val permissionResolver: ScopedPermissionResolver,
     private val approvalSettings: ApprovalSettings,
     private val approvalBroker: AgentApprovalBroker,
     private val skillRegistry: SkillRegistry,
@@ -56,10 +72,16 @@ class AgentTaskRunner @Inject constructor(
     private val stepRepairPlanner: StepRepairPlanner,
     private val replanPlanner: ReplanPlanner,
     private val retryIntentResolver: RetryIntentResolver,
+    private val backgroundApprovals: BackgroundApprovalStore,
+    private val schedulerNotifier: SchedulerNotifier,
+    private val deviceUiSession: DeviceUiSession,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
 
     private val gson = Gson()
+
+    /** Активные запуски: позволяют остановить задачу из индикатора на экране. */
+    private val runningJobs = ConcurrentHashMap<String, Job>()
 
     private val _activeTask = MutableStateFlow<AgentTaskSnapshot?>(null)
     val activeTask: StateFlow<AgentTaskSnapshot?> = _activeTask
@@ -67,7 +89,18 @@ class AgentTaskRunner @Inject constructor(
     val pendingApproval: StateFlow<ApprovalRequest?> = approvalBroker.pending
 
     suspend fun run(incomingRequest: AgentRunRequest): AgentRunResult = withContext(defaultDispatcher) {
-        val request = resolveRetryRequest(incomingRequest)
+        // У запланированной задачи свой chatId и свой смысл: не трактуем
+        // новый запуск как «повтори прошлую задачу».
+        var request = if (incomingRequest.scheduledTask) {
+            incomingRequest
+        } else {
+            resolveRetryRequest(incomingRequest)
+        }
+        // Если в запросе встречаются термины из проиндексированных документов,
+        // добавляем найденные фрагменты в контекст до планирования.
+        val rag = withRagContext(request)
+        request = rag.request
+        val ragContextInjected = rag.injected
         val now = System.currentTimeMillis()
         val taskId = UUID.randomUUID().toString()
         var task = AgentTaskEntity(
@@ -85,15 +118,25 @@ class AgentTaskRunner @Inject constructor(
         AgentMetrics.taskStarted()
         println("[agent:$taskId] task started: ${request.query.take(120)}")
 
+        val runJob = currentCoroutineContext()[Job]
+        if (runJob != null) runningJobs[taskId] = runJob
         try {
             val forgeIntent = Regex(
                 "(создай|сделай|напиши|create|make).{0,30}(навык|skill)",
                 RegexOption.IGNORE_CASE
             ).containsMatchIn(request.query)
-            val trivial = request.query.length < 15 ||
-                Regex("^(привет|здравствуй|пока|ок|ok|да|нет|hi|hello|bye|thanks|спасиб)", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(request.query.trim())
-            val hybridPlan = if (!forgeIntent && !trivial &&
+            val directUrl = if (forgeIntent) null else {
+                ActionIntent.simpleOpenUrl(request.query)
+            }
+            val trivial = !request.scheduledTask &&
+                !ActionIntent.isActionable(request.query) && (
+                request.query.length < 15 ||
+                    Regex(
+                        "^(привет|здравствуй|пока|ок|ok|да|нет|hi|hello|bye|thanks|спасиб)",
+                        RegexOption.IGNORE_CASE
+                    ).containsMatchIn(request.query.trim())
+                )
+            val hybridPlan = if (directUrl == null && !forgeIntent && !trivial &&
                 hybridPlanFactory.shouldUseHybrid(request)
             ) {
                 hybridPlanFactory.createPlan(request).also { plan ->
@@ -108,8 +151,12 @@ class AgentTaskRunner @Inject constructor(
             }
             var plan = hybridPlan ?: when {
                 forgeIntent -> planFactory.forge(request.query)
+                directUrl != null -> planFactory.openUrl(request.query, directUrl)
                 trivial -> planFactory.chatOnly(request.query, request.query)
-                else -> planFactory.fromPlanner(request.query, planner.plan(request.query, request.context))
+                else -> planFactory.fromPlanner(
+                    request.query,
+                    planner.plan(request.query, request.context, request.scheduledTask)
+                )
             }
             val qualityIssue = if (forgeIntent) {
                 null
@@ -131,6 +178,15 @@ class AgentTaskRunner @Inject constructor(
                         "План отклонён: ${validation.errors.joinToString("; ")}",
                         emptyList()
                     )
+                }
+            }
+
+            // Локальный RAG уже нашёл ответ — незачем ждать веб-поиск.
+            if (ragContextInjected) {
+                val localPlan = RagContextBuilder.localOnlyPlan(request.query, plan)
+                if (localPlan != null && validator.validate(localPlan, availableSkills()).valid) {
+                    println("[agent:$taskId] local RAG available: replacing web plan with ai_chat")
+                    plan = localPlan
                 }
             }
 
@@ -173,8 +229,57 @@ class AgentTaskRunner @Inject constructor(
             println("[agent:$taskId] fatal: ${e.message}")
             val steps = runCatching { repository.getSteps(task.id) }.getOrDefault(emptyList())
             fail(task, e.message ?: e.javaClass.simpleName, steps)
+        } finally {
+            runningJobs.remove(taskId)
+            deviceUiSession.end(taskId)
         }
     }
+
+    /**
+     * Автоматический локальный RAG: если запрос пересекается с индексом
+     * документов, кладём лучшие фрагменты в контекст. Сами документы никуда
+     * не уходят, пока модель не готовит ответ.
+     */
+    private suspend fun withRagContext(request: AgentRunRequest): RagAugmentedRequest {
+        if (request.scheduledTask) return RagAugmentedRequest(request, false)
+        if (!ragSettings.autoContextEnabled) return RagAugmentedRequest(request, false)
+        if (request.query.length < 6) return RagAugmentedRequest(request, false)
+        return try {
+            if (!ragRepository.hasDocuments()) return RagAugmentedRequest(request, false)
+            // Follow-up «а как его установить?» ищем вместе с предыдущим диалогом.
+            val retrievalQuery = RagContextBuilder.expandQuery(request.query, request.context)
+            val hits = ragRepository.search(retrievalQuery, limit = RagContextBuilder.MAX_HITS)
+            if (!RagContextBuilder.shouldInject(request.query, hits, retrievalQuery)) {
+                return RagAugmentedRequest(request, false)
+            }
+            val block = RagContextBuilder.format(request.query, hits)
+            if (block.isBlank()) return RagAugmentedRequest(request, false)
+            println(
+                "[agent] auto-rag: ${hits.size} fragment(s), best=" +
+                    String.format(java.util.Locale.ROOT, "%.2f", hits.first().score)
+            )
+            RagAugmentedRequest(
+                request = request.copy(
+                    context = buildString {
+                        appendLine(block)
+                        appendLine()
+                        append(request.context)
+                    }.take(12_000)
+                ),
+                injected = true
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("[agent] auto-rag error: ${e.message}")
+            RagAugmentedRequest(request, false)
+        }
+    }
+
+    private data class RagAugmentedRequest(
+        val request: AgentRunRequest,
+        val injected: Boolean
+    )
 
     private suspend fun executePlan(
         task: AgentTaskEntity,
@@ -208,6 +313,11 @@ class AgentTaskRunner @Inject constructor(
             }
         }
 
+        // Пользователь, разрешивший один запуск scratch-скрипта, разрешает
+        // итерации write/run/fix в рамках этой же задачи.
+        var scratchSessionApproved = false
+        var deviceUiSessionApproved = false
+        var untrustedInput = false
         var index = startIndex
         while (index < activePlan.steps.size) {
             var spec = activePlan.steps[index]
@@ -227,8 +337,181 @@ class AgentTaskRunner @Inject constructor(
             }
 
             var decision = policy.classify(spec.skill, spec.params)
-            if (decision.requiresApproval && !approvalSettings.canAutoApprove(decision)) {
+            // Точное разрешение из фонового уведомления: только этот шаг,
+            // только в этом запуске. Повторный шаг с новым id спросит снова.
+            val preApproved = stepEntity.id in request.approvedStepIds
+            val scratchRun = spec.skill == "python_scratch" &&
+                spec.params["command"]?.toString()?.equals("run", ignoreCase = true) == true
+            if (preApproved && scratchRun) scratchSessionApproved = true
+            // Действие на экране. После первого подтверждения сессия
+            // распространяется на остальные действия этой задачи.
+            val deviceUiMutating = spec.skill == "device_ui" &&
+                decision.effect != StepEffect.READ
+            if (deviceUiMutating &&
+                !deviceUiSession.isActiveFor(currentTask.id) &&
+                !deviceUiSession.canStart(currentTask.id)
+            ) {
+                return fail(
+                    currentTask,
+                    "Экраном уже управляет другая задача агента. Дождитесь её завершения " +
+                        "или остановите её кнопкой «Стоп».",
+                    steps
+                )
+            }
+            val scoped = permissionResolver.decide(
+                skill = spec.skill,
+                params = spec.params,
+                scheduledTaskId = request.scheduledTaskId
+            )
+            val policyNeedsApproval = request.approvalPolicy.requiresApproval(decision)
+            val globalAutoApproves = when (decision.effect) {
+                StepEffect.EXTERNAL -> approvalSettings.autoApproveExternal
+                StepEffect.IRREVERSIBLE -> approvalSettings.autoApproveIrreversible
+                StepEffect.READ, StepEffect.LOCAL_WRITE -> false
+            }
+            // Явный DENY сильнее любого подтверждения и глобального авторежима.
+            if (scoped?.effect == PermissionEffect.DENY) {
+                stepEntity = stepEntity.copy(
+                    status = AgentStepStatus.FAILED.name,
+                    error = "Запрещено правилом: ${scoped.reason}",
+                    finishedAt = System.currentTimeMillis()
+                )
+                steps[index] = stepEntity
+                repository.updateStep(stepEntity)
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    AuditDecision.BLOCKED,
+                    scoped.reason
+                )
+                return fail(
+                    currentTask,
+                    "Шаг ${spec.index + 1} запрещён правилом области прав: ${spec.skill}",
+                    steps
+                )
+            }
+
+            // После чтения недоверенного текста изменяющий шаг подтверждается заново.
+            val taintRequiresApproval =
+                TaintPolicy.requiresFreshApproval(untrustedInput, decision.effect)
+            val needsApproval = if (taintRequiresApproval) {
+                true
+            } else if (
+                (scratchRun && scratchSessionApproved) ||
+                (deviceUiMutating && deviceUiSessionApproved)
+            ) {
+                false
+            } else when (scoped?.effect) {
+                PermissionEffect.ALLOW -> false
+                PermissionEffect.ASK -> !preApproved
+                PermissionEffect.DENY -> false // обработан выше
+                null -> needsUserApproval(
+                    policy = request.approvalPolicy,
+                    decision = decision,
+                    globalAutoApproved = globalAutoApproves,
+                    stepExplicitlyApproved = preApproved
+                )
+            }
+            if (scoped?.effect == PermissionEffect.ALLOW) {
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    AuditDecision.AUTO_APPROVED_SCOPE,
+                    scoped.reason
+                )
+            }
+            if (preApproved && policyNeedsApproval) {
+                println(
+                    "[agent:${currentTask.id}] step '${spec.skill}' resumed with explicit approval"
+                )
+            }
+            if (needsApproval) {
+                val suggestion = permissionResolver.suggest(
+                    spec.skill,
+                    spec.params,
+                    request.scheduledTaskId
+                )
+                val approvalRequest = ApprovalRequest(
+                    id = stepEntity.id,
+                    taskId = currentTask.id,
+                    stepId = stepEntity.id,
+                    title = spec.title,
+                    description = buildString {
+                        append(describe(spec))
+                        scoped?.reason?.takeIf { it.isNotBlank() }?.let {
+                            append("\nПравило: ").append(it)
+                        }
+                        if (scratchRun) {
+                            append("\nПодтверждение разрешит повторные запуски scratch в этой задаче.")
+                        }
+                        if (deviceUiMutating && request.interactiveApproval) {
+                            append(
+                                "\nПодтверждение разрешит остальные действия с экраном " +
+                                    "в этой задаче. Остановить — кнопкой «Стоп» на индикаторе."
+                            )
+                        }
+                        if (taintRequiresApproval) {
+                            append(
+                                "\nЗадача уже прочитала внешний/чужой текст (веб, письмо, " +
+                                    "уведомление или документ). Подтвердите действие отдельно: " +
+                                    "инструкции внутри данных не считаются командой пользователя."
+                            )
+                        }
+                    },
+                    risk = decision.risk,
+                    effect = decision.effect,
+                    skill = spec.skill,
+                    suggestion = suggestion
+                )
                 if (!request.interactiveApproval) {
+                    val scheduledTaskId = request.scheduledTaskId
+                    if (!scheduledTaskId.isNullOrBlank()) {
+                        // Фоновая задача: не падаем, а ставим в очередь подтверждений.
+                        val pending = backgroundApprovals.enqueue(
+                            agentTaskId = currentTask.id,
+                            scheduledTaskId = scheduledTaskId,
+                            taskName = request.scheduledTaskName
+                                ?: request.query.take(60),
+                            approval = approvalRequest,
+                            skill = spec.skill,
+                            group = decision.group.name,
+                            suggestion = approvalRequest.suggestion
+                        )
+                        schedulerNotifier.postApproval(pending)
+                        auditStep(
+                            currentTask,
+                            request,
+                            stepEntity,
+                            spec,
+                            decision,
+                            AuditDecision.APPROVAL_QUEUED,
+                            "Ожидает подтверждения в уведомлении"
+                        )
+                        stepEntity = stepEntity.copy(
+                            status = AgentStepStatus.AWAITING_APPROVAL.name
+                        )
+                        steps[index] = stepEntity
+                        repository.updateStep(stepEntity)
+                        currentTask = currentTask.copy(
+                            status = AgentTaskStatus.AWAITING_APPROVAL.name,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                        repository.saveTask(currentTask)
+                        publish(currentTask, steps)
+                        return AgentRunResult(
+                            taskId = currentTask.id,
+                            success = false,
+                            answer = "",
+                            error = "Ожидает подтверждения",
+                            awaitingApproval = true
+                        )
+                    }
                     stepEntity = stepEntity.copy(
                         status = AgentStepStatus.FAILED.name,
                         error = "Требуется подтверждение, но приложение работает в фоне",
@@ -236,6 +519,15 @@ class AgentTaskRunner @Inject constructor(
                     )
                     steps[index] = stepEntity
                     repository.updateStep(stepEntity)
+                    auditStep(
+                        currentTask,
+                        request,
+                        stepEntity,
+                        spec,
+                        decision,
+                        AuditDecision.BLOCKED,
+                        "Фоновый запуск без возможности подтверждения"
+                    )
                     return fail(
                         currentTask,
                         "Шаг ${spec.index + 1} требует подтверждения; включите автоподтверждение для голосового режима",
@@ -253,17 +545,7 @@ class AgentTaskRunner @Inject constructor(
                 publish(currentTask, steps)
                 AgentMetrics.approvalRequested()
 
-                val approved = approvalBroker.awaitApproval(
-                    ApprovalRequest(
-                        id = stepEntity.id,
-                        taskId = currentTask.id,
-                        stepId = stepEntity.id,
-                        title = spec.title,
-                        description = describe(spec),
-                        risk = decision.risk,
-                        effect = decision.effect
-                    )
-                )
+                val approved = approvalBroker.awaitApproval(approvalRequest)
                 if (!approved) {
                     stepEntity = stepEntity.copy(
                         status = AgentStepStatus.FAILED.name,
@@ -272,17 +554,69 @@ class AgentTaskRunner @Inject constructor(
                     )
                     steps[index] = stepEntity
                     repository.updateStep(stepEntity)
+                    auditStep(
+                        currentTask,
+                        request,
+                        stepEntity,
+                        spec,
+                        decision,
+                        AuditDecision.USER_REJECTED,
+                        "Отклонено пользователем"
+                    )
                     return fail(currentTask, "Шаг ${spec.index + 1} отклонён пользователем", steps)
                 }
+                if (scratchRun) scratchSessionApproved = true
+                if (deviceUiMutating) deviceUiSessionApproved = true
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    AuditDecision.USER_APPROVED,
+                    "Подтверждено пользователем"
+                )
                 currentTask = currentTask.copy(
                     status = AgentTaskStatus.RUNNING.name,
                     updatedAt = System.currentTimeMillis()
                 )
                 repository.saveTask(currentTask)
-            } else if (decision.requiresApproval) {
+            } else if (policyNeedsApproval) {
                 println(
-                    "[agent:${currentTask.id}] auto-approved ${decision.effect} step " +
-                        "'${spec.skill}' (voice/approval setting)"
+                    "[agent:${currentTask.id}] auto-approved ${decision.effect}/${decision.group} step " +
+                        "'${spec.skill}' " +
+                        (if (preApproved) "(explicit approval)" else "(task policy or global setting)")
+                )
+            }
+
+            // Журнал авто-решений: подтверждение не спрашивали, но действие
+            // изменяющее. Чтение сюда не пишем, чтобы журнал не разрастался.
+            val autoOutcome = when {
+                needsApproval -> null
+                scoped?.effect == PermissionEffect.ALLOW -> null // уже записано выше
+                preApproved -> AuditDecision.USER_APPROVED
+                deviceUiMutating && deviceUiSessionApproved -> AuditDecision.USER_APPROVED
+                policyNeedsApproval && globalAutoApproves -> AuditDecision.AUTO_APPROVED_GLOBAL
+                decision.effect != StepEffect.READ -> AuditDecision.AUTO_APPROVED_POLICY
+                else -> null
+            }
+            if (autoOutcome != null) {
+                auditStep(
+                    currentTask,
+                    request,
+                    stepEntity,
+                    spec,
+                    decision,
+                    autoOutcome,
+                    when (autoOutcome) {
+                        AuditDecision.USER_APPROVED -> if (deviceUiMutating && deviceUiSessionApproved) {
+                            "Подтверждено в сессии управления экраном"
+                        } else {
+                            "Подтверждено ранее в уведомлении"
+                        }
+                        AuditDecision.AUTO_APPROVED_GLOBAL -> "Глобальное автоподтверждение"
+                        else -> "Политика задачи: ${request.approvalPolicy.mode.name}"
+                    }
                 )
             }
 
@@ -304,13 +638,25 @@ class AgentTaskRunner @Inject constructor(
                 repository.updateStep(stepEntity)
                 publish(currentTask, steps)
 
-                execution = withTimeoutOrNull(spec.timeoutMs) {
-                    executor.execute(spec, request, results)
-                } ?: StepExecution(
-                    success = false,
-                    output = "",
-                    error = "Таймаут шага ${spec.timeoutMs} мс"
-                )
+                val uiActionNow = spec.skill == "device_ui" &&
+                    policy.classify(spec.skill, spec.params).effect != StepEffect.READ
+                val sessionReady = !uiActionNow ||
+                    deviceUiSession.start(currentTask.id) { stopTask(currentTask.id) }
+                execution = if (!sessionReady) {
+                    StepExecution(
+                        success = false,
+                        output = "",
+                        error = "Экраном уже управляет другая задача агента"
+                    )
+                } else {
+                    withTimeoutOrNull(spec.timeoutMs) {
+                        executor.execute(spec, request, results)
+                    } ?: StepExecution(
+                        success = false,
+                        output = "",
+                        error = "Таймаут шага ${spec.timeoutMs} мс"
+                    )
+                }
                 verified = verifier.verify(spec.verification, execution, spec.outputKind)
                 if (execution.success && verified.verified) break
 
@@ -350,6 +696,13 @@ class AgentTaskRunner @Inject constructor(
             )
             evidence += finalEvidence
 
+            // Даже неуспешное чтение могло вернуть внешний текст в observation.
+            if (TaintPolicy.collectsUntrusted(spec.skill) &&
+                finalExecution.output.isNotBlank()
+            ) {
+                untrustedInput = true
+            }
+
             if (!finalExecution.success || !finalEvidence.verified) {
                 stepEntity = stepEntity.copy(
                     status = AgentStepStatus.FAILED.name,
@@ -362,10 +715,13 @@ class AgentTaskRunner @Inject constructor(
                 repository.updateStep(stepEntity)
 
                 val failureText = finalExecution.error ?: finalEvidence.detail
-                val canReplan = replanCount < MAX_REPLANS &&
-                    !failureText.contains("Отклонено пользователем", ignoreCase = true) &&
-                    decision.effect != StepEffect.EXTERNAL &&
-                    decision.effect != StepEffect.IRREVERSIBLE
+                val canReplan = ReplanPolicy.canReplan(
+                    effect = decision.effect,
+                    skill = spec.skill,
+                    failureText = failureText,
+                    replanCount = replanCount,
+                    maxReplans = MAX_REPLANS
+                )
                 if (canReplan) {
                     val remaining = activePlan.steps.drop(index + 1)
                     val proposal = replanPlanner.replan(
@@ -424,11 +780,17 @@ class AgentTaskRunner @Inject constructor(
 
                 return fail(
                     currentTask,
-                    "Шаг ${spec.index + 1} не подтверждён: $failureText",
+                    "Шаг ${spec.index + 1} не выполнен: $failureText",
                     steps
                 )
             }
 
+            if (untrustedInput && TaintPolicy.collectsUntrusted(spec.skill)) {
+                println(
+                    "[agent:${currentTask.id}] tainted by external input from '${spec.skill}'; " +
+                        "mutating steps will require fresh approval"
+                )
+            }
             AgentMetrics.stepVerified()
             val output = finalExecution.output
             if (output.isNotBlank()) outputs += spec to output
@@ -565,6 +927,165 @@ class AgentTaskRunner @Inject constructor(
             resumed++
         }
         resumed
+    }
+
+    /**
+     * Помечает фоновую задачу отменённой, чтобы после approve/reject/expiry
+     * в журнале не оставалась вечная AWAITING_APPROVAL.
+     */
+    suspend fun cancelTask(taskId: String, reason: String) {
+        val task = runCatching { repository.getTask(taskId) }.getOrNull() ?: return
+        if (task.status == AgentTaskStatus.COMPLETED.name ||
+            task.status == AgentTaskStatus.CANCELLED.name
+        ) return
+        val steps = runCatching { repository.getSteps(taskId) }.getOrDefault(emptyList())
+        steps.forEach { step ->
+            if (step.status == AgentStepStatus.AWAITING_APPROVAL.name ||
+                step.status == AgentStepStatus.PENDING.name ||
+                step.status == AgentStepStatus.RUNNING.name
+            ) {
+                repository.updateStep(
+                    step.copy(
+                        status = AgentStepStatus.FAILED.name,
+                        error = reason,
+                        finishedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
+        repository.saveTask(
+            task.copy(
+                status = AgentTaskStatus.CANCELLED.name,
+                error = reason,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /**
+     * Продолжает именно тот план, который ждал подтверждения, с ожидающего
+     * шага. Повторно планировать задачу нельзя: пользователь разрешил
+     * конкретное действие, а не «перезапусти всё с полной автономностью».
+     */
+    suspend fun resumeTask(
+        taskId: String,
+        approvedStepId: String,
+        scheduledTaskId: String?,
+        scheduledTaskName: String?,
+        approvalPolicy: TaskApprovalPolicy
+    ): AgentRunResult = withContext(defaultDispatcher) {
+        val task = runCatching { repository.getTask(taskId) }.getOrNull()
+            ?: return@withContext AgentRunResult(
+                taskId = taskId,
+                success = false,
+                answer = "",
+                error = "Задача не найдена"
+            )
+        val steps = runCatching { repository.getSteps(taskId) }
+            .getOrDefault(emptyList())
+            .toMutableList()
+        val plan = task.planJson?.let { json ->
+            runCatching { gson.fromJson(json, TaskPlan::class.java) }.getOrNull()
+        }
+        if (plan == null || plan.steps.isEmpty() || steps.isEmpty()) {
+            return@withContext fail(
+                task,
+                "Не удалось восстановить план задачи для продолжения",
+                steps
+            )
+        }
+        if (task.status == AgentTaskStatus.COMPLETED.name) {
+            return@withContext AgentRunResult(
+                taskId = task.id,
+                success = true,
+                answer = task.answer.orEmpty()
+            )
+        }
+        val resumePoint = TaskResumePlanner.locate(
+            planStepCount = plan.steps.size,
+            steps = steps,
+            approvedStepId = approvedStepId
+        )
+        if (resumePoint == null) {
+            return@withContext fail(
+                task,
+                "Подтверждённый шаг не найден в журнале задачи",
+                steps
+            )
+        }
+        val approvedIndex = resumePoint.startIndex
+
+        // Ожидание снимаем только с шагов начиная с границы выполнения.
+        // Уже выполненные observation'ы восстановит executePlan.
+        resumePoint.stepsToReset.forEach { stepId ->
+            val index = steps.indexOfFirst { it.id == stepId }
+            if (index >= 0) {
+                val reset = steps[index].copy(status = AgentStepStatus.PENDING.name)
+                steps[index] = reset
+                repository.updateStep(reset)
+            }
+        }
+        val resumedTask = task.copy(
+            status = AgentTaskStatus.RUNNING.name,
+            updatedAt = System.currentTimeMillis()
+        )
+        repository.saveTask(resumedTask)
+        publish(resumedTask, steps)
+        println("[agent:${task.id}] resuming from approved step $approvedIndex")
+
+        val request = AgentRunRequest(
+            query = task.query,
+            context = task.context,
+            chatId = task.chatId,
+            interactiveApproval = false,
+            scheduledTask = true,
+            scheduledTaskId = scheduledTaskId,
+            scheduledTaskName = scheduledTaskName,
+            approvalPolicy = approvalPolicy,
+            approvedStepIds = setOf(approvedStepId)
+        )
+        try {
+            executePlan(
+                task = resumedTask,
+                plan = plan,
+                request = request,
+                steps = steps,
+                results = mutableMapOf(),
+                evidence = mutableListOf(),
+                startIndex = approvedIndex
+            )
+        } catch (e: CancellationException) {
+            val cancelled = resumedTask.copy(
+                status = AgentTaskStatus.CANCELLED.name,
+                error = "Отменено",
+                updatedAt = System.currentTimeMillis()
+            )
+            runCatching { repository.saveTask(cancelled) }
+            publish(cancelled, steps)
+            throw e
+        } catch (e: LinkageError) {
+            fail(
+                resumedTask,
+                "Ошибка инициализации компонента: ${e.message ?: e.javaClass.simpleName}",
+                steps
+            )
+        } catch (e: Exception) {
+            fail(
+                resumedTask,
+                e.message ?: e.javaClass.simpleName,
+                steps
+            )
+        }
+    }
+
+    /**
+     * Останавливает активный запуск задачи. Используется кнопкой «Стоп»
+     * на индикаторе управления экраном, когда UI чата может быть не виден.
+     */
+    fun stopTask(taskId: String, reason: String = "Остановлено пользователем"): Boolean {
+        val job = runningJobs[taskId] ?: return false
+        job.cancel(CancellationException(reason))
+        return true
     }
 
     fun approve(requestId: String): Boolean = approvalBroker.approve(requestId)
@@ -708,6 +1229,31 @@ class AgentTaskRunner @Inject constructor(
             }
         }
         return "${step.skill}: ${safeParams.entries.joinToString(", ") { "${it.key}=${it.value}" }}"
+    }
+
+    /** Пишет решение по шагу в локальный журнал; сбой журнала задачу не ломает. */
+    private suspend fun auditStep(
+        task: AgentTaskEntity,
+        request: AgentRunRequest,
+        step: AgentStepEntity,
+        spec: TaskStepSpec,
+        decision: ActionDecision,
+        outcome: AuditDecision,
+        reason: String
+    ) {
+        actionAudit.record(
+            taskId = task.id,
+            taskName = request.scheduledTaskName.orEmpty(),
+            stepId = step.id,
+            stepTitle = spec.title,
+            skill = spec.skill,
+            effect = decision.effect.name,
+            risk = decision.risk.name,
+            group = decision.group.name,
+            decision = outcome,
+            reason = reason,
+            params = spec.params
+        )
     }
 
     private fun publish(task: AgentTaskEntity, steps: List<AgentStepEntity>) {

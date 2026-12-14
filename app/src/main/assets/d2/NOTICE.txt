@@ -1,0 +1,9 @@
+D2.js browser bundle
+Package: @d2lang/d2
+Version: 0.1.33
+License: Mozilla Public License 2.0 (MPL-2.0)
+Source: https://github.com/d2lang/d2/tree/master/d2js/js
+
+The file index.js is an unmodified copy of dist/browser/index.js from the
+published npm package. It contains the WebAssembly build of D2 and runs
+locally inside the app's WebView.

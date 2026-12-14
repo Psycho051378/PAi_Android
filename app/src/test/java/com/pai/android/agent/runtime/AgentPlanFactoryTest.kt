@@ -48,6 +48,112 @@ class AgentPlanFactoryTest {
     }
 
     @Test
+    fun `office document create uses document verification`() {
+        val plan = factory.fromPlanner(
+            goal = "создай excel",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "office",
+                        params = mapOf(
+                            "document" to mapOf(
+                                "operation" to "create",
+                                "format" to "xlsx",
+                                "content" to mapOf(
+                                    "sheets" to listOf(
+                                        mapOf("columns" to listOf("A"), "rows" to listOf(listOf("x")))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        assertEquals(
+            VerificationSpec.TYPE_DOCUMENT,
+            plan.steps.single().verification.type
+        )
+    }
+
+    @Test
+    fun `office document read stays a read step`() {
+        val plan = factory.fromPlanner(
+            goal = "прочитай excel",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "office",
+                        params = mapOf(
+                            "document" to mapOf(
+                                "operation" to "read",
+                                "format" to "xlsx",
+                                "path" to "a.xlsx"
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        assertEquals(StepEffect.READ, plan.steps.single().effect)
+        assertEquals(
+            VerificationSpec.TYPE_NON_EMPTY,
+            plan.steps.single().verification.type
+        )
+    }
+
+    @Test
+    fun `audio transcribe file gets a long timeout and text verification`() {
+        val plan = factory.fromPlanner(
+            goal = "сделай транскрипцию этой записи",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "audio",
+                        params = mapOf(
+                            "command" to "transcribe_file",
+                            "path" to "/storage/emulated/0/Android/data/com.pai.android/files/workspace/audio/a.m4a"
+                        )
+                    )
+                )
+            )
+        )
+        val step = plan.steps.single()
+        assertEquals("transcribe_file", step.params["command"])
+        assertEquals(StepEffect.EXTERNAL, step.effect)
+        assertEquals(RiskLevel.HIGH, step.risk)
+        assertEquals(600_000L, step.timeoutMs)
+        assertEquals(VerificationSpec.TYPE_NON_EMPTY, step.verification.type)
+    }
+
+    @Test
+    fun `deep research start verifies a report file`() {
+        val plan = factory.fromPlanner(
+            goal = "исследуй рынок",
+            plan = com.pai.android.agent.AgentPlan(
+                requiresPlanning = true,
+                steps = listOf(
+                    com.pai.android.agent.PlannerStep(
+                        skillName = "deep_research",
+                        params = mapOf(
+                            "action" to "start",
+                            "question" to "рынок",
+                            "formats" to listOf("md", "html")
+                        )
+                    )
+                )
+            )
+        )
+        assertEquals(
+            VerificationSpec.TYPE_DOCUMENT,
+            plan.steps.single().verification.type
+        )
+    }
+
+    @Test
     fun `ordinary fallback stays on legacy agent query`() {
         val plan = factory.fallbackFor(
             goal = "ответь на вопрос",

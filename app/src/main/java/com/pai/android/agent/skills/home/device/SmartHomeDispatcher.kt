@@ -3,6 +3,7 @@ package com.pai.android.agent.skills.home.device
 import com.pai.android.data.model.DeviceProtocol
 import com.pai.android.data.model.DeviceType
 import com.pai.android.data.model.SmartHomeDevice
+import com.pai.android.agent.skills.home.security.SecretCipher
 import com.pai.android.data.repository.SmartHomeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -27,7 +28,8 @@ import javax.inject.Singleton
 @Singleton
 class SmartHomeDispatcher @Inject constructor(
     private val repository: SmartHomeRepository,
-    private val router: DeviceControllerRouter
+    private val router: DeviceControllerRouter,
+    private val secretCipher: SecretCipher
 ) {
 
     companion object {
@@ -81,10 +83,13 @@ class SmartHomeDispatcher @Inject constructor(
         // случайный). Токен/протокол могли остаться на соседней записи.
         val device = resolveMiioTarget(found)
 
-        val controller = router.getController(device.protocol)
+        val viaMqtt = router.hasMqttBinding(device.ip)
+        val controller = router.getController(device.protocol, device.ip)
             ?: return "⚠️ ${device.displayName}: протокол ${device.protocol} не поддерживается"
 
-        if (!CapabilityRegistry.supportsAction(device, command.action)) {
+        // Явная MQTT-привязка задаёт контракт устройства: не отсекаем
+        // яркость/другие действия по паспорту сканера.
+        if (!viaMqtt && !CapabilityRegistry.supportsAction(device, command.action)) {
             return "⚠️ ${device.displayName}: не поддерживает действие ${actionLabel(command.action)}"
         }
 
@@ -297,7 +302,11 @@ class SmartHomeDispatcher @Inject constructor(
     suspend fun dispatch(query: String, networkId: String): String {
         val intent = ControlIntentParser.parse(query) ?: return controlParseError()
         val devices = repository.resolveIntent(networkId, intent.targetType, intent.targetName)
-        return dispatchIntent(intent, devices)
+        val targets = filterByRoom(intent, devices)
+        if (!intent.targetRoom.isNullOrBlank() && targets.isEmpty()) {
+            return roomNotFound(intent)
+        }
+        return dispatchIntent(intent, targets)
     }
 
     /**
@@ -309,7 +318,7 @@ class SmartHomeDispatcher @Inject constructor(
         val candidates = intent.targetType?.let { type ->
             devices.filter { it.deviceType == type }
         } ?: devices
-        val targets = if (intent.targetName.isNullOrBlank()) {
+        val named = if (intent.targetName.isNullOrBlank()) {
             candidates
         } else {
             candidates.filter {
@@ -317,7 +326,47 @@ class SmartHomeDispatcher @Inject constructor(
                     it.hostname.contains(intent.targetName, ignoreCase = true)
             }
         }
+        val targets = filterByRoom(intent, named)
+        if (!intent.targetRoom.isNullOrBlank() && targets.isEmpty()) {
+            return roomNotFound(intent)
+        }
         return dispatchIntent(intent, targets)
+    }
+
+    /**
+     * «Включи свет в коридоре» не должно включать весь дом. Если комната
+     * указана, оставляем только устройства с совпадающей комнатой.
+     */
+    private fun filterByRoom(
+        intent: ControlIntent,
+        devices: List<SmartHomeDevice>
+    ): List<SmartHomeDevice> {
+        val requested = RoomNameNormalizer.normalize(intent.targetRoom)
+        if (requested.isBlank()) return devices
+        return devices.filter { device ->
+            val group = RoomNameNormalizer.normalize(repository.deviceGroup(device))
+            if (group.isNotBlank()) {
+                group == requested
+            } else {
+                // Если комната не назначена, допускаем имя вроде
+                // «Лампа в коридоре» или «Лампа коридор».
+                val name = RoomNameNormalizer.normalize(
+                    "${device.displayName} ${device.hostname}"
+                )
+                name.contains(requested)
+            }
+        }
+    }
+
+    private fun roomNotFound(intent: ControlIntent): String {
+        val room = intent.targetRoom.orEmpty()
+        val typeMsg = when (intent.targetType) {
+            "LIGHT" -> "света"
+            "VACUUM" -> "пылесоса"
+            "HUMIDIFIER" -> "увлажнителя"
+            else -> "устройств"
+        }
+        return "❌ В комнате «$room» не найдено $typeMsg."
     }
 
     private fun controlParseError(): String =
@@ -344,7 +393,7 @@ class SmartHomeDispatcher @Inject constructor(
             return "⚠️ Найденные устройства не поддерживают управление (нет протокола)."
         }
         val actionable = manageable.filter {
-            CapabilityRegistry.supportsAction(it, intent.action)
+            router.hasMqttBinding(it.ip) || CapabilityRegistry.supportsAction(it, intent.action)
         }
         if (actionable.isEmpty()) {
             return "⚠️ Ни одно устройство не поддерживает действие ${actionLabel(intent.action)}."
@@ -353,7 +402,7 @@ class SmartHomeDispatcher @Inject constructor(
         val results = mutableListOf<String>()
         for (found in actionable) {
             val device = resolveMiioTarget(found)
-            val controller = router.getController(device.protocol)
+            val controller = router.getController(device.protocol, device.ip)
             if (controller == null) {
                 results.add("⚠️ ${device.displayName}: протокол ${device.protocol} не поддерживается")
                 continue
@@ -590,6 +639,8 @@ class SmartHomeDispatcher @Inject constructor(
         return try {
             val json = JSONObject(deviceConfig)
             json.optString("miio_token", null)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { secretCipher.decrypt(it) }
         } catch (e: Exception) {
             null
         }

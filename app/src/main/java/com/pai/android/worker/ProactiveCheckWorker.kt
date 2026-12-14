@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.pai.android.agent.ContextEngine
 import com.pai.android.agent.ProactiveTrigger
+import com.pai.android.agent.automation.GeofenceMonitor
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
@@ -26,10 +27,16 @@ class ProactiveCheckWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val contextEngine: ContextEngine,
-    private val proactiveTrigger: ProactiveTrigger
+    private val proactiveTrigger: ProactiveTrigger,
+    private val geofenceMonitor: GeofenceMonitor
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
+        // Геозоны — отдельный тип автоматизаций; они не зависят от
+        // проактивных подсказок и тихих часов.
+        runCatching { geofenceMonitor.checkOnce() }
+            .onSuccess { Log.i(TAG, "Geofence check: $it") }
+            .onFailure { Log.w(TAG, "Geofence check failed", it) }
         if (!proactiveTrigger.currentSettings().enabled) return Result.success()
         if (proactiveTrigger.isQuietNow()) return Result.success()
         return try {

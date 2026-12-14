@@ -24,6 +24,14 @@ class SkillTrustTest {
     }
 
     @Test
+    fun unsignedOldSkillRequiresReviewEvenIfPreviouslyEnabled() {
+        assertFalse(SkillTrust.localSkillEnabled(savedState = true, signatureState = null))
+        assertFalse(SkillTrust.localSkillEnabled(savedState = false, signatureState = true))
+        assertFalse(SkillTrust.localSkillEnabled(savedState = true, signatureState = false))
+        assertTrue(SkillTrust.localSkillEnabled(savedState = true, signatureState = true))
+    }
+
+    @Test
     fun verifyRejectsWrongOrMissingHash() {
         assertFalse(SkillTrust.verify(abcBytes, "deadbeef"))
         assertFalse(SkillTrust.verify(abcBytes, null))

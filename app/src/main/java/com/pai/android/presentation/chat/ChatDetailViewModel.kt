@@ -22,10 +22,13 @@ import com.pai.android.data.repository.SummaryRepository
 import com.pai.android.data.model.SummaryType
 import com.pai.android.data.memory.FactExtractionService
 import com.pai.android.data.memory.MemoryContextBuilder
+import com.pai.android.data.memory.RecentArtifactsFormatter
 import com.pai.android.data.memory.RecentDialogueFormatter
 import com.pai.android.data.processor.MessageProcessor
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.FileManager
+import com.pai.android.agent.audio.AudioRecorder
+import com.pai.android.agent.audio.AudioSkill
 import com.pai.android.agent.project.ProjectSessionStore
 import com.pai.android.agent.runtime.AgentRunRequest
 import com.pai.android.agent.runtime.AgentTaskRunner
@@ -120,11 +123,20 @@ class ChatDetailViewModel @Inject constructor(
     private val memoryContextBuilder: MemoryContextBuilder,
     private val factExtractionService: FactExtractionService,
     private val projectSessionStore: ProjectSessionStore,
-    private val fileManager: FileManager
+    private val fileManager: FileManager,
+    private val permissionStore: com.pai.android.agent.permissions.ScopedPermissionStore,
+    private val audioRecorder: AudioRecorder,
+    private val audioSkill: AudioSkill
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChatDetailState())
     val state: StateFlow<ChatDetailState> = _state.asStateFlow()
+
+    /** Активная запись звука — кнопка «Стоп» доступна прямо в чате. */
+    val audioRecording: StateFlow<AudioRecorder.Recording?> = audioRecorder.recordingState
+
+    /** Активная транскрипция встречи — тоже останавливается из чата. */
+    val audioMeeting: StateFlow<AudioSkill.MeetingUi?> = audioSkill.meetingUi
 
     private val chatId: String = savedStateHandle.get<String>("chatId") ?: ""
     
@@ -193,6 +205,31 @@ class ChatDetailViewModel @Inject constructor(
     /** Пользователь разрешил опасный шаг. */
     fun approveAgentStep() {
         _state.value.pendingApproval?.let { agentTaskRunner.approve(it.id) }
+    }
+
+    /**
+     * Разрешает шаг и сохраняет правило области, предложенное рантаймом.
+     * По умолчанию правило живёт 30 дней и привязано к задаче, если шаг
+     * пришёл из планировщика.
+     */
+    fun approveAgentStepAlways() {
+        val approval = _state.value.pendingApproval ?: return
+        val suggestion = approval.suggestion
+        if (suggestion != null) {
+            permissionStore.add(
+                domain = suggestion.domain,
+                resourcePattern = suggestion.resourcePattern,
+                actions = suggestion.actions,
+                effect = com.pai.android.agent.permissions.PermissionEffect.ALLOW,
+                label = suggestion.label,
+                taskId = suggestion.taskId,
+                expiresAt = suggestion.defaultExpiryMs?.let {
+                    System.currentTimeMillis() + it
+                },
+                priority = 20
+            )
+        }
+        agentTaskRunner.approve(approval.id)
     }
 
     /** Пользователь отклонил опасный шаг — задача завершится как CANCELLED/FAILED. */
@@ -400,7 +437,74 @@ class ChatDetailViewModel @Inject constructor(
     /**
      * Отменяет отправку и генерацию ответа.
      */
+    /** Останавливает запись из чата, не дожидаясь команды агенту. */
+    fun stopAudioRecording() {
+        val recording = audioRecorder.stop() ?: return
+        val file = java.io.File(recording.filePath)
+        val duration = System.currentTimeMillis() - recording.startedAt
+        val size = if (file.isFile) file.length() else 0L
+        viewModelScope.launch {
+            val message = Message.createAssistantMessage(
+                chatId = chatId,
+                content = "⏹ Запись остановлена\n📄 ${file.absolutePath}\n" +
+                    "⏱ ${duration / 1000} с · ${size / 1024} КБ"
+            )
+            chatRepository.addMessage(message)
+            attachFileToMessage(message, file)
+        }
+    }
+
+    /** Останавливает транскрипцию встречи и сохраняет заметки из чата. */
+    fun stopAudioMeeting() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val finish = audioSkill.stopMeetingFromUi() ?: return@launch
+            val enriched = runCatching {
+                audioSkill.enrichMeetingNote(finish.path, finish.language)
+            }.getOrNull()
+            val markdown = enriched ?: finish.markdown
+            val message = Message.createAssistantMessage(
+                chatId = chatId,
+                content = "📝 Заметки встречи сохранены: ${finish.path}\n" +
+                    "Фрагментов: ${finish.segments} · " +
+                    "${finish.durationMs / 1000} с" +
+                    (if (enriched != null) "\nПротокол добавлен в заметку." else "") +
+                    (if (markdown.isNotBlank()) "\n\n" + markdown.take(1_500) else "")
+            )
+            chatRepository.addMessage(message)
+            attachFileToMessage(message, java.io.File(finish.path))
+        }
+    }
+
+    /**
+     * Прикрепляет реальный файл к сообщению, созданному в обход агента
+     * (кнопки «Стоп»). Без этого в чате был только текст с путём и размером,
+     * но не было кликабельной карточки.
+     */
+    private suspend fun attachFileToMessage(message: Message, file: java.io.File) {
+        val resolved = com.pai.android.data.util.LocalFileResolver.resolve(
+            context,
+            file.absolutePath
+        ) ?: file.takeIf { it.isFile } ?: return
+        if (!resolved.isFile || resolved.length() <= 0) return
+        val attachment = Attachment.createLocalFileAttachment(
+            messageId = message.id,
+            fileName = resolved.name,
+            mimeType = guessMimeType(resolved.name),
+            localPath = resolved.absolutePath,
+            fileSize = resolved.length(),
+            type = getAttachType(resolved.name)
+        )
+        runCatching {
+            attachmentRepository.saveAttachmentsForMessage(message.id, listOf(attachment))
+        }
+    }
+
     fun cancelSending() {
+        // Задача могла быть запущена не из этого ViewModel (голос, планировщик):
+        // останавливаем сам рантайм, а не только текущую корутину отправки.
+        agentTaskRunner.activeTask.value
+            ?.takeIf { it.chatId == chatId }
+            ?.let { agentTaskRunner.stopTask(it.taskId) }
         sendMessageJob?.cancel()
         sendMessageJob = null
         sendJobScope.cancel()
@@ -1504,9 +1608,16 @@ class ChatDetailViewModel @Inject constructor(
                 chatHistory,
                 excludeMessageId = userMessage.id
             )
+            // Точные пути к файлам из предыдущих ответов: без этого
+            // «транскрибируй эту запись» превращалось в новую запись с микрофона.
+            val artifactsContext = RecentArtifactsFormatter.format(context, chatHistory)
             val context = buildString {
                 if (dialogueContext.isNotBlank()) {
                     appendLine(dialogueContext)
+                    appendLine()
+                }
+                if (artifactsContext.isNotBlank()) {
+                    appendLine(artifactsContext)
                     appendLine()
                 }
                 append(buildEnhancedContext(chatId, query))
@@ -1699,15 +1810,17 @@ class ChatDetailViewModel @Inject constructor(
             if (line.trimStart().startsWith("```")) { inCodeBlock = !inCodeBlock; continue }
             if (inCodeBlock) continue
             val trimmed = line.trimStart()
-            // Pattern 1: Lines with 📄/📂 markers (file listings)
-            if (trimmed.contains(docEmoji) || trimmed.contains(folderEmoji)) {
-                var s = trimmed
-                s = s.replace(Regex("^\\d+[.)]\\s*"), "")
-                s = s.replace(Regex("^[^\\x00-\\x7F]+"), "")
-                s = s.trim()
-                s = s.replace(Regex("[(][^)]+[)]\\s*$"), "").trim()
-                s = s.split(" ")[0].trim()
-                if (isValidFilePath(s)) refs.add(s)
+            // Любой путь с известным расширением, не только строки с 📄:
+            // так карточка появляется и у «Заметки сохранены: /…/meeting.md».
+            FILE_PATH_IN_TEXT.findAll(trimmed).forEach { match ->
+                val candidate = match.groupValues[1]
+                    .trim()
+                    .trimEnd('.', ',', ';', ')')
+                // Файл, который ещё пишется (например, начатая запись),
+                // имеет размер 0. Карточка «0 Б» ведёт в никуда — не создаём её.
+                if (isValidFilePath(candidate) && isExistingNonEmptyFile(candidate)) {
+                    refs.add(candidate)
+                }
             }
             // Pattern 2: "Содержимое файла 'filename.ext'" format
             if (trimmed.contains("\u0444\u0430\u0439\u043B\u0430")) {
@@ -1715,7 +1828,9 @@ class ChatDetailViewModel @Inject constructor(
                 val match = Regex("\u0027([^\u0027]+\\.[a-zA-Z0-9]+)\u0027").find(trimmed)
                 if (match != null) {
                     val fileName = match.groupValues[1]
-                    if (isValidFilePath(fileName)) refs.add(fileName)
+                    if (isValidFilePath(fileName) && isExistingNonEmptyFile(fileName)) {
+                        refs.add(fileName)
+                    }
                 }
             }
         }
@@ -1726,7 +1841,7 @@ class ChatDetailViewModel @Inject constructor(
         val knownExts = listOf("html","htm","txt","md","py","js","css",
             "json","xml","csv","pdf","doc","docx","xls","xlsx",
             "png","jpg","jpeg","gif","webp","svg","ico",
-            "mp3","mp4","wav","ogg","zip","tar","gz")
+            "mp3","mp4","wav","ogg","m4a","aac","flac","zip","tar","gz")
         val ext = s.substringAfterLast(".", "").lowercase()
         if (s.isNotBlank() && (s.contains("/") || s.contains("\\") || ext in knownExts)) {
             return true
@@ -1734,22 +1849,17 @@ class ChatDetailViewModel @Inject constructor(
         return false
     }
 
-private fun resolveWorkspaceFile(relativePath: String): java.io.File? {
-        try {
-            // Try getting workspace root via multiple methods
-            val root = context.getFilesDir()
-            val ws = java.io.File(root, "workspace")
-            val file = java.io.File(ws, relativePath)
-            if (file.isFile()) return file
-            // Try external files dir
-            val ext = context.getExternalFilesDir(null)
-            if (ext != null) {
-                val extFile = java.io.File(java.io.File(ext, "workspace"), relativePath)
-                if (extFile.isFile()) return extFile
-            }
-        } catch (_: Exception) {}
-        return null
-    }
+    private fun isExistingNonEmptyFile(path: String): Boolean =
+        resolveWorkspaceFile(path)?.let { it.isFile && it.length() > 0 } == true
+
+    /** Путь с известным расширением; пробелы внутри имени файла разрешены. */
+    private val FILE_PATH_IN_TEXT = Regex(
+        """((?:/|workspace/)?[^\s`<>"'](?:[^\n`<>"']*?)\.(?:m4a|mp3|wav|ogg|aac|flac|md|txt|pdf|docx|xlsx|pptx|csv|json|html|htm|zip|png|jpe?g|webp))""",
+        RegexOption.IGNORE_CASE
+    )
+
+private fun resolveWorkspaceFile(relativePath: String): java.io.File? =
+        com.pai.android.data.util.LocalFileResolver.resolve(context, relativePath)
 
 
     private fun findFileInWorkspace(wsRoot: java.io.File, fileName: String): java.io.File? {
@@ -1781,10 +1891,18 @@ private fun guessMimeType(fileName: String): String {
             "gif" -> "image/gif"
             "svg" -> "image/svg+xml"
             "pdf" -> "application/pdf"
-            "txt" -> "text/plain"
+            "txt", "log" -> "text/plain"
             "md" -> "text/markdown"
             "xml" -> "application/xml"
             "py" -> "text/x-python"
+            "m4a" -> "audio/mp4"
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "ogg", "opus" -> "audio/ogg"
+            "aac" -> "audio/aac"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
             "zip" -> "application/zip"
             else -> "application/octet-stream"
         }

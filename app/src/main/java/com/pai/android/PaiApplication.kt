@@ -41,6 +41,12 @@ class PaiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var memoryGraphRepository: dagger.Lazy<com.pai.android.data.graph.MemoryGraphRepository>
 
+    @Inject
+    lateinit var miioTokenMigration: dagger.Lazy<com.pai.android.agent.skills.home.security.MiioTokenMigration>
+
+    @Inject
+    lateinit var delegateSkill: dagger.Lazy<com.pai.android.agent.delegate.DelegateSkill>
+
 
     private var startedActivities = 0
 
@@ -108,6 +114,14 @@ class PaiApplication : Application(), Configuration.Provider {
         // Init Logger to capture println() into ring buffer
         com.pai.android.agent.Logger.init()
 
+        // Старые MiIO-токены лежали в JSON открытым текстом. Шифруем их
+        // в фоне; новые токены шифруются при сохранении.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { miioTokenMigration.get().migrate() }
+                .onSuccess { if (it > 0) android.util.Log.i("PaiApp", "MiIO tokens encrypted: $it") }
+                .onFailure { android.util.Log.w("PaiApp", "MiIO token migration failed", it) }
+        }
+
         // Ночная консолидация памяти: очередь фактов, TTL, очистка.
         try {
             com.pai.android.worker.MemoryConsolidationWorker.schedule(this)
@@ -123,6 +137,11 @@ class PaiApplication : Application(), Configuration.Provider {
             com.pai.android.worker.SchedulerWorker.schedule(this)
         } catch (e: Throwable) {
             android.util.Log.e("PaiApp", "Scheduler fallback scheduling failed", e)
+        }
+        // Незавершённые фоновые делегирования продолжаются через WorkManager.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            runCatching { delegateSkill.get().resumePendingJobs() }
+                .onFailure { android.util.Log.w("PaiApp", "Delegate resume failed", it) }
         }
 
         // Автостарт голосового сервиса, если включён в настройках

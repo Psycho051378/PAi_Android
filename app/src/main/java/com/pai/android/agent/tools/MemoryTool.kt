@@ -8,6 +8,9 @@ import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.model.PermanentMemory
 import com.pai.android.data.model.PermanentMemory.Companion.Scopes
 import com.pai.android.data.model.Message
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Инструмент для работы с памятью (фактами и дневными записями).
@@ -34,7 +37,7 @@ class MemoryTool constructor(
             "properties": {
                 "command": {
                     "type": "string",
-                    "enum": ["search_facts", "save_fact", "update_fact", "delete_fact", "get_fact", "search_daily", "summarize_period"],
+                    "enum": ["search_facts", "save_fact", "update_fact", "delete_fact", "get_fact", "search_daily", "summarize_period", "explain_fact", "history_fact", "restore_fact"],
                     "description": "Команда для выполнения"
                 },
                 "query": {
@@ -126,6 +129,9 @@ class MemoryTool constructor(
                 "update_fact", "update", "edit" -> executeUpdateFact(params)
                 "delete_fact", "forget", "remove" -> executeDeleteFact(params)
                 "get_fact", "get", "lookup" -> executeGetFact(params)
+                "explain_fact", "explain" -> executeExplainFact(params)
+                "history_fact", "history" -> executeHistoryFact(params)
+                "restore_fact", "restore" -> executeRestoreFact(params)
                 "search_daily" -> executeSearchDaily(params)
                 "summarize_period" -> executeSummarizePeriod(params)
                 else -> ToolResult.Error("Неизвестная команда: $command")
@@ -473,6 +479,122 @@ class MemoryTool constructor(
         }
     }
     
+    /** Прозрачность памяти: откуда факт, когда изменён, что было раньше. */
+    private suspend fun executeExplainFact(params: Map<String, Any>): ToolResult {
+        val fact = resolveFact(params)
+            ?: return ToolResult.Error("Факт не найден. Укажите id или category+key.")
+        val history = memoryRepository.getFactHistory(fact.category, fact.key, fact.scope)
+        val output = buildString {
+            appendLine("🧠 ${fact.key} = ${fact.value}")
+            appendLine("Категория: ${fact.category} · scope: ${fact.scope}")
+            appendLine("Статус: ${memoryStatusLabel(fact.status)} · уверенность: ${fact.confidence}")
+            appendLine("Создан: ${memoryDate(fact.createdAt)} · обновлён: ${memoryDate(fact.updatedAt)}")
+            if (fact.validUntil != null) {
+                appendLine("Действует до: ${memoryDate(fact.validUntil)}")
+            }
+            if (!fact.sourceChatId.isNullOrBlank()) {
+                appendLine("Источник: чат ${fact.sourceChatId}" +
+                    fact.sourceMessageId?.takeIf { it.isNotBlank() }?.let { ", сообщение $it" }.orEmpty())
+            }
+            if (!fact.extractorVersion.isNullOrBlank()) {
+                appendLine("Извлечено: ${fact.extractorVersion}")
+            }
+            if (!fact.supersedesId.isNullOrBlank()) {
+                appendLine("Заменяет версию: ${fact.supersedesId}")
+            }
+            appendLine("Версий в истории: ${history.size}")
+        }.trim()
+        return ToolResult.Success(
+            output = output,
+            data = fact.toMap() + mapOf(
+                "history_count" to history.size,
+                "goal_achieved" to true
+            )
+        )
+    }
+
+    private suspend fun executeHistoryFact(params: Map<String, Any>): ToolResult {
+        val category = getStringParam(params, "category")
+        val key = getStringParam(params, "key")
+        if (category.isBlank() || key.isBlank()) {
+            return ToolResult.Error("Для history_fact нужны category и key")
+        }
+        val scope = getStringParam(params, "scope").takeIf { it != "all" }
+        val history = memoryRepository.getFactHistory(category, key, scope)
+        if (history.isEmpty()) {
+            return ToolResult.Success(
+                output = "История факта пуста: $category/$key",
+                data = mapOf("count" to 0, "goal_achieved" to true)
+            )
+        }
+        val active = history.filter {
+            it.status == PermanentMemory.STATUS_CONFIRMED ||
+                it.status == PermanentMemory.STATUS_CANDIDATE
+        }.map { it.id }.toSet()
+        val output = buildString {
+            appendLine("🕘 История $category/$key — ${history.size} версий:")
+            history.forEach { fact ->
+                appendLine(
+                    "• [${if (fact.id in active) "АКТИВНА" else memoryStatusLabel(fact.status)}] " +
+                        "${memoryDate(fact.createdAt)} · ${fact.value.take(300)}"
+                )
+                appendLine(
+                    "  id=${fact.id} · ${fact.scope} · уверенность ${fact.confidence}" +
+                        fact.sourceChatId?.takeIf { it.isNotBlank() }?.let { " · чат $it" }.orEmpty()
+                )
+            }
+            append("Восстановить версию: restore_fact id=<id>")
+        }.trim()
+        return ToolResult.Success(
+            output = output,
+            data = mapOf(
+                "count" to history.size,
+                "versions" to history.map { it.toMap() },
+                "goal_achieved" to true
+            )
+        )
+    }
+
+    private suspend fun executeRestoreFact(params: Map<String, Any>): ToolResult {
+        val id = getStringParam(params, "id")
+        if (id.isBlank()) return ToolResult.Error("Для restore_fact нужен id версии")
+        val restored = memoryRepository.restoreFactVersion(id)
+            ?: return ToolResult.Error("Версия факта не найдена: $id")
+        return ToolResult.Success(
+            output = "↩️ Восстановлена версия ${restored.id}: " +
+                "${restored.key} = ${restored.value}\n" +
+                "Другие активные версии этого ключа помечены как superseded.",
+            data = restored.toMap() + mapOf("goal_achieved" to true)
+        )
+    }
+
+    private suspend fun resolveFact(params: Map<String, Any>): PermanentMemory? {
+        val id = getStringParam(params, "id")
+        if (id.isNotBlank()) {
+            return memoryRepository.getPermanentFact(id)
+        }
+        val category = getStringParam(params, "category")
+        val key = getStringParam(params, "key")
+        if (category.isBlank() || key.isBlank()) return null
+        val scope = getStringParam(params, "scope").takeIf { it != "all" }
+        return memoryRepository.findFactForEdit(category, key, scope)
+            ?: memoryRepository.getFactHistory(category, key, scope).firstOrNull()
+    }
+
+    private fun memoryStatusLabel(status: String): String = when (status) {
+        PermanentMemory.STATUS_CONFIRMED -> "подтверждён"
+        PermanentMemory.STATUS_CANDIDATE -> "кандидат"
+        PermanentMemory.STATUS_REJECTED -> "отклонён"
+        PermanentMemory.STATUS_SUPERSEDED -> "заменён"
+        PermanentMemory.STATUS_EXPIRED -> "истёк"
+        else -> status
+    }
+
+    private fun memoryDate(timestamp: Long?): String =
+        timestamp?.takeIf { it > 0 }?.let {
+            SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(it))
+        } ?: "неизвестно"
+
     private suspend fun executeSearchDaily(params: Map<String, Any>): ToolResult {
         val query = getStringParam(params, "query")
         val limit = params["limit"] as? Int ?: 10

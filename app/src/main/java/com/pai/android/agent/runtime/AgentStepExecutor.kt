@@ -30,7 +30,8 @@ class AgentStepExecutor @Inject constructor(
     private val hybridGateway: HybridModelGateway,
     private val outputClassifier: AgentOutputClassifier,
     private val projectCoordinator: ProjectCoordinator,
-    private val projectTestCoordinator: ProjectTestCoordinator
+    private val projectTestCoordinator: ProjectTestCoordinator,
+    private val egressSettings: com.pai.android.agent.security.EgressSettings
 ) {
 
     suspend fun execute(
@@ -38,6 +39,13 @@ class AgentStepExecutor @Inject constructor(
         request: AgentRunRequest,
         results: Map<String, String>
     ): StepExecution {
+        if (!egressSettings.allows(step.skill)) {
+            return StepExecution(
+                success = false,
+                output = "",
+                error = "Сетевые навыки отключены в настройках подтверждений: ${step.skill}"
+            )
+        }
         val params = ToolCommandAliases.normalize(
             step.skill,
             AgentVariableResolver.resolve(step.params, results)
@@ -53,7 +61,7 @@ class AgentStepExecutor @Inject constructor(
                     "project_test" -> executeProjectTest(params, request)
                     "ai_chat" -> executeChat(step, params, request)
                     "agent_query" -> executeLegacy(step, params, request)
-                    else -> executeSkill(step.skill, params)
+                    else -> executeSkill(step.skill, params, request)
                 }
             }
         } catch (e: CancellationException) {
@@ -423,6 +431,14 @@ class AgentStepExecutor @Inject constructor(
                 appendLine()
                 append(AgentStructuredOutput.instruction(expected))
             }
+            if (request.scheduledTask) {
+                appendLine()
+                append(
+                    "Это запланированная задача, а не новый чат-запрос. " +
+                        "Верни только готовый результат для пользователя. " +
+                        "Не создавай новых задач в планировщике и не выводи tool-call/DSML/код."
+                )
+            }
             if (AppHelpCatalog.looksLikeHelpQuery(request.query)) {
                 appendLine()
                 append(AppHelpCatalog.compactPrompt(java.util.Locale.getDefault().language))
@@ -666,16 +682,24 @@ class AgentStepExecutor @Inject constructor(
 
     private suspend fun executeSkill(
         skillName: String,
-        params: Map<String, Any>
+        params: Map<String, Any>,
+        request: AgentRunRequest
     ): StepExecution {
+        // External-навыку всегда доступен исходный запрос: планировщик мог
+        // подставить пример/тестовый input из описания вместо реального текста.
+        val effectiveParams = if (skillName.startsWith("ext_")) {
+            params + ("_original_query" to request.query)
+        } else {
+            params
+        }
         val directSkill = skillRegistry.getSkill(skillName)
         if (directSkill != null) {
-            return mapSkillResult(directSkill.execute(params))
+            return mapSkillResult(directSkill.execute(effectiveParams))
         }
 
         val tool = toolRegistry.getTool(skillName)
         if (tool != null) {
-            return mapSkillResult(ToolSkillAdapter(tool).execute(params))
+            return mapSkillResult(ToolSkillAdapter(tool).execute(effectiveParams))
         }
 
         return StepExecution(

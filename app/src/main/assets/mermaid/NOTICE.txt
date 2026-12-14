@@ -1,0 +1,8 @@
+Mermaid
+Package: mermaid
+Version: 11.4.1
+License: MIT
+Source: https://github.com/mermaid-js/mermaid
+
+The file mermaid.min.js is an unmodified dist bundle from the published
+npm package. It runs locally inside the app's WebView.

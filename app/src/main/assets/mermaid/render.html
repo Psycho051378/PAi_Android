@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; }
+  </style>
+  <script src="mermaid.min.js"></script>
+</head>
+<body>
+<script>
+  async function renderMermaid(code, dark) {
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: dark ? 'dark' : 'default',
+        fontFamily: 'sans-serif'
+      });
+      const result = await mermaid.render('pai-mermaid-' + Date.now(), code);
+      PaiMermaid.onResult(result.svg);
+    } catch (e) {
+      PaiMermaid.onError(String((e && e.message) || e));
+    }
+  }
+</script>
+</body>
+</html>

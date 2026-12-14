@@ -97,6 +97,8 @@ object ScheduleCalculator {
         now: Long,
         zone: TimeZone = TimeZone.getDefault()
     ): Long? {
+        // Retry важнее обычного расписания: сначала повторяем упавший запуск.
+        if (task.nextRetryAt > 0) return task.nextRetryAt
         if (task.isInterval) {
             val base = task.lastRunAt.takeIf { it > 0 }
                 ?: task.createdAt.takeIf { it > 0 }
@@ -118,6 +120,8 @@ object ScheduleCalculator {
         zone: TimeZone = TimeZone.getDefault()
     ): Boolean {
         if (!task.enabled) return false
+        // Пока висит фоновое подтверждение, не запускаем задачу ещё раз.
+        if (task.lastStatus == "AWAITING_APPROVAL") return false
         val next = nextRunAt(task, now, zone) ?: return false
         return next <= now
     }
@@ -129,6 +133,7 @@ object ScheduleCalculator {
         zone: TimeZone = TimeZone.getDefault()
     ): Boolean {
         if (task.isInterval) return false
+        if (task.nextRetryAt > 0) return false
         val rules = parse(task.cronExpression)
         if (rules.isEmpty() || rules.any { it !is Rule.OneTime }) return false
         return nextRunAt(task, now, zone) == null

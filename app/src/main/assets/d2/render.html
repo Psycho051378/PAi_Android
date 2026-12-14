@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; }
+  </style>
+</head>
+<body>
+<script type="module">
+  import { D2 } from './index.js';
+
+  const d2 = new D2();
+
+  window.renderD2 = async function (code, dark) {
+    try {
+      const compiled = await d2.compile(code, {
+        themeID: dark ? 4 : 0,
+        sketch: false
+      });
+      const svg = await d2.render(compiled.diagram, compiled.renderOptions);
+      PaiD2.onResult(svg);
+    } catch (e) {
+      PaiD2.onError(String((e && e.message) || e));
+    }
+  };
+  window.paiReady = true;
+</script>
+</body>
+</html>

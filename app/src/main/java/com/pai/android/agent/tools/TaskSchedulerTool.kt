@@ -4,6 +4,9 @@ import com.pai.android.agent.BaseAgentTool
 import com.pai.android.agent.ScheduledTask
 import com.pai.android.agent.TaskScheduler
 import com.pai.android.agent.ToolResult
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,8 +33,10 @@ class TaskSchedulerTool @Inject constructor(
         - task_id: task ID (for remove, run_now)
         - task_name: task name (for add)
         - task_prompt: what the task does (for add). For email monitoring use 'watch:from=EMAIL' 
-        - task_time: time in HH:MM format (for add). Optional if interval is set.
-        - interval: repeat every N minutes (for add). Use with watch:from= in task_prompt.
+        - task_time: time in HH:MM format (for add). Optional if interval/delay is set.
+        - delay_minutes: run once after N minutes (for add). Use for "через 3 минуты", "in 10 minutes".
+        - interval: repeat every N minutes (for add). Use only for recurring "каждые N минут"/"every N minutes".
+        - approval_mode: ASK_EVERY | BALANCED | FULL_AUTO (for add). FULL_AUTO is explicit autonomy for this task.
           Example: interval=5, task_prompt="watch:from=user@mail.com" checks email every 5 min.
     """.trimIndent()
 
@@ -58,7 +63,16 @@ class TaskSchedulerTool @Inject constructor(
                 },
                 "task_time": {
                     "type": "string",
-                    "description": "Время запуска в формате HH:MM, например 09:00 (для add). Если указан interval — необязательно"
+                    "description": "Время запуска в формате HH:MM, например 09:00 (для add). Если указан interval/delay — необязательно"
+                },
+                "delay_minutes": {
+                    "type": "integer",
+                    "description": "Выполнить ОДИН раз через N минут (для add). Используй для «через 3 минуты», «in 10 minutes». Не путай с interval (повтор)."
+                },
+                "approval_mode": {
+                    "type": "string",
+                    "enum": ["ASK_EVERY", "BALANCED", "FULL_AUTO"],
+                    "description": "Политика подтверждений для задачи: ASK_EVERY — спрашивать перед изменениями, BALANCED — чтение/локальная запись авто, FULL_AUTO — полная автономность."
                 },
                 "task_cron": {
                     "type": "string",
@@ -87,7 +101,12 @@ class TaskSchedulerTool @Inject constructor(
             // Если command == имени инструмента - LLM передала tool name, определяем action по params
             // Определяем, есть ли task-параметры (add/remove/list)
             val hasTaskParams = params.any { (k, _) -> k.startsWith("task_") }
-            val hasAddParams = params.containsKey("task_time") || params.containsKey("task_cron") || (params.containsKey("task_prompt") && params.containsKey("task_name"))
+            val hasAddParams = params.containsKey("task_time") ||
+                params.containsKey("task_cron") ||
+                params.containsKey("delay_minutes") ||
+                params.containsKey("task_delay_minutes") ||
+                params.containsKey("after_minutes") ||
+                (params.containsKey("task_prompt") && params.containsKey("task_name"))
             val hasRemoveParams = params.containsKey("task_id") || params.containsKey("task_name")
 
             val explicitAction = params["action"] as? String ?: params["task_action"] as? String
@@ -147,6 +166,11 @@ class TaskSchedulerTool @Inject constructor(
     private fun executeAdd(params: Map<String, Any>): ToolResult {
         val name = params["task_name"] as? String ?: return ToolResult.Error("Укажите название задачи (task_name)")
         val prompt = params["task_prompt"] as? String ?: name  // если нет промпта, используем название
+        val approvalMode = (params["approval_mode"] as? String)
+            ?.trim()
+            ?.uppercase()
+            ?.takeIf { it in setOf("ASK_EVERY", "BALANCED", "FULL_AUTO") }
+            ?: "BALANCED"
         
         // Интервальная задача (email watch) — каждые N минут
         fun intParam(vararg keys: String): Int? {
@@ -163,6 +187,29 @@ class TaskSchedulerTool @Inject constructor(
             return ToolResult.Error("Интервал должен быть от 0 до 10080 минут")
         }
 
+        // Одноразовый запуск через N минут. Это НЕ interval: задача
+        // выполняется один раз и удаляется после успеха.
+        val delayMinutes = intParam("delay_minutes", "task_delay_minutes", "after_minutes") ?: 0
+        if (delayMinutes > 0) {
+            val runAt = System.currentTimeMillis() + delayMinutes.coerceAtLeast(1) * 60_000L
+            val cron = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(runAt))
+            val task = ScheduledTask(
+                id = "once_${System.currentTimeMillis()}",
+                name = name,
+                prompt = prompt,
+                cronExpression = cron,
+                intervalMinutes = 0,
+                approvalMode = approvalMode
+            )
+            taskScheduler.addTask(task)
+            val whenLabel = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(runAt))
+            return ToolResult.Success(
+                output = "✅ Задача '${task.name}' создана на $whenLabel (через $delayMinutes мин). " +
+                    "После выполнения она удалится.",
+                data = mapOf("task_id" to task.id, "delay_minutes" to delayMinutes, "goal_achieved" to true)
+            )
+        }
+
         if (interval > 0) {
             val id = "watch_${System.currentTimeMillis()}"
             // prompt может быть email'ом от AI или уже содержать watch:from=
@@ -173,11 +220,12 @@ class TaskSchedulerTool @Inject constructor(
                 else -> prompt
             }
             val task = ScheduledTask(
-                id = id, 
-                name = name, 
-                prompt = watchPrompt, 
-                cronExpression = "", 
-                intervalMinutes = interval
+                id = id,
+                name = name,
+                prompt = watchPrompt,
+                cronExpression = "",
+                intervalMinutes = interval,
+                approvalMode = approvalMode
             )
             taskScheduler.addTask(task)
             return ToolResult.Success(
@@ -207,7 +255,13 @@ class TaskSchedulerTool @Inject constructor(
         }
 
         val id = "task_${System.currentTimeMillis()}_${name.filter { it.isLetterOrDigit() }.take(20)}"
-        val task = ScheduledTask(id = id, name = name, prompt = prompt, cronExpression = cron)
+        val task = ScheduledTask(
+            id = id,
+            name = name,
+            prompt = prompt,
+            cronExpression = cron,
+            approvalMode = approvalMode
+        )
         taskScheduler.addTask(task)
 
         return ToolResult.Success(

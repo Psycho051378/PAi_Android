@@ -9,6 +9,7 @@ import com.pai.android.agent.LocalToolDescriptions
 import com.pai.android.agent.SkillRegistry
 import com.pai.android.agent.SkillResult
 import com.pai.android.agent.SmartRouter
+import com.pai.android.agent.ToolNamePolicy
 import com.pai.android.data.model.AiProvider
 import com.pai.android.data.model.AiResponse
 import com.pai.android.data.model.Attachment
@@ -284,7 +285,8 @@ class AiRepository @Inject constructor(
             }
             val effectiveTemperature = if (settings.useCustomParams && settings.temperature != null) settings.temperature else 0.7
             val effectiveTopP = if (settings.useCustomParams) settings.topP else null
-            val logTools = if (tools != null) "tools=${tools.size}defs" else "no tools"
+            val safeTools = ToolNamePolicy.validTools(tools)
+            val logTools = if (safeTools != null) "tools=${safeTools.size}defs" else "no tools"
             val request = com.pai.android.data.network.model.ChatRequest(
                 model = modelOverride ?: settings.getEffectiveModel(),
                 messages = managedMessages,
@@ -292,7 +294,7 @@ class AiRepository @Inject constructor(
                 topP = effectiveTopP,
                 maxTokens = maxTokens,
                 thinking = thinkingParam,
-                tools = tools,
+                tools = safeTools,
                 toolChoice = toolChoice
             )
             
@@ -538,7 +540,8 @@ class AiRepository @Inject constructor(
             }
             val effectiveTemperature = if (settings.useCustomParams && settings.temperature != null) settings.temperature else 0.7
             val effectiveTopP = if (settings.useCustomParams) settings.topP else null
-            val logTools = if (tools != null) "tools=${tools.size}defs" else "no tools"
+            val safeTools = ToolNamePolicy.validTools(tools)
+            val logTools = if (safeTools != null) "tools=${safeTools.size}defs" else "no tools"
             val request = com.pai.android.data.network.model.ChatRequest(
                 model = modelOverride ?: settings.getEffectiveModel(),
                 messages = managedMessages,
@@ -546,7 +549,7 @@ class AiRepository @Inject constructor(
                 topP = effectiveTopP,
                 maxTokens = maxTokens,
                 thinking = thinkingParam,
-                tools = tools,
+                tools = safeTools,
                 toolChoice = toolChoice
             )
             
@@ -715,9 +718,12 @@ class AiRepository @Inject constructor(
             val userMessage = messages.lastOrNull { it.role == MessageRole.USER }
             val prompt = userMessage?.content ?: "..."
             val imageCount = attachments.count { it.type == AttachmentType.IMAGE }
-            
-            // ReAct-режим: только текст, с инструментами
-            val useReAct = imageCount == 0 && localAiInteraction.isLoaded() && !plainCompletion
+            val audioCount = attachments.count { it.type == AttachmentType.AUDIO }
+
+            // ReAct-режим: только текст, с инструментами. Аудио и изображения
+            // уходят в мультимодальный Conversation, а не в текстовый ReAct.
+            val useReAct = imageCount == 0 && audioCount == 0 &&
+                localAiInteraction.isLoaded() && !plainCompletion
             
             val result: Result<String> = if (useReAct) {
                 println("🔧 LocalReAct: запуск с инструментами для '$modelName'...")
@@ -776,6 +782,26 @@ class AiRepository @Inject constructor(
                                     "Error: ${e.message}"
                                 }
                             }
+                        } else if (name.equals("alarm", ignoreCase = true)) {
+                            val alarmSkill = skillRegistry.getSkill("alarm")
+                            if (alarmSkill == null) {
+                                "Error: alarm skill is not registered"
+                            } else {
+                                try {
+                                    val anyArgs = args.mapValues { it.value as Any }.toMutableMap()
+                                    if ((anyArgs["command"] as? String).isNullOrBlank()) {
+                                        anyArgs["command"] = "show"
+                                    }
+                                    when (val result = alarmSkill.execute(anyArgs)) {
+                                        is SkillResult.Success -> result.message
+                                        is SkillResult.Error -> "Error: ${result.message}"
+                                        is SkillResult.ConfirmationRequired ->
+                                            "Confirmation needed: ${result.question}"
+                                    }
+                                } catch (e: Exception) {
+                                    "Error: ${e.message}"
+                                }
+                            }
                         } else if (name.equals("app_help", ignoreCase = true)) {
                             val helpSkill = skillRegistry.getSkill("app_help")
                             if (helpSkill == null) {
@@ -799,13 +825,39 @@ class AiRepository @Inject constructor(
                                     "Error: ${e.message}"
                                 }
                             }
+                        } else if (name.equals("rag", ignoreCase = true)) {
+                            val ragSkill = skillRegistry.getSkill("rag")
+                            if (ragSkill == null) {
+                                "Error: rag skill is not registered"
+                            } else {
+                                try {
+                                    val anyArgs = args.mapValues { it.value as Any }.toMutableMap()
+                                    if ((anyArgs["command"] as? String).isNullOrBlank()) {
+                                        anyArgs["command"] = "rag_search"
+                                    }
+                                    if ((anyArgs["query"] as? String).isNullOrBlank()) {
+                                        anyArgs["query"] = prompt
+                                    }
+                                    when (val result = ragSkill.execute(anyArgs)) {
+                                        is SkillResult.Success -> result.message
+                                        is SkillResult.Error -> "Error: ${result.message}"
+                                        is SkillResult.ConfirmationRequired ->
+                                            "Confirmation needed: ${result.question}"
+                                    }
+                                } catch (e: Exception) {
+                                    "Error: ${e.message}"
+                                }
+                            }
                         } else {
                             "Error: unknown tool '$name'. Available: ${LocalToolDescriptions.ALLOWED_TOOL_NAMES.joinToString(", ")}"
                         }
                     }
                 )
             } else {
-                println("Генерация на локальной $modelName (изображений: $imageCount)...")
+                println(
+                    "Генерация на локальной $modelName " +
+                        "(изображений: $imageCount, аудио: $audioCount)..."
+                )
                 localAiInteraction.generate(
                     prompt = prompt,
                     systemPrompt = systemPrompt,

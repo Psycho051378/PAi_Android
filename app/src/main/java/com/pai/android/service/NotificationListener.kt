@@ -16,6 +16,7 @@ import com.pai.android.data.repository.AiRepository
 import com.pai.android.agent.DecisionEngine
 import com.pai.android.agent.ContextEngine
 import com.pai.android.agent.ProactiveTrigger
+import com.pai.android.agent.automation.AutomationEngine
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,9 @@ class NotificationListener : NotificationListenerService() {
 
     @Inject
     lateinit var proactiveNotifier: ProactiveNotifier
+
+    @Inject
+    lateinit var automationEngine: AutomationEngine
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var isConnected = false
@@ -112,6 +116,14 @@ class NotificationListener : NotificationListenerService() {
 
         val isGroup = (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
         val group = notification.group
+        val callKind = NotificationEvent.detectCallKind(
+            category = category,
+            callType = extras.getInt(
+                NotificationEvent.EXTRA_CALL_TYPE,
+                Int.MIN_VALUE
+            ).takeIf { it != Int.MIN_VALUE },
+            hasFullScreenIntent = notification.fullScreenIntent != null
+        )
 
         val event = NotificationEvent(
             id = sbn.id,
@@ -124,12 +136,22 @@ class NotificationListener : NotificationListenerService() {
             timestamp = sbn.postTime,
             isGroup = isGroup,
             groupKey = group,
-            priority = priority
+            priority = priority,
+            callKind = callKind
         )
 
         val result = processEvent(event)
         if (result.shouldNotifyAgent) notifyAgent(event)
         if (result.shouldStore) storeEvent(event)
+        scope.launch {
+            runCatching {
+                automationEngine.onEvent(
+                    trigger = "notification",
+                    source = packageName,
+                    text = "${title.orEmpty()} ${text.orEmpty()}".trim()
+                )
+            }
+        }
 
         Log.d(TAG, "📬 $packageName: ${title ?: ""} — ${text?.take(50) ?: ""}")
     }
@@ -151,6 +173,16 @@ class NotificationListener : NotificationListenerService() {
         if (!proactive.enabled || !proactive.forwardNotifications) return
         if (proactiveTrigger.isQuietNow()) return
         if (!proactive.allowsNotificationPackage(event.packageName)) return
+
+        // Активный звонок уже показан системой. CallStyle не различает
+        // исходящий и принятый входящий, поэтому AI-пересказ только путает
+        // направление. Уведомление при этом остаётся в буфере контекста.
+        if (event.callKind == NotificationEvent.CallKind.ONGOING ||
+            event.callKind == NotificationEvent.CallKind.SCREENING
+        ) {
+            Log.d(TAG, "⏭️ Skip proactive notification for ${event.callKind} call")
+            return
+        }
 
         // Защита от рекурсии и спама
         val now = System.currentTimeMillis()
@@ -175,6 +207,9 @@ class NotificationListener : NotificationListenerService() {
                         "- Meeting/event → remind user with details\n" +
                         "- Message from person → brief summary\n" +
                         "- Code/OTP → confirm silently\n" +
+                        "- Call notifications → use only the provided Call type. " +
+                        "Never infer incoming/outgoing from a contact name; " +
+                        "if the type is unknown, say just 'call' without direction\n" +
                         "If no action needed, reply EXACTLY: 'Everything is fine' (English). " +
                         "Otherwise reply in user's language.",
                     memoryContext = ""
@@ -212,7 +247,23 @@ class NotificationListener : NotificationListenerService() {
      */
     private fun buildProactivePrompt(event: NotificationEvent): String {
         val importance = event.guessImportance()
+        val callKind = event.callKind
+        val callDetail = when (callKind) {
+            NotificationEvent.CallKind.INCOMING ->
+                "Call type: INCOMING (from the system). Report it as an incoming call."
+            NotificationEvent.CallKind.MISSED ->
+                "Call type: MISSED (from the system). Report it as a missed call."
+            NotificationEvent.CallKind.ONGOING ->
+                "Call type: ONGOING. Direction is unknown; do not say incoming or outgoing."
+            NotificationEvent.CallKind.SCREENING ->
+                "Call type: SCREENING. Direction is unknown; do not say incoming or outgoing."
+            NotificationEvent.CallKind.UNKNOWN ->
+                "Call type: UNKNOWN. Do not say incoming or outgoing unless the title/text says so."
+            null -> ""
+        }
         val criticalDetail = when {
+            // Звонок уже покрыт callDetail; не подсказываем модели банковский сценарий.
+            callKind != null -> ""
             importance == NotificationEvent.Importance.CRITICAL ->
                 "\nThis is CRITICAL (banking, payment, security). Consider checking email for balance."
             importance == NotificationEvent.Importance.HIGH ->
@@ -224,15 +275,23 @@ class NotificationListener : NotificationListenerService() {
             event.title?.let { appendLine("Title: $it") }
             event.text?.let { appendLine("Text: $it") }
             appendLine("Importance: $importance")
-            append(criticalDetail)
-            appendLine()
+            if (callDetail.isNotEmpty()) appendLine(callDetail)
+            appendLine(criticalDetail)
             appendLine()
             appendLine("Analyze this notification and decide:")
             appendLine("- Payment/charge → check email for balance, report to user")
             appendLine("- Meeting/event → remind user with details")
             appendLine("- Message from person → brief summary")
             appendLine("- Code/OTP → confirm receipt silently")
-            appendLine("- CRITICAL notification → take action (check balance, etc)")
+            if (callKind == null) {
+                appendLine("- CRITICAL notification → take action (check balance, etc)")
+            }
+            if (callKind != null) {
+                appendLine(
+                    "- Call notification → use only the Call type above; " +
+                        "never infer direction from a contact name"
+                )
+            }
             appendLine("If no action needed, reply EXACTLY: \"Everything is fine\" (in English).")
             appendLine()
             appendLine("If action needed, reply in user's language. Your answer will be sent as proactive notification.")

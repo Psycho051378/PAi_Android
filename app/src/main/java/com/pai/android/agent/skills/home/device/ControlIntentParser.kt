@@ -7,6 +7,7 @@ data class ControlIntent(
     val action: String,        // "turn_on", "turn_off", "set_brightness", "set_color_temp", "set_rgb"
     val targetType: String?,   // "LIGHT", "VACUUM", null = любое manageable устройство
     val targetName: String?,   // конкретное имя устройства или null
+    val targetRoom: String? = null, // «в коридоре», «на кухне»; нормализуется при фильтрации
     val params: Map<String, Any> = emptyMap()  // доп. параметры
 )
 
@@ -32,6 +33,9 @@ object ControlIntentParser {
         // Определяем имя устройства (если указано)
         val targetName = detectTargetName(lower)
 
+        // Определяем комнату (если указана): «в коридоре», «на кухне».
+        val targetRoom = detectTargetRoom(lower)
+
         // Определяем параметры (яркость, температура и т.д.)
         val params = detectParams(lower)
 
@@ -39,6 +43,7 @@ object ControlIntentParser {
             action = action,
             targetType = targetType,
             targetName = targetName,
+            targetRoom = targetRoom,
             params = params
         )
     }
@@ -226,6 +231,32 @@ object ControlIntentParser {
             }
         }
 
+        return null
+    }
+
+    private val ROOM_PATTERN = Regex(
+        "\\b(?:в|во|на)\\s+([а-яёa-z][а-яёa-z-]{1,30})",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val NON_ROOM_WORDS = setOf(
+        "включи", "выключи", "свет", "лампу", "лампы", "ламп", "дом", "дома",
+        "улице", "сейчас", "минуту", "минуты", "час", "часа", "течение",
+        "общем", "целом", "конце", "начале", "этом", "этой", "моей", "своей",
+        "свете", "столе", "стену", "стене", "потолок", "пол"
+    )
+
+    /**
+     * «включи свет в коридоре» → «коридоре».
+     * Если комната не указана — null, чтобы не сужать выбор устройств.
+     */
+    private fun detectTargetRoom(query: String): String? {
+        for (match in ROOM_PATTERN.findAll(query)) {
+            val value = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (value.isBlank()) continue
+            if (value.lowercase() in NON_ROOM_WORDS) continue
+            return value
+        }
         return null
     }
 

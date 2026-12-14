@@ -19,7 +19,9 @@ import com.pai.android.agent.skills.home.detector.DeviceNameGenerator
 import com.pai.android.agent.skills.home.device.SmartHomeDispatcher
 import com.pai.android.agent.skills.home.device.BlindDispatcher
 import com.pai.android.agent.skills.home.device.CapabilityRegistry
+import com.pai.android.agent.skills.home.device.ControlIntentParser
 import com.pai.android.agent.skills.home.device.DeviceCommand
+import com.pai.android.agent.skills.home.device.RoomNameNormalizer
 import com.pai.android.data.repository.AiRepository
 import com.pai.android.data.model.Message
 import com.pai.android.agent.skills.home.TcpScanner
@@ -1418,6 +1420,59 @@ class HomeSkill @Inject constructor(
         }
     }
 
+    /**
+     * Диспетчер возвращает текст со строками ✅/❌/⚠️. Для планировщика важно
+     * не считать успехом запуск, где все устройства ответили ошибкой.
+     */
+    private fun controlResult(result: String): SkillResult {
+        val hasSuccess = result.lineSequence().any {
+            val line = it.trimStart()
+            line.startsWith("✅") || line.startsWith("ℹ️")
+        }
+        return if (hasSuccess) {
+            SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+        } else {
+            SkillResult.Error(message = result.ifBlank { "Не удалось выполнить команду устройства" })
+        }
+    }
+
+    private fun hasRoomTarget(query: String): Boolean =
+        !ControlIntentParser.parse(query)?.targetRoom.isNullOrBlank()
+
+    private fun roomTargetMissing(query: String): String {
+        val room = ControlIntentParser.parse(query)?.targetRoom.orEmpty()
+        return "❌ В комнате «$room» не найдено подходящих устройств."
+    }
+
+    /**
+     * LLM может вернуть команды для всех ламп. Если в запросе есть комната,
+     * оставляем только устройства из неё.
+     */
+    private fun scopeCommandsToRoom(
+        query: String,
+        commands: List<DeviceCommand>,
+        devices: List<SmartHomeDevice>
+    ): List<DeviceCommand> {
+        val room = RoomNameNormalizer.normalize(ControlIntentParser.parse(query)?.targetRoom)
+        if (room.isBlank()) return commands
+        return commands.filter { command ->
+            val device = devices.firstOrNull {
+                it.mac == command.deviceId || it.id == command.deviceId || it.ip == command.deviceId
+            }
+            val group = RoomNameNormalizer.normalize(
+                device?.let { smartHomeRepository.deviceGroup(it) }
+            )
+            if (group.isNotBlank()) {
+                group == room
+            } else {
+                val name = RoomNameNormalizer.normalize(
+                    "${device?.displayName.orEmpty()} ${device?.hostname.orEmpty()}"
+                )
+                name.contains(room)
+            }
+        }
+    }
+
     private suspend fun doControl(query: String, localOnly: Boolean = false): SkillResult {
         val ssid = currentNetworkKey()
         val network = ssid?.let { smartHomeRepository.getNetworkBySsid(it) }
@@ -1433,19 +1488,24 @@ class HomeSkill @Inject constructor(
                     // LLM-вызов здесь не нужен и опасен рекурсией.
                     println("HomeSkill: local-only control — LLM skipped")
                 } else {
-                    // 1. LLM-driven dispatch
+                    // 1. LLM-driven dispatch. Даже если модель ошиблась с
+                    // комнатой, не выходим за пределы запрошенной комнаты.
                     val commands = generateLLMCommands(query, devices)
                     if (commands != null && commands.isNotEmpty()) {
-                        val result = smartHomeDispatcher.dispatchCommands(commands)
+                        val scoped = scopeCommandsToRoom(query, commands, devices)
+                        if (scoped.isEmpty() && hasRoomTarget(query)) {
+                            return SkillResult.Error(roomTargetMissing(query))
+                        }
+                        val result = smartHomeDispatcher.dispatchCommands(scoped)
                         println("HomeSkill: LLM dispatch result: ${result.take(100)}")
-                        return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+                        return controlResult(result)
                     }
                 }
 
                 // 2. Fallback к ControlIntentParser — по объединённому списку
                 println("HomeSkill: fallback to ControlIntentParser")
                 val result = smartHomeDispatcher.dispatch(query, devices)
-                return SkillResult.Success(message = result, responseType = ResponseType.TEXT)
+                return controlResult(result)
             } catch (e: Exception) {
                 println("HomeSkill: addressed dispatch error: ${e.message}")
             }
@@ -1469,17 +1529,15 @@ class HomeSkill @Inject constructor(
             if (merged.isNotEmpty()) {
                 println("HomeSkill: quick identity found ${merged.size} manageable devices")
                 if (localOnly) {
-                    return SkillResult.Success(
-                        message = smartHomeDispatcher.dispatch(query, merged),
-                        responseType = ResponseType.TEXT
-                    )
+                    return controlResult(smartHomeDispatcher.dispatch(query, merged))
                 } else {
                     val commands = generateLLMCommands(query, merged)
                     if (commands != null && commands.isNotEmpty()) {
-                        return SkillResult.Success(
-                            message = smartHomeDispatcher.dispatchCommands(commands),
-                            responseType = ResponseType.TEXT
-                        )
+                        val scoped = scopeCommandsToRoom(query, commands, merged)
+                        if (scoped.isEmpty() && hasRoomTarget(query)) {
+                            return SkillResult.Error(roomTargetMissing(query))
+                        }
+                        return controlResult(smartHomeDispatcher.dispatchCommands(scoped))
                     }
                 }
             }

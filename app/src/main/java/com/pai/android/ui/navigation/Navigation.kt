@@ -9,10 +9,16 @@ import com.google.accompanist.navigation.animation.rememberAnimatedNavController
 import com.google.accompanist.navigation.animation.composable
 import com.pai.android.ui.screens.AboutScreen
 import com.pai.android.ui.screens.AppHelpScreen
+import com.pai.android.ui.screens.AuditLogScreen
 import com.pai.android.ui.screens.LogTerminalScreen
 import com.pai.android.ui.screens.AgentTaskHistoryScreen
 import com.pai.android.ui.screens.AppearanceSettingsScreen
 import com.pai.android.ui.screens.ApprovalSettingsScreen
+import com.pai.android.ui.screens.AgentPermissionsScreen
+import com.pai.android.ui.screens.AgentEvalScreen
+import com.pai.android.ui.screens.RightsSettingsScreen
+import com.pai.android.ui.screens.EventsScreen
+import com.pai.android.ui.screens.FileBrowserScreen
 import com.pai.android.ui.screens.CameraScreen
 import com.pai.android.ui.screens.ChatDetailScreen
 import com.pai.android.ui.screens.ChatListScreen
@@ -27,10 +33,15 @@ import com.pai.android.ui.screens.RoleListScreen
 import com.pai.android.ui.screens.SettingsScreen
 import com.pai.android.ui.screens.VoiceSettingsScreen
 import com.pai.android.ui.screens.ManufacturerSettingsScreen
+import com.pai.android.ui.screens.McpServersScreen
+import com.pai.android.ui.screens.MqttSettingsScreen
 import com.pai.android.ui.screens.RouterSettingsScreen
 import com.pai.android.ui.screens.WebSearchSettingsScreen
 import com.pai.android.ui.screens.ProactiveSettingsScreen
+import com.pai.android.ui.screens.RagDocumentsScreen
+import com.pai.android.ui.screens.ResearchScreen
 import com.pai.android.ui.screens.SmartRouterSettingsScreen
+import com.pai.android.ui.screens.TelegramSettingsScreen
 import androidx.navigation.NavGraphBuilder
 import com.google.accompanist.navigation.animation.navigation
 
@@ -104,6 +115,17 @@ sealed class Screen(val route: String) {
     object Permissions : Screen("permissions")
     object PermissionsSettings : Screen("permissions_settings")
     object ApprovalSettings : Screen("approval_settings")
+    object AgentPermissions : Screen("agent_permissions")
+    object AgentEval : Screen("agent_eval")
+    object RightsSettings : Screen("rights_settings")
+    object AuditLog : Screen("audit_log")
+    object Events : Screen("events")
+    object RagDocuments : Screen("rag_documents")
+    object McpServers : Screen("mcp_servers")
+    object MqttSettings : Screen("mqtt_settings")
+    object Research : Screen("research")
+    object Files : Screen("files")
+    object TelegramSettings : Screen("telegram_settings")
 
 }
 
@@ -164,6 +186,96 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             ApprovalSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.AgentPermissions.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            AgentPermissionsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.AgentEval.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            AgentEvalScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.RightsSettings.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            RightsSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.Events.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            EventsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.AuditLog.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            AuditLogScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.RagDocuments.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            RagDocumentsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.Research.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            ResearchScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.McpServers.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            McpServersScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.MqttSettings.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            MqttSettingsScreen(navController = navController)
         }
 
         // Настройки провайдеров - слайд горизонтально
@@ -344,6 +456,26 @@ fun PaiNavigation(
             popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
         ) {
             ManufacturerSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.TelegramSettings.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            TelegramSettingsScreen(navController = navController)
+        }
+
+        composable(
+            route = Screen.Files.route,
+            enterTransition = { NavigationAnimations.slideInHorizontalAnim },
+            exitTransition = { NavigationAnimations.slideOutHorizontalAnim },
+            popEnterTransition = { NavigationAnimations.slideInHorizontalReverseAnim },
+            popExitTransition = { NavigationAnimations.slideOutHorizontalReverseAnim }
+        ) {
+            FileBrowserScreen(navController = navController)
         }
 
         composable(

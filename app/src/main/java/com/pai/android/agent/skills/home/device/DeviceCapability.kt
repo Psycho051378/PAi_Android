@@ -322,7 +322,9 @@ object CapabilityRegistry {
                 Capability(CapabilityType.BRIGHTNESS, "Яркость (если поддерживается)")
             )
             DeviceProtocol.MQTT -> listOf(
-                Capability(CapabilityType.POWER, "Включить/выключить через MQTT")
+                Capability(CapabilityType.POWER, "Включить/выключить через MQTT"),
+                Capability(CapabilityType.BRIGHTNESS, "Яркость через MQTT 0-100", mapOf("min" to 0, "max" to 100)),
+                Capability(CapabilityType.STATUS, "Состояние из state-топика MQTT")
             )
             DeviceProtocol.UNKNOWN -> emptyList()
         }

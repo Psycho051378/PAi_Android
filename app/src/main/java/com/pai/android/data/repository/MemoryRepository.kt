@@ -1697,6 +1697,42 @@ class MemoryRepository(
         }
     }
     
+    /** Все версии факта, включая заменённые и отклонённые. */
+    suspend fun getFactHistory(
+        category: String,
+        key: String,
+        scope: String? = null
+    ): List<PermanentMemory> {
+        if (category.isBlank() || key.isBlank()) return emptyList()
+        val history = memoryDao.getHistoryByCategoryAndKey(category, key)
+        return if (scope.isNullOrBlank()) history else history.filter { it.scope == scope }
+    }
+
+    /**
+     * Возвращает выбранную версию факта как активную и подтверждённую.
+     * Остальные активные версии того же ключа в том же scope становятся
+     * superseded. Это явное действие пользователя, поэтому confidence = 1.
+     */
+    suspend fun restoreFactVersion(id: String): PermanentMemory? = mergeMutex.withLock {
+        val target = memoryDao.getPermanentById(id) ?: return@withLock null
+        val siblings = memoryDao.getHistoryByCategoryAndKey(target.category, target.key)
+            .filter {
+                it.id != target.id &&
+                    it.scope == target.scope &&
+                    (it.status == STATUS_CONFIRMED || it.status == STATUS_CANDIDATE)
+            }
+        siblings.forEach { sibling ->
+            updatePermanentFact(sibling.id, status = STATUS_SUPERSEDED)
+        }
+        updatePermanentFact(
+            id = target.id,
+            confidence = 1.0f,
+            status = STATUS_CONFIRMED
+        )
+        MemoryContextCache.invalidate()
+        memoryDao.getPermanentById(target.id)
+    }
+
     /**
      * Вставляет факт в постоянную память (для импорта).
      */

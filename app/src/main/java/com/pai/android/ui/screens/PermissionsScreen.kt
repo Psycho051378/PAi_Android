@@ -16,13 +16,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pai.android.R
+import com.pai.android.agent.device.DeviceUiController
 import com.pai.android.agent.tools.LocaleManager
 import com.pai.android.presentation.permissions.PermissionItem
 import com.pai.android.presentation.permissions.PermissionState
@@ -45,6 +49,19 @@ fun PermissionsScreen(
     val permissions by viewModel.permissions.collectAsStateWithLifecycle()
     val permissionStates by viewModel.permissionStates.collectAsStateWithLifecycle()
     val allGranted by viewModel.allGranted.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var accessibilityEnabled by remember {
+        mutableStateOf(DeviceUiController.isAccessibilityEnabled(context))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                accessibilityEnabled = DeviceUiController.isAccessibilityEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     var showSkipDialog by remember { mutableStateOf(false) }
     var showLangMenu by remember { mutableStateOf(false) }
@@ -235,6 +252,14 @@ fun PermissionsScreen(
                 }
             }
 
+            Spacer(Modifier.height(10.dp))
+            AccessibilityPermissionCard(
+                enabled = accessibilityEnabled,
+                onOpenSettings = {
+                    DeviceUiController.openAccessibilitySettings(context)
+                }
+            )
+
             Spacer(Modifier.height(80.dp))
         }
     }
@@ -242,6 +267,67 @@ fun PermissionsScreen(
 }
 
 // ─── PermissionCard ───────────────────────────────────────────────────────────
+
+@Composable
+private fun AccessibilityPermissionCard(
+    enabled: Boolean,
+    onOpenSettings: () -> Unit
+) {
+    PaiCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = if (enabled) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (enabled) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "🖐",
+                fontSize = 28.sp,
+                modifier = Modifier.padding(end = 14.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.permissions_screen_control_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.permissions_screen_control_desc),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(Modifier.height(6.dp))
+                if (enabled) {
+                    Text(
+                        text = "✓ " + stringResource(R.string.permissions_screen_control_enabled),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    TextButton(
+                        onClick = onOpenSettings,
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text(stringResource(R.string.permissions_screen_control_open))
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun PermissionCard(

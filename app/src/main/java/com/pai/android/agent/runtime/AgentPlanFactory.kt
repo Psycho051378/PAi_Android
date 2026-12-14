@@ -1,5 +1,6 @@
 package com.pai.android.agent.runtime
 
+import com.pai.android.agent.skills.office.DocumentSpecCodec
 import com.pai.android.agent.AgentPlan
 import com.pai.android.agent.AgentPlanQuality
 import com.pai.android.agent.PlannerStep
@@ -29,8 +30,12 @@ class AgentPlanFactory @Inject constructor(
                 verification = verificationFor(step, decision),
                 expectation = defaultExpectation(step, decision),
                 timeoutMs = when {
+                    step.skillName == "audio" &&
+                        step.params["command"]?.toString() == "transcribe_file" -> 600_000L
+                    step.skillName == "deep_research" -> 2_400_000L
                     step.skillName in setOf("project_build", "project_fix", "project_test") ->
                         600_000L
+                    step.skillName in setOf("web_search", "web_fetch") -> 45_000L
                     decision.effect == StepEffect.READ -> 90_000L
                     else -> 120_000L
                 },
@@ -65,12 +70,37 @@ class AgentPlanFactory @Inject constructor(
                 params = mapOf("goal" to goal),
                 effect = StepEffect.IRREVERSIBLE,
                 risk = RiskLevel.CRITICAL,
-                verification = VerificationSpec.always("Навык создан, подписан и зарегистрирован"),
-                expectation = "Манифест и скрипт навыка записаны",
+                verification = VerificationSpec.always("Навык создан, подписан и сохранён выключенным"),
+                expectation = "Манифест и скрипт записаны; навык ждёт проверки кода",
                 maxAttempts = 1
             )
         ),
         reasoning = "Self-forged skill"
+    )
+
+    /**
+     * Явная команда «открой <url>» не должна зависеть от настроения модели:
+     * открываем встроенный браузер одним детерминированным шагом.
+     */
+    fun openUrl(goal: String, url: String): TaskPlan = TaskPlan(
+        goal = goal,
+        steps = listOf(
+            TaskStepSpec(
+                index = 0,
+                title = "Открыть сайт",
+                skill = "browser",
+                params = mapOf("command" to "dom_open", "url" to url),
+                effect = StepEffect.READ,
+                risk = RiskLevel.MEDIUM,
+                verification = VerificationSpec.nonEmpty(),
+                expectation = "Страница открыта в видимом браузере",
+                timeoutMs = 45_000L,
+                maxAttempts = 2,
+                idempotent = true,
+                expectedOutput = OutputKind.TEXT
+            )
+        ),
+        reasoning = "URL + команда открытия: детерминированный шаг browser dom_open"
     )
 
     /**
@@ -142,8 +172,8 @@ class AgentPlanFactory @Inject constructor(
                 risk = RiskLevel.LOW,
                 verification = VerificationSpec.nonEmpty(),
                 expectation = "Непустая выдача поиска",
-                timeoutMs = 90_000L,
-                maxAttempts = 2,
+                timeoutMs = 45_000L,
+                maxAttempts = 1,
                 expectedOutput = OutputKind.TEXT
             )
         }
@@ -255,7 +285,34 @@ class AgentPlanFactory @Inject constructor(
         decision: ActionDecision
     ): VerificationSpec {
         val path = step.params["path"]?.toString()?.takeIf { it.isNotBlank() }
+        val skill = step.skillName.trim().lowercase().removePrefix("tool_")
+        val normalized = ToolCommandAliases.normalize(step.skillName, step.params)
+        val command = (normalized["command"] ?: normalized["action"] ?: normalized["operation"] ?: "")
+            .toString().trim().lowercase()
+        val query = (normalized["query"] ?: normalized["q"] ?: "").toString().lowercase()
+        val documentOperation = DocumentSpecCodec.parse(normalized["document"])
+            ?.operation?.lowercase()
+        val officeRead = documentOperation == "read" ||
+            command.startsWith("read") || command.contains("get") ||
+            query.contains("прочитай") || query.contains("открой") ||
+            query.contains("open") || query.startsWith("read")
         return when {
+            // Проверяем факт отправки, а не непустой текст (раньше check-письма
+            // могли сойти за успешную отправку).
+            skill == "email" && command in setOf(
+                "email_send", "send", "email_forward", "forward"
+            ) -> VerificationSpec.dataKey("sent")
+
+            // Создание документа подтверждается реальным файлом и readback-проверкой.
+            skill == "office" && !officeRead -> VerificationSpec.document(path)
+
+            skill == "deep_research" && command in setOf("start", "research", "run", "export", "", "deep_research") ->
+                VerificationSpec.document()
+
+            // path здесь — исходная запись, а не результат: проверяем текст,
+            // который вернул transcribe_file.
+            skill == "audio" && command == "transcribe_file" -> VerificationSpec.nonEmpty()
+
             decision.effect == StepEffect.READ -> VerificationSpec.nonEmpty()
             decision.effect == StepEffect.EXTERNAL || decision.effect == StepEffect.IRREVERSIBLE ->
                 VerificationSpec.always("Внешнее действие выполнено после подтверждения")

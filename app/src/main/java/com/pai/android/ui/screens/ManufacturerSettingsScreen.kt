@@ -106,10 +106,7 @@ fun ManufacturerSettingsScreen(
 
                         state.devices.forEachIndexed { index, entry ->
                             val hasToken = entry.token.isNotBlank()
-                            val savedToken = try {
-                                org.json.JSONObject(entry.device.deviceConfig)
-                                    .optString("miio_token", "")
-                            } catch (e: Exception) { "" }
+                            val savedToken = entry.savedToken
                             val tokenChanged = entry.token != savedToken
 
                             DeviceTokenCard(

@@ -23,11 +23,12 @@
 - **Code generation** — Generate and execute Python code from plain text queries
 
 ### 📡 Communication & Skills
-- **Email** — Read, search, send, forward via IMAP/SMTP
+- **Email** — Read, search, send, forward via IMAP/SMTP; structured filters (date range, sender, subject, unread-only, folder, account), natural-language date fallback, newest-first compact lists and MIME-decoded sender names and subjects
 - **SMS** — Send messages with multipart, SIM subscription and sent/delivery status
 - **Phone calls** — Call or open the dialer by number or contact name, with runtime permission prompts
 - **Contacts** — Local structured search, create/edit/delete with WRITE_CONTACTS, contact-name resolution for calls/SMS
 - **App launch** — Launch any installed app by name via AI
+- **Alarms and timers** — Set system alarms and timers through Android AlarmClock intents
 - **Python skills** — Create, edit, and run Python scripts via LLM generation
 - **News Digest** — RSS aggregation from major feeds
 - **YouTube Watcher** — Video transcript analysis
@@ -42,22 +43,45 @@
 
 ### 📅 Scheduler & Proactivity
 - **Task scheduler** — Durable scheduled tasks (service + WorkManager + exact alarm), results, run-now and multi-time cron
+- **Approval policies** — Per-task Ask / Balanced / Autonomous modes; dangerous background steps wait for an Allow / Decline notification
+- **Exact resume** — After approval the agent continues from the pending step with earlier observations intact, instead of re-running the task
+- **Retry & history** — Backoff retries for failed runs and a durable run history in the scheduler UI
 - **Background service** — Foreground scheduler service for Android 14+ with WorkManager fallback
 - **Proactive mode** — Battery monitoring, calendar reminders, smart notification analysis
 - **Notification listener** — Real-time notification processing with importance scoring
 - **Context engine** — Circular buffer of recent events fed to AI for contextual awareness
 - **Notification system status** — Always included in AI context: listener active, proactive mode, forward-to-chat, buffer size
+- **Screen control** — Accessibility-based `device_ui`: read a compact tree of the active window, click/type/scroll/swipe/tap by visible text, global navigation, wait, screenshots; password fields are blocked and mutating actions require approval
+- **Interactive browser** — two modes: `dom_*` uses a visible embedded WebView with DOM snapshots, element ids, clicks, typing and CSS extraction; the accessibility mode drives the installed browser and remains the background fallback. Static pages stay on `web_fetch`; passwords are blocked and irreversible form submissions require approval
+- **Vision** — `vision` opens a visible camera capture screen, analyzes workspace images, extracts text (OCR), translates visible text and screenshots the current screen for analysis; images go only to the configured AI provider
+- **Event automations** — rules that run an agent prompt or notification when a notification, SMS, battery, Wi-Fi or app-foreground event matches a package/sender/SSID/text filter, with cooldowns; managed from the lightning icon on the Tasks screen or through the automation skill
+- **Parallel sub-agents** — up to four isolated ReAct workers with a shared goal/context, a tool allowlist and an optional skill allowlist through CapabilityScope; read-only branches run without approval, write/external capabilities stop for approval
+
+### 🔐 Security & privacy
+- **Encrypted secrets** — Email account passwords, Xiaomi MiIO and Yandex IoT tokens, MCP OAuth tokens, MCP auth headers, router and MQTT passwords are encrypted with Android Keystore; legacy plaintext Xiaomi tokens and email accounts are migrated on read
+- **Scoped approvals** — Ask / Balanced / Autonomous policies per task, with Allow / Decline notifications for background work; scope rules cover rooms, devices, folders, MCP servers/tools and scheduled tasks, with expiry and an audit reason
+- **Action audit log** — Local log of auto-approved, confirmed, rejected and expired dangerous steps; secrets and message content are redacted
+- **Local data** — Memory, chats and the audit log stay on the device; cloud requests go only to the configured AI provider
 
 ### 💾 Memory System
 - **Long-term memory** — Persistent storage of facts with confidence scoring
 - **Daily memory** — Automatic daily notes and summaries
 - **Memory management UI** — Browse, edit, search, export, and import memory
 - **Fact extraction** — Automatic extraction of personal info, preferences, events from chat
+- **Local RAG** — Index text files (txt, md, csv, json, xml, yml, html; up to 2 MB), PDF/DOCX/XLSX (up to 15 MB, extracted with the embedded Python runtime), workspace folders and memory; BM25 retrieval with document titles, page/sheet markers and passages, no external embeddings; automatic context injection when a query matches indexed terms (toggle on the RAG screen)
+- **Office documents** — typed `DocumentSpec` for Excel, Word and PowerPoint: create, read, append and edit; content is planned separately from rendering; the renderer re-opens every file and verifies sheets, row counts, paragraphs, tables or slides before reporting success
+- **Deep research** — multi-round web research with source fetching, an evidence ledger, numbered citations, contradictions/limitations sections, resumable background execution, four report layouts (editorial, dashboard, brief, academic), and export to Markdown, self-contained HTML, DOCX, PPTX, PDF and XLSX appendices
 
 ### 🏠 Smart Home
 - **Local network** — Wi-Fi scanning, device identification and direct control (WiZ, Yeelight, Shelly, Tasmota, MiIO, TP-Link Kasa)
 - **Yandex Smart Home** — official IoT API: Stations, lights, sockets, appliances, groups and scenarios; OAuth token is stored encrypted and devices appear as a separate cloud source in the Home screen
+- **MQTT** — connect to a broker over TCP or TLS with optional username/password; bind command, state and brightness topics to device IPs, choose QoS/retain and payloads; state topics are used for verification and status, and an explicit binding overrides the scanner-detected protocol
 - **Offline fallback** — local devices and the deterministic command parser keep working without internet; Yandex cloud devices require a connection
+
+### 🔌 Integrations
+- **MCP client** — Connect remote MCP servers over Streamable HTTP (JSON or SSE responses); tools are discovered and exposed to the agent, auth tokens are encrypted, and calls follow the approval policy
+- **MCP OAuth 2.1** — discovery through 401/`WWW-Authenticate` and protected-resource metadata, authorization-server metadata, PKCE S256, dynamic client registration, refresh tokens and encrypted storage; one-tap connect from the server card
+- **No stdio servers** — Android cannot launch local stdio MCP processes; use a remote HTTP/SSE endpoint
 
 ### 🛠 Extras
 - **Voice control** — Vosk offline speech recognition + TTS
@@ -235,6 +259,23 @@ Self-contained interactive diagrams — open the HTML in any browser and switch 
 [![Agent architecture — open the interactive diagram](docs/pai-agent-architecture.en.png)](https://psycho051378.github.io/PAi_Android/pai-agent-architecture.en.html)
 
 [![Agent request path — open the interactive diagram](docs/pai-agent-workflow.en.png)](https://psycho051378.github.io/PAi_Android/pai-agent-workflow.en.html)
+
+## 🧪 Testing MCP locally
+
+A dependency-free mock MCP server is included:
+
+```bash
+python scripts/mock_mcp_server.py --port 8765
+```
+
+1. Open **Settings → MCP servers → Add server**.
+2. On the Android emulator use `http://10.0.2.2:8765/mcp`; on a physical device use the
+   computer's LAN IP (same Wi-Fi), for example `http://192.168.1.50:8765/mcp`.
+3. Save. The card should show `Tools: 1` and `mcp_mock_…_echo`.
+4. Tap the ▶ icon next to the tool, enter `{"text":"hello"}` and press **Run** — the dialog
+   should show `Echo: hello`.
+5. To test the full agent path, ask in chat: «вызови echo с текстом hello». The planner should
+   select the MCP skill, ask for approval (external action), and return the echo result.
 
 ## 🧪 Tech Stack
 

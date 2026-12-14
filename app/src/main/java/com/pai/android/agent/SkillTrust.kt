@@ -22,4 +22,11 @@ internal object SkillTrust {
         val expected = expectedSha256.trim().lowercase()
         return sha256(content) == expected
     }
+
+    /**
+     * Старый локальный навык без HMAC-подписи (signatureState=null) должен
+     * пройти повторное ревью, даже если в prefs когда-то был enabled=true.
+     */
+    fun localSkillEnabled(savedState: Boolean?, signatureState: Boolean?): Boolean =
+        savedState == true && signatureState == true
 }

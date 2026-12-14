@@ -5,6 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.pai.android.data.model.ActionAuditEntity
 import com.pai.android.data.model.AgentStepEntity
 import com.pai.android.data.model.AgentTaskEntity
 import com.pai.android.data.model.Attachment
@@ -22,6 +23,8 @@ import com.pai.android.data.model.Message
 import com.pai.android.data.model.PermanentMemory
 import com.pai.android.data.model.ProviderSettings
 import com.pai.android.data.model.QueryAnalysisResult
+import com.pai.android.data.model.RagChunkEntity
+import com.pai.android.data.model.RagDocumentEntity
 import com.pai.android.data.model.Role
 import com.pai.android.data.model.Summary
 import com.pai.android.data.model.WebSearchSettings
@@ -58,9 +61,12 @@ import com.pai.android.data.model.SmartHomeNetwork
         GraphAlias::class,
         GraphRelation::class,
         GraphAttribute::class,
-        GraphQueryPlanCache::class
+        GraphQueryPlanCache::class,
+        ActionAuditEntity::class,
+        RagDocumentEntity::class,
+        RagChunkEntity::class
     ],
-    version = 28,
+    version = 30,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -93,6 +99,10 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun memorySupportDao(): MemorySupportDao
 
     abstract fun memoryGraphDao(): MemoryGraphDao
+
+    abstract fun actionAuditDao(): ActionAuditDao
+
+    abstract fun ragDao(): RagDao
 
     companion object {
         const val DATABASE_NAME = "pai_database"
@@ -679,6 +689,73 @@ internal val MIGRATION_27_28 = object : Migration(27, 28) {
         """)
 
         println("✅ MIGRATION_27_28: Граф памяти создан")
+    }
+}
+
+// Миграция 28 → 29: локальный журнал решений по действиям агента
+internal val MIGRATION_28_29 = object : Migration(28, 29) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        println("🔄 MIGRATION_28_29: Создаём журнал действий")
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `action_audit` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `taskId` TEXT NOT NULL,
+                `taskName` TEXT NOT NULL,
+                `stepId` TEXT,
+                `stepTitle` TEXT NOT NULL,
+                `skill` TEXT NOT NULL,
+                `effect` TEXT NOT NULL,
+                `risk` TEXT NOT NULL,
+                `group` TEXT NOT NULL,
+                `decision` TEXT NOT NULL,
+                `reason` TEXT NOT NULL,
+                `paramsPreview` TEXT NOT NULL
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_action_audit_createdAt` ON `action_audit` (`createdAt`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_action_audit_taskId` ON `action_audit` (`taskId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_action_audit_decision` ON `action_audit` (`decision`)")
+        println("✅ MIGRATION_28_29: Журнал действий создан")
+    }
+}
+
+// Миграция 29 → 30: локальный индекс документов и заметок (RAG)
+internal val MIGRATION_29_30 = object : Migration(29, 30) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        println("🔄 MIGRATION_29_30: Создаём локальный RAG-индекс")
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `rag_documents` (
+                `id` TEXT NOT NULL,
+                `sourceKey` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `kind` TEXT NOT NULL,
+                `mimeType` TEXT,
+                `charCount` INTEGER NOT NULL,
+                `chunkCount` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+        """)
+        database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_rag_documents_sourceKey` ON `rag_documents` (`sourceKey`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_rag_documents_createdAt` ON `rag_documents` (`createdAt`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_rag_documents_kind` ON `rag_documents` (`kind`)")
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS `rag_chunks` (
+                `id` TEXT NOT NULL,
+                `documentId` TEXT NOT NULL,
+                `chunkIndex` INTEGER NOT NULL,
+                `text` TEXT NOT NULL,
+                `searchTerms` TEXT NOT NULL,
+                `charCount` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`documentId`) REFERENCES `rag_documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """)
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_rag_chunks_documentId` ON `rag_chunks` (`documentId`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_rag_chunks_searchTerms` ON `rag_chunks` (`searchTerms`)")
+        println("✅ MIGRATION_29_30: RAG-индекс создан")
     }
 }
 

@@ -47,14 +47,26 @@ class WebSearchSkill(
             val result = performSearch(query)
             
             if (result != null) {
-                // Загружаем содержимое топ-страниц (до 5)
+                // Загружаем содержимое топ-страниц (до 2) с коротким таймаутом:
+                // веб-поиск не должен подвешивать всю задачу.
                 val pageContents = mutableListOf<String>()
-                val fetchLimit = minOf(result.urls.size, 5)
+                val fetchLimit = minOf(result.urls.size, 2)
+                val deadline = System.currentTimeMillis() + 35_000L
                 for (i in 0 until fetchLimit) {
+                    if (System.currentTimeMillis() > deadline) {
+                        println("🌐 WebSearchSkill: page fetch deadline reached")
+                        break
+                    }
                     println("🌐 WebSearchSkill: загружаю страницу $i: ${result.urls[i]}")
-                    val content = WebFetchTool().execute(mapOf("url" to result.urls[i], "max_chars" to 3000)).let {
+                    val content = WebFetchTool().execute(
+                        mapOf(
+                            "url" to result.urls[i],
+                            "max_chars" to 2500,
+                            "timeout_ms" to 6000
+                        )
+                    ).let {
                         when (it) {
-                            is ToolResult.Success -> it.output.take(3000)
+                            is ToolResult.Success -> it.output.take(2500)
                             else -> null
                         }
                     }
@@ -153,8 +165,8 @@ class WebSearchSkill(
             println("🌐 WebSearchSkill: Google Custom Search API запрос")
             
             val connection = url.openConnection() as HttpURLConnection
-            connection.connectTimeout = 15000
-            connection.readTimeout = 15000
+            connection.connectTimeout = 8000
+            connection.readTimeout = 8000
             connection.setRequestProperty("User-Agent", "Mozilla/5.0")
             
             val responseCode = connection.responseCode
@@ -213,8 +225,8 @@ class WebSearchSkill(
             val url = URL("https://api.tavily.com/search")
             val connection = url.openConnection() as HttpURLConnection
             connection.requestMethod = "POST"
-            connection.connectTimeout = 15000
-            connection.readTimeout = 15000
+            connection.connectTimeout = 8000
+            connection.readTimeout = 8000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("User-Agent", "Mozilla/5.0")
@@ -303,8 +315,8 @@ class WebSearchSkill(
             try {
                 val url = URL(urlStr)
                 val connection = url.openConnection() as HttpURLConnection
-                connection.connectTimeout = 15000
-                connection.readTimeout = 15000
+                connection.connectTimeout = 8000
+                connection.readTimeout = 8000
                 connection.setRequestProperty("User-Agent", userAgents[i % userAgents.size])
                 connection.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7")
                 connection.setRequestProperty("Referer", "https://duckduckgo.com/")
@@ -358,8 +370,8 @@ class WebSearchSkill(
         return try {
             val url = URL("https://www.bing.com/search?q=$encoded&setlang=ru-ru")
             val conn = url.openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 15000
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36")
             conn.setRequestProperty("Accept-Language", "ru-RU,ru;q=0.9")
             conn.setRequestProperty("Referer", "https://www.bing.com/")

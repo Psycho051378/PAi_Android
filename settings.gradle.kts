@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Tesseract4Android распространяется через JitPack.
+        maven("https://jitpack.io")
     }
 }
 

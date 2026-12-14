@@ -83,4 +83,69 @@ class AgentVerificationTest {
         )
         assertTrue(evidence.verified)
     }
+
+    @Test
+    fun `file created uses the path returned by the skill`() {
+        val evidence = AgentVerification.evaluate(
+            VerificationSpec.fileCreated(),
+            StepExecution(
+                success = true,
+                output = "готово",
+                data = mapOf("path" to "/workspace/report.xlsx")
+            ),
+            fileExists = { it == "/workspace/report.xlsx" }
+        )
+        assertTrue(evidence.verified)
+    }
+
+    @Test
+    fun `document verification needs a file and a verified flag`() {
+        val base = StepExecution(
+            success = true,
+            output = "готово",
+            data = mapOf("path" to "/workspace/report.xlsx", "verified" to true)
+        )
+        assertTrue(
+            AgentVerification.evaluate(
+                VerificationSpec.document(),
+                base,
+                fileExists = { it == "/workspace/report.xlsx" }
+            ).verified
+        )
+        assertFalse(
+            AgentVerification.evaluate(
+                VerificationSpec.document(),
+                base.copy(data = mapOf("path" to "/workspace/report.xlsx", "verified" to false)),
+                fileExists = { true }
+            ).verified
+        )
+        assertFalse(
+            AgentVerification.evaluate(
+                VerificationSpec.document(),
+                base,
+                fileExists = { false }
+            ).verified
+        )
+    }
+
+    @Test
+    fun `email send requires the sent flag`() {
+        val inboxListing = StepExecution(
+            success = true,
+            output = "последние письма: ...",
+            data = mapOf("path" to "inbox")
+        )
+        assertFalse(
+            AgentVerification.evaluate(
+                VerificationSpec.dataKey("sent"),
+                inboxListing
+            ).verified
+        )
+        assertTrue(
+            AgentVerification.evaluate(
+                VerificationSpec.dataKey("sent"),
+                StepExecution(success = true, output = "ok", data = mapOf("sent" to true))
+            ).verified
+        )
+    }
 }

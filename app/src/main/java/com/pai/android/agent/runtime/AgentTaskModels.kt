@@ -1,6 +1,7 @@
 package com.pai.android.agent.runtime
 
 import com.pai.android.data.model.Attachment
+import com.pai.android.agent.permissions.PermissionSuggestion
 
 /**
  * Состояния задачи агента. Переходы делает только AgentTaskRunner.
@@ -88,6 +89,7 @@ data class VerificationSpec(
         const val TYPE_NON_EMPTY = "non_empty"
         const val TYPE_FILE_EXISTS = "file_exists"
         const val TYPE_DATA_KEY = "data_key"
+        const val TYPE_DOCUMENT = "document"
         const val TYPE_ALWAYS = "always"
 
         fun nonEmpty(): VerificationSpec =
@@ -95,6 +97,18 @@ data class VerificationSpec(
 
         fun fileExists(path: String): VerificationSpec =
             VerificationSpec(TYPE_FILE_EXISTS, target = path, description = "Файл существует: $path")
+
+        /** Путь берётся из data["path"] или data["file"] результата шага. */
+        fun fileCreated(): VerificationSpec =
+            VerificationSpec(TYPE_FILE_EXISTS, description = "Файл создан")
+
+        /** Документ создан и рендерер подтвердил структуру (data["verified"]). */
+        fun document(path: String? = null): VerificationSpec =
+            VerificationSpec(
+                TYPE_DOCUMENT,
+                target = path,
+                description = "Документ создан и проверен"
+            )
 
         fun dataKey(key: String): VerificationSpec =
             VerificationSpec(TYPE_DATA_KEY, target = key, description = "Поле $key заполнено")
@@ -140,12 +154,86 @@ data class TaskPlan(
     val riskLevel: RiskLevel = RiskLevel.LOW
 )
 
+/**
+ * Группа действий для политики подтверждений. Она шире, чем StepEffect:
+ * позволяет отдельно разрешать чтение, локальную запись, внешние действия,
+ * удаление и исполнение кода.
+ */
+enum class ActionGroup {
+    READ,
+    LOCAL_WRITE,
+    EXTERNAL,
+    DESTRUCTIVE,
+    CODE
+}
+
 data class ActionDecision(
     val effect: StepEffect,
     val risk: RiskLevel,
     val requiresApproval: Boolean,
-    val reason: String
+    val reason: String,
+    val group: ActionGroup = defaultGroup(effect)
 )
+
+private fun defaultGroup(effect: StepEffect): ActionGroup = when (effect) {
+    StepEffect.READ -> ActionGroup.READ
+    StepEffect.LOCAL_WRITE -> ActionGroup.LOCAL_WRITE
+    StepEffect.EXTERNAL -> ActionGroup.EXTERNAL
+    StepEffect.IRREVERSIBLE -> ActionGroup.DESTRUCTIVE
+}
+
+/**
+ * Политика подтверждений на конкретную задачу.
+ *
+ * ASK_EVERY — спрашивать перед любым изменяющим действием.
+ * BALANCED — чтение и локальная запись автоматически, внешние/удаление/код — с подтверждением.
+ * FULL_AUTO — полная автономность в рамках этой задачи (осознанный выбор пользователя).
+ */
+enum class ApprovalMode {
+    ASK_EVERY,
+    BALANCED,
+    FULL_AUTO
+}
+
+data class TaskApprovalPolicy(
+    val mode: ApprovalMode = ApprovalMode.BALANCED,
+    val allowedGroups: Set<ActionGroup> = setOf(ActionGroup.READ, ActionGroup.LOCAL_WRITE)
+) {
+    fun requiresApproval(decision: ActionDecision): Boolean {
+        if (decision.group == ActionGroup.READ) return false
+        return when (mode) {
+            ApprovalMode.ASK_EVERY -> true
+            ApprovalMode.BALANCED -> decision.group !in allowedGroups
+            ApprovalMode.FULL_AUTO -> false
+        }
+    }
+
+    companion object {
+        fun fromStored(value: String?): TaskApprovalPolicy {
+            val mode = runCatching {
+                ApprovalMode.valueOf(value.orEmpty().uppercase())
+            }.getOrDefault(ApprovalMode.BALANCED)
+            return TaskApprovalPolicy(mode)
+        }
+    }
+}
+
+/**
+ * Итоговое решение о подтверждении шага.
+ *
+ * [stepExplicitlyApproved] относится только к конкретному шагу: разрешение,
+ * выданное в уведомлении, не расширяется на следующие опасные действия.
+ */
+fun needsUserApproval(
+    policy: TaskApprovalPolicy,
+    decision: ActionDecision,
+    globalAutoApproved: Boolean,
+    stepExplicitlyApproved: Boolean
+): Boolean {
+    if (stepExplicitlyApproved) return false
+    if (globalAutoApproved) return false
+    return policy.requiresApproval(decision)
+}
 
 data class PlanValidation(
     val valid: Boolean,
@@ -177,7 +265,24 @@ data class AgentRunRequest(
      * false для фонового голоса/сервиса: если шаг требует подтверждения,
      * лучше сразу вернуть ошибку, чем держать задачу 5 минут без UI.
      */
-    val interactiveApproval: Boolean = true
+    val interactiveApproval: Boolean = true,
+    /**
+     * true для запуска из планировщика: это уже выполнение задачи,
+     * а не новый чат-запрос. Отключает retry-эвристики и «тривиальный» путь.
+     */
+    val scheduledTask: Boolean = false,
+    /** ID задачи планировщика, если запуск пришёл из него. */
+    val scheduledTaskId: String? = null,
+    /** Человекочитаемое имя задачи планировщика для уведомлений. */
+    val scheduledTaskName: String? = null,
+    /** Политика подтверждений, выбранная для этой задачи. */
+    val approvalPolicy: TaskApprovalPolicy = TaskApprovalPolicy(),
+    /**
+     * Шаги, которые пользователь уже разрешил в фоновом подтверждении.
+     * Действует только на этот запуск и только на точные id шагов:
+     * остальные опасные шаги снова проходят через политику.
+     */
+    val approvedStepIds: Set<String> = emptySet()
 )
 
 data class AgentRunResult(
@@ -185,7 +290,9 @@ data class AgentRunResult(
     val success: Boolean,
     val answer: String,
     val error: String? = null,
-    val evidence: List<AgentEvidence> = emptyList()
+    val evidence: List<AgentEvidence> = emptyList(),
+    /** Задача остановлена на шаге, который ждёт фонового подтверждения. */
+    val awaitingApproval: Boolean = false
 )
 
 data class AgentStepSnapshot(
@@ -220,5 +327,9 @@ data class ApprovalRequest(
     val title: String,
     val description: String,
     val risk: RiskLevel,
-    val effect: StepEffect
+    val effect: StepEffect,
+    /** Навык шага — нужен для предложения «разрешить всегда». */
+    val skill: String = "",
+    /** Конкретная область, которую можно сохранить как правило. */
+    val suggestion: PermissionSuggestion? = null
 )
