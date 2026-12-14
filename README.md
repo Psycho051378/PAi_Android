@@ -15,12 +15,16 @@
 ### 🧠 Agent Core
 - **ReAct decision loop** — Gather context → Execute tools → Respond, all driven by LLM
 - **Multi-provider AI** — DeepSeek, OpenAI, OpenRouter, Ollama, Custom endpoints
-- **Smart Router** — Routes queries between cloud and local AI based on complexity threshold; hybrid mode (cloud plans + local executes sub-steps) is in development
+- **Smart Router** - Routes queries between cloud and local AI based on complexity threshold; hybrid mode (cloud plans + local executes sub-steps) runs independent branches as a DAG
 - **Local AI providers** — Ollama (on-device/network), Gemma and Qwen on-device models via LocalAiInteraction for fast, free inference on short tasks
 - **Deterministic router** — Fast command routing without LLM for common intents
 - **Task queue** — Sequential async execution with auto-approval for long tasks
 - **Approval modes** — Ask by default; optional no-confirm mode for external and irreversible actions in voice use
-- **Code generation** — Generate and execute Python code from plain text queries
+- **Code generation** - Generate and execute Python code from plain text queries
+- **Supervised task runtime** - `AgentTaskRunner` builds a typed plan, runs the steps, checks evidence and keeps a task journal in Room; active task with a Stop button lives in the chat drawer
+- **Resume, replan and repair** - safe (read-only) tasks resume after a process restart, dangerous steps ask for a fresh approval; a failed step goes through `ReplanPlanner` / `StepRepairParser` instead of a silent success
+- **Multi-file projects** - a project workspace builds and continues multi-file projects, checks HTML/CSS class usage and runs approved Python runtime tests
+- **Skill forge** - create a skill with review, tests, a Python policy and an HMAC signature; unsigned legacy skills are disabled until reviewed
 
 ### 📡 Communication & Skills
 - **Email** — Read, search, send, forward via IMAP/SMTP; structured filters (date range, sender, subject, unread-only, folder, account), natural-language date fallback, newest-first compact lists and MIME-decoded sender names and subjects
@@ -60,14 +64,21 @@
 ### 🔐 Security & privacy
 - **Encrypted secrets** — Email account passwords, Xiaomi MiIO and Yandex IoT tokens, MCP OAuth tokens, MCP auth headers, router and MQTT passwords are encrypted with Android Keystore; legacy plaintext Xiaomi tokens and email accounts are migrated on read
 - **Scoped approvals** — Ask / Balanced / Autonomous policies per task, with Allow / Decline notifications for background work; scope rules cover rooms, devices, folders, MCP servers/tools and scheduled tasks, with expiry and an audit reason
-- **Action audit log** — Local log of auto-approved, confirmed, rejected and expired dangerous steps; secrets and message content are redacted
+- **Action audit log** - Local log of auto-approved, confirmed, rejected and expired dangerous steps; secrets and message content are redacted
+- **SecretVault** - Telegram, MCP and OAuth tokens, email/MiIO/router/MQTT passwords are encrypted with Android Keystore and never logged; legacy plaintext records are migrated
+- **Taint after external data** - once the agent has read a web page, email, notification or document, an external action needs a separate confirmation (a failed external read still sets taint)
+- **Trash, undo and dry-run** - file operations can be previewed (`dry_run`), deleted items go to the in-app trash and can be restored before the agent reports success
+- **Network kill switch** - turning off "Network skills" blocks web/browser/email/maps/weather/MCP/external skills while local tools keep working
 - **Local data** — Memory, chats and the audit log stay on the device; cloud requests go only to the configured AI provider
 
 ### 💾 Memory System
 - **Long-term memory** — Persistent storage of facts with confidence scoring
 - **Daily memory** — Automatic daily notes and summaries
 - **Memory management UI** — Browse, edit, search, export, and import memory
-- **Fact extraction** — Automatic extraction of personal info, preferences, events from chat
+- **Fact extraction** - Automatic extraction of personal info, preferences, events from chat
+- **Memory 2.0** - fact statuses, token index, extraction queue and nightly consolidation; people and relations are stored as an entity graph (Relations tab in Memory)
+- **Provenance and versions** - every fact keeps its source, version history and an explicit restore of a previous version; retrieval-driven search finds family facts by Russian aliases
+- **Nightly consolidation** - memory is deduplicated and summarised after the day ends
 - **Local RAG** — Index text files (txt, md, csv, json, xml, yml, html; up to 2 MB), PDF/DOCX/XLSX (up to 15 MB, extracted with the embedded Python runtime), workspace folders and memory; BM25 retrieval with document titles, page/sheet markers and passages, no external embeddings; automatic context injection when a query matches indexed terms (toggle on the RAG screen)
 - **Office documents** — typed `DocumentSpec` for Excel, Word and PowerPoint: create, read, append and edit; content is planned separately from rendering; the renderer re-opens every file and verifies sheets, row counts, paragraphs, tables or slides before reporting success
 - **Deep research** — multi-round web research with source fetching, an evidence ledger, numbered citations, contradictions/limitations sections, resumable background execution, four report layouts (editorial, dashboard, brief, academic), and export to Markdown, self-contained HTML, DOCX, PPTX, PDF and XLSX appendices
@@ -84,7 +95,9 @@
 - **No stdio servers** — Android cannot launch local stdio MCP processes; use a remote HTTP/SSE endpoint
 
 ### 🛠 Extras
-- **Voice control** — Vosk offline speech recognition + TTS
+- **Voice control** - offline speech recognition with Vosk plus streaming TTS; choose and preview the TTS voice in settings, wake-word mode runs hands-free, follow-up phrases continue the dialogue and stop-words interrupt playback
+- **Audio capture and meetings** - M4A recording, one-shot dictation, live meeting transcript in Markdown and a meeting protocol (summary, decisions, action items) with a foreground service and Stop button; saved files are transcribed by the system recogniser or offline Vosk
+- **Telegram bot** - long-polling bot in a foreground service with encrypted token and allowlist; voice messages are transcribed, tasks run through the same agent runtime, dangerous actions are not confirmed there and the bot asks to open the app
 - **Appearance customization** — Material You dynamic colors, light/dark/system themes
 - **Multi-language UI** — Russian and English interface with instant switching
 - **Permissions onboarding** — First-launch wizard for 12 key permissions with "Grant All" button and system settings redirect for Notification Listener
@@ -119,9 +132,18 @@ You can download the latest debug APK directly:
 
 | File | Size | Android | Build |
 |------|------|---------|-------|
-| [`PAi_Android-0.12.1-debug.apk`](https://github.com/Psycho051378/PAi_Android/releases/download/v0.12.1/PAi_Android-0.12.1-debug.apk) | ~180 MB | 7.0+ (API 24) | Debug |
+| [`PAi_Android-0.12.2-debug.apk`](https://github.com/Psycho051378/PAi_Android/releases/download/v0.12.2/PAi_Android-0.12.2-debug.apk) | ~236 MB | 7.0+ (API 24) | Debug |
 
-All versions: [releases](https://github.com/Psycho051378/PAi_Android/releases) · Latest release: [v0.12.1](https://github.com/Psycho051378/PAi_Android/releases/latest).
+All versions: [releases](https://github.com/Psycho051378/PAi_Android/releases) · Latest release: [v0.12.2](https://github.com/Psycho051378/PAi_Android/releases/latest).
+
+### What's new in 0.12.2
+- Supervised agent runtime: typed plans, task journal, resume after restart, replan and step repair, multi-file projects, skill forge
+- Memory 2.0: entity graph of people and relations, fact versions and provenance, retrieval-driven search
+- Trust layer: `SecretVault`, taint confirmations after external data, trash/undo, dry-run, audit log, network kill switch
+- Device UI by roles, event automations and geofences, Home Assistant, MiIO/Yandex groups, MQTT bindings
+- Documents and research: typed `DocumentSpec` for Word/Excel/PowerPoint, PDF toolkit, CSV profiling, deep research reports with citations
+- Voice: TTS voice choice and preview, hands-free wake-word mode, meeting transcript and protocol, audio file transcription
+- Dark theme fixes: readable chat text and theme-aware code highlighting and diagrams
 
 > ⚠️ This is a **debug build** — requires `Install from unknown apps` permission.
 > For a release build, clone the repo and run `./gradlew assembleRelease`.
