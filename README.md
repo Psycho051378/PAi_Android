@@ -222,16 +222,32 @@ External skills can be installed from the built-in Skill Store. Skills are fetch
 
 ```
 com.pai.android/
+├── MainActivity.kt, PaiApplication.kt
 ├── agent/                      # Core agent logic
-│   ├── DecisionEngine.kt       # Main decision loop (ReAct)
-│   ├── SmartRouter.kt          # Cloud vs local query routing
-│   ├── LocalAiInteraction.kt   # On-device model inference
-│   ├── ContextEngine.kt        # Device context (battery, notifications, location)
-│   ├── ProactiveTrigger.kt     # Proactive suggestions & automation
-│   ├── TaskScheduler.kt        # Cron-like task scheduling
-│   ├── SkillRegistry.kt        # Central skill management
-│   ├── tools/                  # Core tools (web_fetch, codegen, etc.)
-│   └── skills/                 # Built-in skills (email, sms, call, weather, home...)
+│   ├── DecisionEngine.kt       # ReAct decision loop
+│   ├── ReActAgent.kt, LocalReActAgent.kt
+│   ├── AgentPlanner.kt, PlanningAgent.kt, StepVerdict.kt
+│   ├── SmartRouter.kt          # cloud vs local routing (hybrid DAG)
+│   ├── LocalAiInteraction.kt   # on-device model inference
+│   ├── ContextEngine.kt        # device context (battery, notifications, location)
+│   ├── TaskScheduler.kt, ProactiveTrigger.kt, TaskQueue.kt
+│   ├── ToolRegistry.kt, ToolManifest.kt, Skill.kt, SkillTrust.kt
+│   ├── runtime/                # AgentTaskRunner, task journal, approvals, resume, replan
+│   ├── security/               # SecretVault, egress settings
+│   ├── policy/                 # outbound message guard
+│   ├── permissions/, capability/
+│   ├── skills/                 # built-in skills (email, sms, call, weather, home...)
+│   ├── tools/                  # core tools (web_fetch, codegen, ...)
+│   ├── device/                 # device_ui: Accessibility service, overlay, session
+│   ├── automation/             # event rules and geofences
+│   ├── browser/                # WebView DOM mode, downloads
+│   ├── vision/                 # camera capture activity, OCR
+│   ├── mcp/                    # MCP client, OAuth, tool mapping
+│   ├── rag/                    # local document index and context
+│   ├── research/               # deep research coordinator and report renderer
+│   ├── audio/                  # recording, meetings, transcription
+│   ├── telegram/               # Telegram bot service
+│   ├── project/, help/, eval/, delegate/, data/
 ├── data/
 │   ├── local/                  # Room database, DAOs
 │   │   └── model/              # Local model management (ModelManager, LiteRT)
@@ -239,19 +255,17 @@ com.pai.android/
 │   ├── network/                # API clients, request/response models
 │   │   └── model/              # Network model classes
 │   ├── repository/             # Data access layer
-│   ├── detector/               # Intent & fact detection (extractPersonInfo...)
+│   ├── memory/                 # Memory 2.0: fact extraction, context, indexer, policy
+│   ├── graph/                  # Entity graph of people and relations
+│   ├── detector/               # Intent & fact detection
 │   ├── export/                 # Data export/import utilities
 │   ├── processor/              # Data processing logic
 │   ├── service/                # Repository-level services
 │   ├── summarizer/             # Chat summarization
 │   └── util/                   # Shared data utilities
 ├── presentation/               # ViewModels organized by feature
-│   ├── chat/                   # Chat screen ViewModel
-│   ├── settings/               # Provider & app settings ViewModels
-│   ├── memory/                 # Memory management ViewModel
-│   ├── permissions/            # Permissions onboarding ViewModel
-│   ├── camera/                 # Camera-related ViewModel
-│   └── voice/                  # Voice control ViewModel
+│   ├── chat/, settings/, memory/, permissions/, camera/, voice/
+│   ├── agent/, files/, home/, mcp/, mqtt/, project/, rag/, research/, telegram/
 ├── ui/                         # Jetpack Compose UI
 │   ├── screens/                # Screen composables
 │   ├── components/             # Reusable composable components
@@ -261,10 +275,14 @@ com.pai.android/
 │   ├── utils/                  # UI utilities (animations, hints)
 │   └── viewmodel/              # Shared ViewModel bases
 ├── di/                         # Hilt DI modules
-├── service/                    # Android background services
+├── service/                    # Android background services and receivers
 │   ├── NotificationListener.kt # Real-time notification interception
-│   └── ForegroundService.kt    # Persistent background service
-└── worker/                     # WorkManager tasks
+│   ├── SchedulerService.kt     # Scheduled task foreground service
+│   ├── WakeWordService.kt      # Wake-word listening service
+│   ├── BootReceiver.kt, SchedulerAlarmReceiver.kt, ProactiveActionReceiver.kt
+│   ├── BatteryEventReceiver.kt, SmsReceivedReceiver.kt, SmsStatusReceiver.kt
+│   └── ProactiveNotifier.kt
+└── worker/                     # WorkManager tasks (scheduler, approvals, proactive, research, meetings, memory)
 ```
 
 ---
@@ -308,9 +326,9 @@ python scripts/mock_mcp_server.py --port 8765
 | DI | Hilt |
 | Database | Room |
 | Architecture | MVVM + Unidirectional data flow |
-| AI | OpenAI-compatible API (DeepSeek, OpenAI, OpenRouter) |
-| Speech | Vosk (offline recognition) |
-| Background | ForegroundService |
+| AI | OpenAI-compatible API (DeepSeek, OpenAI, OpenRouter, Ollama, custom endpoints) and on-device models |
+| Speech | Vosk (offline recognition) and Android TextToSpeech (voice choice and preview) |
+| Background | Foreground services (`SchedulerService`, `WakeWordService`, `AudioSessionService`, `TelegramBotService`, `DeviceUiService`) + WorkManager |
 
 ---
 
