@@ -196,7 +196,8 @@ private fun FileEntryCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
         Row(

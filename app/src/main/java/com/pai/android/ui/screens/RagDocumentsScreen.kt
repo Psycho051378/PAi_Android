@@ -291,7 +291,8 @@ fun RagDocumentsScreen(navController: NavController) {
 private fun RagIntroCard(documents: Int, chunks: Int) {
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
         )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -467,7 +468,8 @@ private fun RagSearchCard(
 private fun RagHitCard(hit: RagHit) {
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         ),
         border = BorderStroke(
             1.dp,
@@ -513,7 +515,8 @@ private fun RagDocumentCard(document: RagDocumentEntity, onDelete: () -> Unit) {
     }
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            contentColor = MaterialTheme.colorScheme.onSurface
         ),
         border = BorderStroke(
             1.dp,

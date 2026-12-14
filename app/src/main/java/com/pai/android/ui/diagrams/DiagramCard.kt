@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +77,7 @@ import coil.compose.rememberAsyncImagePainter
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
 import com.pai.android.R
+import com.pai.android.ui.theme.isDarkColorScheme
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -92,7 +92,7 @@ fun DiagramCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = MaterialTheme.isDarkColorScheme
     val diagramRenderer = remember { DiagramRenderer(context) }
     // ImageLoader с поддержкой SVG
     val imageLoader = remember {

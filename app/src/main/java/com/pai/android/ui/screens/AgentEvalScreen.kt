@@ -75,7 +75,8 @@ fun AgentEvalScreen(navController: NavHostController) {
                 item {
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -124,7 +125,8 @@ fun AgentEvalScreen(navController: NavHostController) {
                     items(current, key = { it.id }) { result ->
                         Card(
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             ),
                             border = BorderStroke(
                                 1.dp,

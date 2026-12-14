@@ -52,7 +52,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -141,6 +140,7 @@ import com.pai.android.presentation.chat.ChatDetailViewModel
 import com.pai.android.presentation.voice.VoiceRecognitionViewModel
 import com.pai.android.ui.navigation.Screen
 import com.pai.android.ui.theme.PaiAmbientBackground
+import com.pai.android.ui.theme.isDarkColorScheme
 import com.pai.android.ui.theme.paiGlass
 import com.pai.android.ui.components.RoleDropdownMenu
 import com.pai.android.ui.components.SyntaxHighlightedCode
@@ -1013,7 +1013,11 @@ fun MessageItemWithActions(
     modifier = Modifier
         .fillMaxWidth(if (isUser) 0.86f else 0.92f),
     colors = CardDefaults.cardColors(
-        containerColor = backgroundColor
+        containerColor = backgroundColor,
+        // containerColor задан с alpha, поэтому contentColorFor() не сопоставляет
+        // его со слотом схемы и текст остаётся чёрным. Задаём контраст явно.
+        contentColor = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
+                       else MaterialTheme.colorScheme.onSurface
     ),
     shape = bubbleShape,
     border = BorderStroke(
@@ -1240,7 +1244,9 @@ fun MessageItem(
     modifier = Modifier
         .fillMaxWidth(0.92f),
     colors = CardDefaults.cardColors(
-        containerColor = backgroundColor
+        containerColor = backgroundColor,
+        contentColor = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer
+                       else MaterialTheme.colorScheme.onSecondaryContainer
     ),
     shape = MaterialTheme.shapes.medium
 ) {
@@ -1619,7 +1625,7 @@ fun CodeBlockCard(
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(12.dp),
-                isDarkTheme = isSystemInDarkTheme()
+                isDarkTheme = MaterialTheme.isDarkColorScheme
             )
         }
     }

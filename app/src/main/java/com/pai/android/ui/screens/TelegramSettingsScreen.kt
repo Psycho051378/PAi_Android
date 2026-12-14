@@ -101,7 +101,8 @@ fun TelegramSettingsScreen(navController: NavController) {
 
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     )
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
