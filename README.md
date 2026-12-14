@@ -132,7 +132,7 @@ You can download the latest debug APK directly:
 
 | File | Size | Android | Build |
 |------|------|---------|-------|
-| [`PAi_Android-0.12.2-debug.apk`](https://github.com/Psycho051378/PAi_Android/releases/download/v0.12.2/PAi_Android-0.12.2-debug.apk) | ~236 MB | 7.0+ (API 24) | Debug |
+| [`PAi_Android-0.12.2-debug.apk`](https://github.com/Psycho051378/PAi_Android/releases/download/v0.12.2/PAi_Android-0.12.2-debug.apk) | ~207 MB | 7.0+ (API 24) | Debug |
 
 All versions: [releases](https://github.com/Psycho051378/PAi_Android/releases) · Latest release: [v0.12.2](https://github.com/Psycho051378/PAi_Android/releases/latest).
 
